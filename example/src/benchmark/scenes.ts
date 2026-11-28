@@ -47,7 +47,6 @@ export const DEFAULT_PARAMS: BenchParams = {
   count: 3,
   duration: 10,
   amount: 20,
-  rounds: 5,
   images: false,
   autoplay: false,
   animation: 'default',
@@ -78,7 +77,7 @@ export const SCENES: readonly SceneDef[] = [
     id: 'progressive-bars',
     title: 'Progressive bars',
     note: 'Top and bottom ProgressiveBlurView over a scrolling feed (#119).',
-    defaults: { amount: 16, rounds: 8 },
+    defaults: { amount: 16 },
     Component: ProgressiveBars,
   },
   {

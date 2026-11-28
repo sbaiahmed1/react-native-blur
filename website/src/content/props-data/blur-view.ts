@@ -15,13 +15,6 @@ export const blurViewProps: PropRow[] = [
     description: 'Sets how much of the `blurType` material draws, from 0 for none to 100 for the whole material.',
   },
   {
-    name: 'blurRounds',
-    type: 'number',
-    default: '5',
-    platform: 'Android',
-    description: 'Sets how many blur passes run on Android 11 and earlier, for a smoother blur (1-15). Android 12 and later ignore it.',
-  },
-  {
     name: 'downsampleFactor',
     type: 'number',
     default: '8',

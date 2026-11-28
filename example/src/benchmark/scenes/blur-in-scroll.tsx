@@ -14,7 +14,6 @@ export default function BlurInScroll({ params, running }: SceneProps) {
       <BlurView
         blurType="light"
         blurAmount={params.amount}
-        blurRounds={params.rounds}
         style={StyleSheet.absoluteFill}
       />
     );

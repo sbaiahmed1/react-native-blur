@@ -45,7 +45,6 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
   private var materialTint: Int? = null
   private var materialSaturation = -1f
   private var materialRadius = -1f
-  private var currentBlurRounds = DEFAULT_BLUR_ROUNDS
   private var currentDownsampleFactor = DownsampleFactor.DEFAULT
   private var borderRadius = 0f
   private var borderTopLeftRadius = -1f
@@ -70,13 +69,8 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
     private const val TAG = "ReactNativeBlurView"
     private const val MAX_BLUR_RADIUS = 100f
     private const val DEFAULT_BLUR_RADIUS = 10f
-    // Number of native box-blur passes. Each round is a full pass over the
-    // downsampled capture bitmap, so it is a direct CPU cost multiplier. Kept
-    // at 5 to match the JS wrapper and codegen default (one source of truth):
-    // the wrapper always sends blurRounds, so a lower internal default was
-    // never reachable. Fewer passes trade a little quality for less blur work
-    // if a consumer lowers the prop explicitly.
-    private const val DEFAULT_BLUR_ROUNDS = 5
+    // Box blur passes over the downsampled capture.
+    private const val BLUR_ROUNDS = 5
     private const val DEBUG = false
 
     private const val MIN_BLUR_AMOUNT = 0f
@@ -114,7 +108,7 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
     super.setBackgroundColor(currentOverlayColor)
     clipChildren = true
     clipToOutline = true
-    blurRounds = currentBlurRounds
+    blurRounds = BLUR_ROUNDS
     super.setDownsampleFactor(currentDownsampleFactor)
   }
 
@@ -331,18 +325,6 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
       }
     } catch (e: Exception) {
       logError("Failed to apply the material: ${e.message}", e)
-    }
-  }
-
-  override fun setRounds(rounds: Int) {
-    val blurRounds = rounds.coerceIn(1, 15)
-    currentBlurRounds = blurRounds
-    logDebug("setRounds: $rounds -> $blurRounds")
-
-    try {
-      super.setBlurRounds(blurRounds)
-    } catch (e: Exception) {
-      logError("Failed to set blur rounds: ${e.message}", e)
     }
   }
 

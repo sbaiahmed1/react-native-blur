@@ -77,9 +77,6 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
     updateMask()
   }
 
-  // QmBlurView's box blur passes have no meaning for a Gaussian blur.
-  override fun setRounds(rounds: Int) = Unit
-
   override fun setMaterialTint(color: Int?) {
     materialTint = color
     updateMask()

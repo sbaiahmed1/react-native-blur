@@ -4,7 +4,6 @@ const D: BenchParams = {
   count: 3,
   duration: 10,
   amount: 20,
-  rounds: 5,
   images: false,
   autoplay: false,
   animation: 'default',
@@ -33,7 +32,6 @@ it('parses every param', () => {
         count: '3',
         duration: '20',
         amount: '55.5',
-        rounds: '8',
         images: '1',
         autoplay: '1',
         animation: 'fade',
@@ -50,7 +48,6 @@ it('parses every param', () => {
     count: 3,
     duration: 20,
     amount: 55.5,
-    rounds: 8,
     images: true,
     autoplay: true,
     animation: 'fade',
@@ -113,11 +110,8 @@ it('falls back on an unknown direction and clamps the offset to 0-1', () => {
 });
 
 it('clamps out-of-range numbers', () => {
-  const p = parseBenchParams(
-    { count: '99', amount: '-4', rounds: '0', duration: '0' },
-    D
-  );
-  expect([p.count, p.amount, p.rounds, p.duration]).toEqual([12, 0, 1, 1]);
+  const p = parseBenchParams({ count: '99', amount: '-4', duration: '0' }, D);
+  expect([p.count, p.amount, p.duration]).toEqual([12, 0, 1]);
 });
 
 it('parses warmup in seconds and clamps it to 0-10', () => {

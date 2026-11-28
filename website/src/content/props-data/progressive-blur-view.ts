@@ -16,13 +16,6 @@ export const progressiveBlurViewProps: PropRow[] = [
       'Sets the blur radius in points at the most blurred part of the gradient. Android 12 and later and web blur about as strongly as iOS at the same value, up to 48. Android 11 and earlier blur less at most amounts.',
   },
   {
-    name: 'blurRounds',
-    type: 'number',
-    default: '5',
-    platform: 'Android',
-    description: 'Sets how many blur passes run on Android 11 and earlier, for a smoother blur (1-15). Android 12 and later ignore it.',
-  },
-  {
     name: 'downsampleFactor',
     type: 'number',
     default: '8',

@@ -9,7 +9,8 @@ import ReactNativeLiquidGlassView from '../ReactNativeLiquidGlassViewNativeCompo
 import ReactNativeLiquidGlassContainer from '../ReactNativeLiquidGlassContainerNativeComponent';
 import { BlurView } from '../BlurView';
 import { ProgressiveBlurView } from '../ProgressiveBlurView';
-import { LiquidGlassView, getFallbackOverlayColor } from '../LiquidGlassView';
+import { LiquidGlassView } from '../LiquidGlassView';
+import { getFallbackOverlayColor } from '../colorUtils';
 import { LiquidGlassContainer } from '../LiquidGlassContainer';
 import { VibrancyView } from '../VibrancyView';
 import { BlurSwitch } from '../BlurSwitch';
@@ -112,6 +113,15 @@ describe('getFallbackOverlayColor', () => {
   });
 });
 
+const RAW_NATIVE_EXPORTS = [
+  'ReactNativeBlurView',
+  'ReactNativeProgressiveBlurView',
+  'ReactNativeLiquidGlassView',
+  'ReactNativeLiquidGlassContainer',
+  'ReactNativeBlurSwitch',
+  'ReactNativeVibrancyView',
+] as const;
+
 describe('public API surface', () => {
   it('exports every wrapper component', () => {
     for (const name of [
@@ -126,6 +136,12 @@ describe('public API surface', () => {
     }
     expect(PublicApi.default).toBe(PublicApi.BlurView);
   });
+
+  it('exports no raw native components', () => {
+    for (const name of RAW_NATIVE_EXPORTS) {
+      expect((PublicApi as Record<string, unknown>)[name]).toBeUndefined();
+    }
+  });
 });
 
 describe('wrapper rendering', () => {
@@ -135,7 +151,7 @@ describe('wrapper rendering', () => {
     expect(native).toHaveLength(1);
     expect(native[0]?.props.blurType).toBe('xlight');
     expect(native[0]?.props.blurAmount).toBe(20);
-    expect(native[0]?.props.blurRounds).toBe(5);
+    expect(native[0]?.props).not.toHaveProperty('blurRounds');
     expect(native[0]?.props.downsampleFactor).toBe(8);
     expect(native[0]?.props.ignoreSafeArea).toBe(true);
     act(() => tree.unmount());

@@ -21,7 +21,6 @@ export function ModalScene({
         <BlurView
           blurType="light"
           blurAmount={params.amount}
-          blurRounds={params.rounds}
           style={styles.fill}
         >
           <Text style={styles.text}>Blur in a Modal</Text>

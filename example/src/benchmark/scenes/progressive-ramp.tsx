@@ -11,7 +11,6 @@ export default function ProgressiveRamp({ params, running }: SceneProps) {
         testID="progressive-ramp-view"
         blurType={params.blurType}
         blurAmount={params.amount}
-        blurRounds={params.rounds}
         direction={params.direction}
         startOffset={params.offset}
         style={StyleSheet.absoluteFill}
@@ -26,7 +25,6 @@ export default function ProgressiveRamp({ params, running }: SceneProps) {
             testID="progressive-ramp-card"
             blurType="light"
             blurAmount={params.amount}
-            blurRounds={params.rounds}
             style={styles.card}
           />
         </View>

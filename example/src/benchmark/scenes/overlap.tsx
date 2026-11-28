@@ -18,7 +18,6 @@ export function OverlapList({
           <BlurView
             blurType="light"
             blurAmount={params.amount}
-            blurRounds={params.rounds}
             style={styles.card}
           >
             <Text style={styles.cardText}>{`Card ${index + 1}`}</Text>
@@ -26,7 +25,6 @@ export function OverlapList({
               <BlurView
                 blurType="dark"
                 blurAmount={params.amount}
-                blurRounds={params.rounds}
                 style={styles.badge}
               />
             ) : null}
@@ -38,14 +36,12 @@ export function OverlapList({
         <BlurView
           blurType="light"
           blurAmount={params.amount}
-          blurRounds={params.rounds}
           style={styles.header}
         >
           {badges ? (
             <BlurView
               blurType="dark"
               blurAmount={params.amount}
-              blurRounds={params.rounds}
               style={styles.headerBadge}
             />
           ) : null}

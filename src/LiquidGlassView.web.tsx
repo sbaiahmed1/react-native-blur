@@ -6,9 +6,6 @@ import { FALLBACK_BLUR_AMOUNT, getFallbackOverlayColor } from './colorUtils';
 
 export type { LiquidGlassViewProps } from './LiquidGlassView';
 
-// Re-exported here as well so the module mirrors ./LiquidGlassView on web.
-export { getFallbackOverlayColor };
-
 /** Ref to the root view of the web liquid glass view. */
 export type LiquidGlassViewRef = React.ComponentRef<typeof View>;
 

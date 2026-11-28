@@ -19,7 +19,6 @@ export default function SideBySide({ params, running }: SceneProps) {
             key={card.label}
             blurType="light"
             blurAmount={params.amount}
-            blurRounds={params.rounds}
             style={[styles.card, card.style]}
           >
             <Text style={styles.cardText}>{`Card ${card.label}`}</Text>

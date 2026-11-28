@@ -67,7 +67,6 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
   // amount is set, so the radius must be derivable at any time.
   private var currentBlurAmount = DEFAULT_BLUR_RADIUS
   private var currentBlurRadius = DEFAULT_BLUR_RADIUS
-  private var currentBlurRounds = DEFAULT_BLUR_ROUNDS
   private var currentDownsampleFactor = DownsampleFactor.DEFAULT
   private var currentOverlayColor = Color.TRANSPARENT
   private var currentBlurType = "xlight"
@@ -88,10 +87,8 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
     private const val TAG = "ReactNativeProgressiveBlur"
     private const val MAX_BLUR_RADIUS = 100f
     private const val DEFAULT_BLUR_RADIUS = 10f
-    // Kept at 5 to match the JS wrapper and codegen default (one source of
-    // truth); the wrapper always sends blurRounds so a lower internal default
-    // was never reachable.
-    private const val DEFAULT_BLUR_ROUNDS = 5
+    // Box blur passes over the downsampled capture.
+    private const val BLUR_ROUNDS = 5
     private const val DEBUG = false
 
     // The DST_IN mask cross-fades one fixed-radius blur in *opacity*, while iOS
@@ -204,7 +201,7 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
           // React Native's touch targeting skips a disabled view, so this full-size child never takes a tap meant for the children or the views behind.
           isEnabled = false
           setDownsampleFactor(currentDownsampleFactor)
-          blurRounds = currentBlurRounds
+          blurRounds = BLUR_ROUNDS
           // BlurView registers its unguarded listener on the activity decor
           // view on every attach, and a pre-draw can run before the posted
           // root swap. Guard that root as soon as the attach completes
@@ -693,22 +690,6 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
   // A progressive blur draws no saturation and keeps blurAmount as its radius, as on iOS.
   override fun setMaterialSaturation(saturation: Float) = Unit
   override fun setMaterialRadius(radiusDp: Float) = Unit
-
-  /**
-   * Set the number of blur rounds.
-   * @param rounds The number of blur rounds (1-15)
-   */
-  override fun setRounds(rounds: Int) {
-    val blurRounds = rounds.coerceIn(1, 15)
-    currentBlurRounds = blurRounds
-    logDebug("setRounds: $rounds -> $blurRounds")
-
-    try {
-      blurView?.blurRounds = blurRounds
-    } catch (e: Exception) {
-      logError("Failed to set blur rounds: ${e.message}", e)
-    }
-  }
 
   /**
    * Set the capture downsample factor.
