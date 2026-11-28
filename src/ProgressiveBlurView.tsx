@@ -12,9 +12,10 @@ export interface ProgressiveBlurViewProps extends ViewProps {
   /**
    * @description The material whose tint the view draws, at full strength
    * where the blur is strongest and fading out with the blur. The tint fades
-   * in as `blurAmount` goes from 0 to 10. `regular`, `prominent` and the
-   * `system*Material` types without a `Light` or `Dark` suffix follow the
-   * color scheme.
+   * in as `blurAmount` goes from 0 to 10. Where iOS draws its public fallback,
+   * it fades in until 10 to 24, depending on the style. `regular`,
+   * `prominent` and the `system*Material` types without a `Light` or `Dark`
+   * suffix follow the color scheme.
    *
    * @default 'regular'
    */
