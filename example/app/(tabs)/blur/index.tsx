@@ -3,6 +3,7 @@ import { useRouter } from 'expo-router';
 import { Materials } from '@/screens/blur/materials';
 import { ModalSection } from '@/screens/blur/modal-section';
 import { NowPlaying } from '@/screens/blur/now-playing';
+import { RevealSection } from '@/screens/blur/reveal-section';
 import { VibrancySection } from '@/screens/blur/vibrancy-section';
 import { PlaygroundLink, Screen } from '@/ui/screen';
 
@@ -17,6 +18,7 @@ export default function BlurShowcase() {
         onPress={() => router.push('/blur/playground')}
       />
       <VibrancySection />
+      <RevealSection />
       <ModalSection />
     </Screen>
   );
