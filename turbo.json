@@ -31,6 +31,7 @@
         "ios",
         "src/*.ts",
         "src/*.tsx",
+        "$TURBO_ROOT$/scripts/check-private-api.sh",
         "example/package.json",
         "example/ios",
         "!example/ios/build",
