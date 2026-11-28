@@ -40,7 +40,7 @@ import { ProgressiveBlurView } from '@sbaiahmed1/react-native-blur';
 
 ## Tint
 
-`ProgressiveBlurView` draws the tint of its `blurType` over the blur on every platform. The tint is at full strength where the blur is strongest and fades out with the blur, so the clear part of the view has no tint. The tint fades in as `blurAmount` goes from 0 to 10, so a view at 0 draws no tint. `regular`, `prominent` and the `system*Material` types without a `Light` or `Dark` suffix follow Dark Mode. Unlike `BlurView`, a progressive view doesn't raise the saturation of the content behind it. To draw a color over the whole view, use `overlayColor`.
+`ProgressiveBlurView` draws the tint of its `blurType` over the blur on every platform. The tint is at full strength where the blur is strongest and fades out with the blur, so the clear part of the view has no tint. The tint fades in as `blurAmount` goes from 0 to 10, so a view at 0 draws no tint. `regular`, `prominent` and the `system*Material` types without a `Light` or `Dark` suffix follow Dark Mode. Unlike `BlurView`, a progressive view doesn't raise the saturation of the content behind it, except in the [iOS fallback](#ios-backend-notes). To draw a color over the whole view, use `overlayColor`.
 
 ## Center blur
 
@@ -110,14 +110,14 @@ The three backends aim for the same look but get there differently:
 
 ## iOS backend notes
 
-On iOS, `ProgressiveBlurView` uses Apple's private variable blur filter, which every current iOS release has. If a future release drops it, or the app is [built without private API](/react-native-blur/docs/installation#build-without-private-api), the view switches to a stack of up to six system blur views of your `blurType`. Each one blurs half as much as the one on top of it and fades in where it takes over. Together they ramp the blur from the blurred edge down to sharp.
+On iOS, `ProgressiveBlurView` uses Apple's private variable blur filter, which every current iOS release has. If a future release drops it, or the app is [built without private API](/react-native-blur/docs/installation#build-without-private-api), the view switches to a stack of system blur views of your `blurType`. It uses up to six for each edge that fades. Each one blurs half as much as the one on top of it and fades in where it takes over. Together they ramp the blur from the blurred edge down to sharp.
 
 The fallback looks close to the private filter, with these differences, measured on an iOS 27.2 simulator in a Release build:
 
 - **The blur stops at the strength of the `blurType` style itself.** That's 19 to 48 pt depending on the style, such as 29 pt for `regular` in light appearance and 19 pt in Dark Mode. The private filter keeps growing at about 2 pt per `blurAmount` unit, so it reaches 40 pt at 20. Past a `blurAmount` of 10 to 24, depending on the style, a higher value only moves where the blur starts.
 - **Colors look more saturated with most styles.** Apple boosts saturation in its blur styles, about 1.8 times for `regular`, `prominent`, `light` and `dark`, and the private filter doesn't. The `systemUltraThinMaterial` styles barely change it.
-- **Faint horizontal lines can show where two blur views overlap.** The upper view draws its tint over the tint of the one below. Over light content they're hard to see. Over black they reach 16 of 255 brightness levels, and they show most with dark styles over colorful content.
-- **The tint is the style's own.** At full strength it matches the private filter within 4 of 255 levels.
+- **Faint lines can show where two blur views overlap.** The upper view draws its tint over the tint of the one below. Over light content they're hard to see. Over black they reach 16 of 255 brightness levels, and they show most with dark styles over colorful content.
+- **The tint is the style's own and grows with the blur.** It reaches full strength at a `blurAmount` of 10 to 24, where the blur stops growing, instead of at 10. At full strength it matches the private filter within 4 of 255 levels.
 
 To preview the fallback on a current iOS release, launch the app with `-RNBlurProgressiveBands YES`. In Xcode, open **Product > Scheme > Edit Scheme**, select **Run**, and add it under **Arguments Passed On Launch**. For a simulator build, you can also launch it from the terminal:
 
