@@ -91,6 +91,17 @@ struct IOSMathTests {
     check("mirrored directions clamp offsets from 1", [center, "blurredTopAndBottomClearCenter"].allSatisfy { direction in
       [1.0, 1.5].allSatisfy { layout(20, 29.1, direction, $0) == layout(20, 29.1, direction, 0.3) }
     })
+    check("padding stays clear at any amount", [20.0, 100, 777, 1000, 5000].allSatisfy { amount in
+      [19.1, 29.4, 47.9].allSatisfy { radius in
+        ["blurredTopClearBottom", "blurredRightToClearLeft", center, "blurredTopAndBottomClearCenter"].allSatisfy { direction in
+          layout(amount, radius, direction).allSatisfy { band in
+            let pad = 3 * band.fraction * radius / 800
+            return (band.start <= 1e-9 || band.alpha(at: band.start + pad / 2) == 0)
+              && (band.end >= 1 - 1e-9 || band.alpha(at: band.end - pad / 2) == 0)
+          }
+        }
+      }
+    })
     let bottom = layout(20, 29.1, "blurredBottomClearTop")
     check("mirrors bottom to top", bottom.count == halving.count && zip(bottom, halving).allSatisfy { up, down in
       near(up.start, 1 - down.end) && near(up.end, 1 - down.start)

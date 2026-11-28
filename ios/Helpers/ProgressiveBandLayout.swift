@@ -33,6 +33,8 @@ enum ProgressiveBandLayout {
   static let minBandSigma = 1.0
   /// How far a band fades out under the next stronger one, in units of the fade length.
   static let bandFadeOut = 0.03
+  /// The shortest ramp a band gets, in units of the fade length, so two of its stops never share a position.
+  static let minRamp = 1e-6
   /// The private filter blurs about 2 pt of Gaussian sigma per blurAmount unit.
   static let sigmaPerAmount = 2.0
   /// The two mirrored directions fade over 20% of the view on each side, as on Android and web.
@@ -119,8 +121,8 @@ enum ProgressiveBandLayout {
 
   /// The mask of one band in one fade, as view positions with alphas.
   private static func maskStops(index k: Int, count: Int, opaqueFrom t: [Double], fade: Fade, includeEnd: Bool) -> [ProgressiveBand.Stop] {
-    // A band starts after the band two steps weaker has faded out, but never past its own opaque point.
-    let rampStart = min(t[k + 1] + (k + 2 < count ? bandFadeOut : 0), t[k])
+    // A band starts after the band two steps weaker has faded out, and always before its own opaque point.
+    let rampStart = min(t[k + 1] + (k + 2 < count ? bandFadeOut : 0), t[k] - minRamp)
     var stops = [
       ProgressiveBand.Stop(position: fade.position(rampStart), alpha: 0),
       ProgressiveBand.Stop(position: fade.position(t[k]), alpha: 1),
