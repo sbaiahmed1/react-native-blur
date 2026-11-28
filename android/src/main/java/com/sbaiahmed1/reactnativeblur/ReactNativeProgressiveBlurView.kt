@@ -1,6 +1,7 @@
 package com.sbaiahmed1.reactnativeblur
 
 import com.facebook.react.uimanager.PointerEvents
+import android.view.MotionEvent
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -35,6 +36,12 @@ import kotlin.math.roundToInt
  */
 class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, PointerEventsHost {
   override var pointerEvents: PointerEvents = PointerEvents.AUTO
+
+  // Native touches follow pointerEvents too, as they do in a React Native view.
+  override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
+    keepsTouchesFromChildren() || super.onInterceptTouchEvent(event)
+
+  override fun onTouchEvent(event: MotionEvent): Boolean = takesTouches() && super.onTouchEvent(event)
   private var blurView: BlurView? = null
   // RN border radii (dp; -1f sentinels for unset per-corner values). With
   // children mounted inside the native view on Android, the view itself must

@@ -238,7 +238,7 @@ export const SCENES: readonly SceneDef[] = [
   {
     id: 'pointer-events',
     title: 'Pointer events',
-    note: 'A counter under a BlurView, a ProgressiveBlurView and a LiquidGlassView. The buttons switch their pointerEvents between auto, box-none and none.',
+    note: 'Counters under each blur and glass view, and a text field inside a blur. The buttons switch their pointerEvents between auto, box-none and none.',
     defaults: {},
     Component: PointerEvents,
   },
