@@ -1,5 +1,6 @@
 package com.sbaiahmed1.reactnativeblur
 
+import com.facebook.react.uimanager.PointerEvents
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
@@ -12,7 +13,8 @@ import androidx.annotation.RequiresApi
 import android.widget.FrameLayout
 
 /** Base of the engine views: joins its [BackdropSource], owns the backdrop node and its effect, clips to the corners. */
-abstract class BackdropHostView(context: Context) : FrameLayout(context) {
+abstract class BackdropHostView(context: Context) : FrameLayout(context), PointerEventsHost {
+  override var pointerEvents: PointerEvents = PointerEvents.AUTO
   internal abstract val downsample: Int
   /** True when a software capture of this host may skip frames, as glass does. */
   internal open val throttlesSoftwareCapture: Boolean get() = false

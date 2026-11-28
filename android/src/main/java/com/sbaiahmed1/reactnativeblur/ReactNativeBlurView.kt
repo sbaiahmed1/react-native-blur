@@ -1,5 +1,6 @@
 package com.sbaiahmed1.reactnativeblur
 
+import com.facebook.react.uimanager.PointerEvents
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Outline
@@ -28,7 +29,8 @@ import android.view.View.MeasureSpec
  * to the nearest react-native-screens Screen ancestor, preventing flickering and
  * wrong frame capture during navigation transitions.
  */
-class ReactNativeBlurView : BlurViewGroup, BlurViewProps {
+class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
+  override var pointerEvents: PointerEvents = PointerEvents.AUTO
   private var currentBlurRadius = DEFAULT_BLUR_RADIUS
   private var currentOverlayColor = Color.TRANSPARENT
   private var currentAmount = BlurRadius.DEFAULT_AMOUNT

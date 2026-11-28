@@ -3,6 +3,7 @@ package com.sbaiahmed1.reactnativeblur
 import android.os.Build
 import android.view.ViewGroup
 import com.facebook.react.module.annotations.ReactModule
+import com.facebook.react.uimanager.ReactStylesDiffMap
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.ViewGroupManager
 import com.facebook.react.uimanager.ViewManagerDelegate
@@ -29,6 +30,11 @@ class ReactNativeProgressiveBlurViewManager : ViewGroupManager<ViewGroup>(),
 
   override fun getDelegate(): ViewManagerDelegate<ViewGroup>? {
     return mDelegate
+  }
+
+  override fun updateProperties(viewToUpdate: ViewGroup, props: ReactStylesDiffMap) {
+    applyPointerEvents(viewToUpdate, props)
+    super.updateProperties(viewToUpdate, props)
   }
 
   override fun getName(): String {

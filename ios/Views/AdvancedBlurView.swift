@@ -48,8 +48,15 @@ import UIKit
     setupBlurView()
   }
 
+  // React Native decides who takes a touch on the empty blur, so this view only passes on hits in its children.
+  public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    let hit = super.hitTest(point, with: event)
+    return hit === self ? nil : hit
+  }
+
   private func setupBlurView() {
     blurView.frame = bounds
+    blurView.isUserInteractionEnabled = false
     addSubview(blurView)
 
     // Re-evaluate the blur/fallback state when the user toggles Reduce

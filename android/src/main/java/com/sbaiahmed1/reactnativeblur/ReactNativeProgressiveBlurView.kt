@@ -1,5 +1,6 @@
 package com.sbaiahmed1.reactnativeblur
 
+import com.facebook.react.uimanager.PointerEvents
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -32,7 +33,8 @@ import kotlin.math.roundToInt
  * no startOffset/plateau control, no center direction, and no curve tuning,
  * so it is not a viable replacement for this class.
  */
-class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps {
+class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, PointerEventsHost {
+  override var pointerEvents: PointerEvents = PointerEvents.AUTO
   private var blurView: BlurView? = null
   // RN border radii (dp; -1f sentinels for unset per-corner values). With
   // children mounted inside the native view on Android, the view itself must
