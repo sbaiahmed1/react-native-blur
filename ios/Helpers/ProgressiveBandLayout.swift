@@ -67,7 +67,9 @@ enum ProgressiveBandLayout {
     guard count > 0 else { return [] }
 
     let offset = startOffset.isNaN ? 0 : startOffset
-    if offset >= 1 {
+    // Mirrored directions clamp their inset to 0.3 below, as the private filter does.
+    let mirrored = direction == "blurredCenterClearTopAndBottom" || direction == "blurredTopAndBottomClearCenter"
+    if offset >= 1, !mirrored {
       let whole = [ProgressiveBand.Stop(position: 0, alpha: 1), ProgressiveBand.Stop(position: 1, alpha: 1)]
       return [ProgressiveBand(index: 0, fraction: plateauSigma / styleRadius, start: 0, end: 1, stops: whole)]
     }

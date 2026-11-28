@@ -88,6 +88,9 @@ struct IOSMathTests {
     let center = "blurredCenterClearTopAndBottom"
     check("clamps the center inset", layout(20, 29.1, center, 0) == layout(20, 29.1, center, 0.01)
       && layout(20, 29.1, center, 0.5) == layout(20, 29.1, center, 0.3))
+    check("mirrored directions clamp offsets from 1", [center, "blurredTopAndBottomClearCenter"].allSatisfy { direction in
+      [1.0, 1.5].allSatisfy { layout(20, 29.1, direction, $0) == layout(20, 29.1, direction, 0.3) }
+    })
     let bottom = layout(20, 29.1, "blurredBottomClearTop")
     check("mirrors bottom to top", bottom.count == halving.count && zip(bottom, halving).allSatisfy { up, down in
       near(up.start, 1 - down.end) && near(up.end, 1 - down.start)
