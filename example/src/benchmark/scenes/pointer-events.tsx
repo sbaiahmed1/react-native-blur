@@ -1,9 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   BlurView,
+  LiquidGlassContainer,
   LiquidGlassView,
   ProgressiveBlurView,
+  VibrancyView,
 } from '@sbaiahmed1/react-native-blur';
 
 type Mode = 'auto' | 'box-none' | 'none';
@@ -67,6 +69,43 @@ export default function PointerEvents() {
           </LiquidGlassView>
         )}
       </Row>
+      <Row id="pe-vibrancy">
+        {(child) => (
+          <VibrancyView
+            testID="pe-vibrancy"
+            blurType="light"
+            pointerEvents={mode}
+            style={styles.cover}
+          >
+            {child}
+          </VibrancyView>
+        )}
+      </Row>
+      <Row id="pe-container">
+        {(child) => (
+          <LiquidGlassContainer
+            testID="pe-container"
+            pointerEvents={mode}
+            style={styles.cover}
+          >
+            {child}
+          </LiquidGlassContainer>
+        )}
+      </Row>
+      {/* A native text field inside the blur: with none it must not focus. */}
+      <BlurView
+        testID="pe-input"
+        blurType="light"
+        blurAmount={20}
+        pointerEvents={mode}
+        style={styles.inputRow}
+      >
+        <TextInput
+          testID="pe-input-field"
+          placeholder="Type here"
+          style={styles.input}
+        />
+      </BlurView>
     </View>
   );
 }
@@ -103,7 +142,7 @@ function Row({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, padding: 16, gap: 24, backgroundColor: '#f2f2f7' },
+  root: { flex: 1, padding: 16, gap: 12, backgroundColor: '#f2f2f7' },
   modes: { flexDirection: 'row', gap: 8 },
   mode: {
     flex: 1,
@@ -115,7 +154,14 @@ const styles = StyleSheet.create({
   modeOn: { backgroundColor: '#1c1c1e' },
   label: { fontSize: 16, fontWeight: '600', color: '#1c1c1e' },
   labelOn: { color: '#ffffff' },
-  row: { height: 140, borderRadius: 16, overflow: 'hidden' },
+  row: { height: 88, borderRadius: 16, overflow: 'hidden' },
+  inputRow: {
+    height: 56,
+    borderRadius: 16,
+    justifyContent: 'center',
+    padding: 8,
+  },
+  input: { fontSize: 16, paddingHorizontal: 8 },
   counter: {
     flex: 1,
     justifyContent: 'center',
@@ -130,7 +176,7 @@ const styles = StyleSheet.create({
     left: '50%',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    paddingBottom: 12,
+    paddingBottom: 8,
   },
   child: {
     paddingHorizontal: 14,

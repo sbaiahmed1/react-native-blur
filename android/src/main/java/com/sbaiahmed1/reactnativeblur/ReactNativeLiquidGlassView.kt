@@ -176,6 +176,7 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
   }
 
   override fun onTouchEvent(event: MotionEvent): Boolean {
+    if (!takesTouches()) return false
     if (!interactive) return super.onTouchEvent(event)
     when (event.actionMasked) {
       MotionEvent.ACTION_DOWN -> {

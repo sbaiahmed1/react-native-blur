@@ -17,3 +17,10 @@ internal fun applyPointerEvents(view: View, props: ReactStylesDiffMap) {
   (view as? PointerEventsHost)?.pointerEvents =
     PointerEvents.parsePointerEvents(props.getString(ViewProps.POINTER_EVENTS))
 }
+
+/** True when native touches must not reach the children, as a React Native view intercepts them. */
+internal fun PointerEventsHost.keepsTouchesFromChildren(): Boolean =
+  !PointerEvents.canChildrenBeTouchTarget(pointerEvents)
+
+/** True when the view itself may take a native touch. */
+internal fun PointerEventsHost.takesTouches(): Boolean = PointerEvents.canBeTouchTarget(pointerEvents)

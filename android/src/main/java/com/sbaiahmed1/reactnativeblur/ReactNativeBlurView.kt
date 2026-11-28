@@ -1,6 +1,7 @@
 package com.sbaiahmed1.reactnativeblur
 
 import com.facebook.react.uimanager.PointerEvents
+import android.view.MotionEvent
 import android.content.Context
 import android.graphics.Color
 import android.graphics.Outline
@@ -31,6 +32,12 @@ import android.view.View.MeasureSpec
  */
 class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
   override var pointerEvents: PointerEvents = PointerEvents.AUTO
+
+  // Native touches follow pointerEvents too, as they do in a React Native view.
+  override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
+    keepsTouchesFromChildren() || super.onInterceptTouchEvent(event)
+
+  override fun onTouchEvent(event: MotionEvent): Boolean = takesTouches() && super.onTouchEvent(event)
   private var currentBlurRadius = DEFAULT_BLUR_RADIUS
   private var currentOverlayColor = Color.TRANSPARENT
   private var currentAmount = BlurRadius.DEFAULT_AMOUNT
