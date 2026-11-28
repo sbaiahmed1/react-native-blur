@@ -54,11 +54,22 @@ describe('isLiquidGlassAvailable', () => {
   });
 
   it('falls back to the version check when the module is missing', () => {
-    const available = load('ios', '26.0', null);
-    expect(available()).toBe(true);
-    expect(available()).toBe(true);
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(load('ios', '18.0', null)()).toBe(false);
+    const worker = process.env.JEST_WORKER_ID;
+    delete process.env.JEST_WORKER_ID;
+    try {
+      const available = load('ios', '26.0', null);
+      expect(available()).toBe(true);
+      expect(available()).toBe(true);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(load('ios', '18.0', null)()).toBe(false);
+    } finally {
+      process.env.JEST_WORKER_ID = worker;
+    }
+  });
+
+  it('does not warn about the missing module inside Jest', () => {
+    expect(load('ios', '26.0', null)()).toBe(true);
+    expect(warn).not.toHaveBeenCalled();
   });
 
   it('uses API 33 on Android', () => {
