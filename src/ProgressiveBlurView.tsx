@@ -1,5 +1,5 @@
-import React, { Children, forwardRef, memo, useMemo } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import React, { forwardRef, memo, useMemo } from 'react';
+import { StyleSheet, View } from 'react-native';
 import type { ViewStyle, StyleProp, ColorValue, ViewProps } from 'react-native';
 import ReactNativeProgressiveBlurView, {
   type BlurType,
@@ -130,8 +130,7 @@ export type ProgressiveBlurViewRef = React.ComponentRef<
  * - Android 12 and later: ramps the blur radius on the GPU, as strong as iOS
  * - Android 11 and earlier: QmBlurView fades one blur out with a gradient mask
  *
- * This component uses the same positioning pattern as BlurView where the blur
- * effect is positioned absolutely behind the content.
+ * Children render inside the blur view, above the blur, and the view clips to its corners.
  *
  * A forwarded ref resolves to the underlying native progressive blur view.
  *
@@ -189,73 +188,24 @@ const ProgressiveBlurViewComponent = forwardRef<
         <View style={[StyleSheet.absoluteFill, styles.passThrough, overlay]} />
       ) : null;
 
-    // Without children the blur view is the root, and its native children draw above the blur.
-    if (!Children.count(children)) {
-      return (
-        <ReactNativeProgressiveBlurView
-          ref={ref}
-          blurType={blurType}
-          blurAmount={blurAmount}
-          blurRounds={blurRounds}
-          downsampleFactor={downsampleFactor}
-          direction={direction}
-          startOffset={startOffset}
-          reducedTransparencyFallbackColor={reducedTransparencyFallbackColor}
-          {...materialProps}
-          style={style}
-          {...props}
-        >
-          {overlayView}
-        </ReactNativeProgressiveBlurView>
-      );
-    }
-
-    // On Android the children must live INSIDE the native view: the blur
-    // captures the screen content behind it, and children hoisted as siblings
-    // get baked into that captured backdrop as a blurred ghost copy under
-    // their sharp selves. The native view draws direct children unmasked on
-    // top of the effect and excludes its whole subtree from captures.
-    if (Platform.OS === 'android') {
-      return (
-        <ReactNativeProgressiveBlurView
-          ref={ref}
-          blurType={blurType}
-          blurAmount={blurAmount}
-          blurRounds={blurRounds}
-          downsampleFactor={downsampleFactor}
-          direction={direction}
-          startOffset={startOffset}
-          reducedTransparencyFallbackColor={reducedTransparencyFallbackColor}
-          {...materialProps}
-          style={[styles.container, style]}
-          {...props}
-        >
-          {overlayView}
-          {children}
-        </ReactNativeProgressiveBlurView>
-      );
-    }
-
-    // If children exist, use the absolute positioning pattern
+    // The native view draws its blur first, then the overlay and the children.
     return (
-      <View style={[styles.container, style]}>
-        {/* Blur effect positioned absolutely behind content */}
-        <ReactNativeProgressiveBlurView
-          ref={ref}
-          blurType={blurType}
-          blurAmount={blurAmount}
-          blurRounds={blurRounds}
-          downsampleFactor={downsampleFactor}
-          direction={direction}
-          startOffset={startOffset}
-          reducedTransparencyFallbackColor={reducedTransparencyFallbackColor}
-          {...materialProps}
-          style={StyleSheet.absoluteFill}
-          {...props}
-        />
+      <ReactNativeProgressiveBlurView
+        ref={ref}
+        blurType={blurType}
+        blurAmount={blurAmount}
+        blurRounds={blurRounds}
+        downsampleFactor={downsampleFactor}
+        direction={direction}
+        startOffset={startOffset}
+        reducedTransparencyFallbackColor={reducedTransparencyFallbackColor}
+        {...materialProps}
+        style={[styles.clip, style]}
+        {...props}
+      >
         {overlayView}
         {children}
-      </View>
+      </ReactNativeProgressiveBlurView>
     );
   }
 );
@@ -269,8 +219,7 @@ export const ProgressiveBlurView: React.NamedExoticComponent<
 export default ProgressiveBlurView;
 
 const styles = StyleSheet.create({
-  container: {
-    position: 'relative',
+  clip: {
     overflow: 'hidden',
   },
   passThrough: {

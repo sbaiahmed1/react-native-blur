@@ -49,6 +49,12 @@ import { BlurView } from '@sbaiahmed1/react-native-blur';
   <figcaption class="px-2 pb-1 pt-3 text-center text-sm text-white/60">BlurView on iOS</figcaption>
 </figure>
 
+## Layout
+
+Children render inside the blur view, above the blur, and follow its `padding`, `flexDirection` and `gap` like the children of any `View`. The view clips the blur and its children to its `borderRadius` on every platform.
+
+To give a blur view a shadow, put the shadow on a parent `View`. On iOS, `overflow: 'visible'` shows a shadow on the blur view itself, but the blur then keeps square corners. Android always clips to the corners.
+
 ## Web behavior
 
 On react-native-web, `BlurView` draws each `blurType` with the blur, saturation and tint of the same type on iOS, as a CSS `backdrop-filter` layer under a tint. Children render above the blur, sharp, the same layering as native.

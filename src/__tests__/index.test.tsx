@@ -441,3 +441,91 @@ describe('overlayColor', () => {
     });
   });
 });
+
+describe('one native host', () => {
+  describe.each([
+    ['BlurView', BlurView, ReactNativeBlurView],
+    [
+      'ProgressiveBlurView',
+      ProgressiveBlurView,
+      ReactNativeProgressiveBlurView,
+    ],
+  ] as const)('%s', (_name, Wrapper, Native) => {
+    const onOs = (os: 'ios' | 'android', run: () => void) => {
+      const replaced = jest.replaceProperty(Platform, 'OS', os);
+      try {
+        run();
+      } finally {
+        replaced.restore();
+      }
+    };
+
+    it.each(['ios', 'android'] as const)(
+      'renders children inside one native view on %s',
+      (os) =>
+        onOs(os, () => {
+          const onLayout = jest.fn();
+          const tree = render(
+            <Wrapper style={{ padding: 12 }} testID="host" onLayout={onLayout}>
+              <View testID="child" />
+            </Wrapper>
+          );
+          const native = tree.root.findByType(Native);
+          expect(StyleSheet.flatten(native.props.style)).toMatchObject({
+            padding: 12,
+            overflow: 'hidden',
+          });
+          expect(native.props.testID).toBe('host');
+          expect(native.props.onLayout).toBe(onLayout);
+          expect(
+            native.findAll((node) => node.props.testID === 'child')
+          ).not.toHaveLength(0);
+          expect(
+            tree.root.findAll(
+              (node) =>
+                node.type === View && node.findAllByType(Native).length > 0
+            )
+          ).toHaveLength(0);
+          act(() => tree.unmount());
+        })
+    );
+
+    it.each(['ios', 'android'] as const)(
+      'keeps the native view when children appear on %s',
+      (os) =>
+        onOs(os, () => {
+          const ref = { current: null as unknown };
+          let tree!: TestRenderer.ReactTestRenderer;
+          act(() => {
+            tree = TestRenderer.create(<Wrapper ref={ref as never} />, {
+              createNodeMock: () => ({}),
+            });
+          });
+          const first = ref.current;
+          act(() =>
+            tree.update(
+              <Wrapper ref={ref as never}>
+                <View testID="child" />
+              </Wrapper>
+            )
+          );
+          expect(first).not.toBeNull();
+          expect(ref.current === first).toBe(true);
+          act(() => tree.unmount());
+        })
+    );
+
+    it('lets the user overflow win', () =>
+      onOs('ios', () => {
+        const tree = render(
+          <Wrapper style={{ overflow: 'visible' }}>
+            <View testID="child" />
+          </Wrapper>
+        );
+        expect(
+          StyleSheet.flatten(tree.root.findByType(Native).props.style)
+        ).toMatchObject({ overflow: 'visible' });
+        act(() => tree.unmount());
+      }));
+  });
+});

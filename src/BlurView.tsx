@@ -1,5 +1,5 @@
-import React, { Children, forwardRef, memo, useMemo } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import React, { forwardRef, memo, useMemo } from 'react';
+import { StyleSheet, View } from 'react-native';
 import type { ViewStyle, StyleProp, ColorValue, ViewProps } from 'react-native';
 import ReactNativeBlurView, {
   type BlurType,
@@ -98,11 +98,9 @@ export type BlurViewRef = React.ComponentRef<typeof ReactNativeBlurView>;
  * A cross-platform blur view component that provides native blur effects.
  *
  * On iOS, this uses UIVisualEffectView for true blur effects.
- * On Android, this captures the views behind it and blurs them on the CPU with QmBlurView.
+ * On Android 12 and later, it blurs the views drawn behind it on the GPU. Android 11 and earlier use QmBlurView.
  *
- * This component automatically handles the proper positioning pattern where the blur
- * effect is positioned absolutely behind the content, ensuring interactive elements
- * work correctly.
+ * Children render inside the blur view, above the blur, and the view clips to its corners.
  *
  * A forwarded ref resolves to the underlying native blur view.
  *
@@ -168,47 +166,17 @@ const BlurViewComponent = forwardRef<BlurViewRef, BlurViewProps>(
         <View style={[StyleSheet.absoluteFill, styles.passThrough, overlay]} />
       ) : null;
 
-    // Without children the blur view is the root, and its native children draw above the blur.
-    if (!Children.count(children)) {
-      return (
-        <ReactNativeBlurView
-          ref={ref}
-          style={style}
-          {...commonProps}
-          {...props}
-        >
-          {overlayView}
-        </ReactNativeBlurView>
-      );
-    }
-
-    // On Android the overlay and the children live inside the native view, which draws its blur first.
-    if (Platform.OS === 'android') {
-      return (
-        <ReactNativeBlurView
-          ref={ref}
-          style={style}
-          {...commonProps}
-          {...props}
-        >
-          {overlayView}
-          {children}
-        </ReactNativeBlurView>
-      );
-    }
-
-    // Elsewhere the blur is positioned absolutely behind the overlay and the children
+    // The native view draws its blur first, then the overlay and the children.
     return (
-      <View style={[styles.container, style]}>
-        <ReactNativeBlurView
-          ref={ref}
-          style={StyleSheet.absoluteFill}
-          {...commonProps}
-          {...props}
-        />
+      <ReactNativeBlurView
+        ref={ref}
+        style={[styles.clip, style]}
+        {...commonProps}
+        {...props}
+      >
         {overlayView}
         {children}
-      </View>
+      </ReactNativeBlurView>
     );
   }
 );
@@ -222,8 +190,7 @@ export const BlurView: React.NamedExoticComponent<
 export default BlurView;
 
 const styles = StyleSheet.create({
-  container: {
-    position: 'relative',
+  clip: {
     overflow: 'hidden',
   },
   passThrough: {
