@@ -99,10 +99,7 @@ import UIKit
     self.variableBlurView = variableBlur
     variableBlur.setTint(materialTint)
 
-    let interfaceStyle = interfaceStyleForBlurType(blurTypeString) ?? .unspecified
-    overrideUserInterfaceStyle = interfaceStyle
-    variableBlur.overrideUserInterfaceStyle = interfaceStyle
-
+    applyInterfaceStyle()
     updateAccessibilityFallback()
   }
 
@@ -127,11 +124,13 @@ import UIKit
     )
     variableBlurView.setTint(materialTint)
 
-    let interfaceStyle = interfaceStyleForBlurType(blurTypeString) ?? .unspecified
-    overrideUserInterfaceStyle = interfaceStyle
-    variableBlurView.overrideUserInterfaceStyle = interfaceStyle
-
+    applyInterfaceStyle()
     updateAccessibilityFallback()
+  }
+
+  private func applyInterfaceStyle() {
+    // Only the blur view takes the blur type's scheme, so React children keep the app's.
+    variableBlurView?.overrideUserInterfaceStyle = interfaceStyleForBlurType(blurTypeString) ?? .unspecified
   }
 
   private func registerAccessibilityObserver() {

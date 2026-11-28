@@ -87,9 +87,8 @@ import UIKit
       hasPendingBatchUpdate = true
       return
     }
-    let interfaceStyle = interfaceStyleForBlurType(blurTypeString) ?? .unspecified
-    overrideUserInterfaceStyle = interfaceStyle
-    blurView.overrideUserInterfaceStyle = interfaceStyle
+    // Only the effect view takes the blur type's scheme, so React children keep the app's.
+    blurView.overrideUserInterfaceStyle = interfaceStyleForBlurType(blurTypeString) ?? .unspecified
 
     if UIAccessibility.isReduceTransparencyEnabled {
       blurView.isHidden = true

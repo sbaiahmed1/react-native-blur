@@ -27,6 +27,14 @@ On web, `ProgressiveBlurView` now blurs about as strongly as iOS at the same `bl
 
 `overlayColor` now draws above the blur and below the children on every platform, for `BlurView` and `ProgressiveBlurView`. On iOS it drew under the blur, so the same color now reads stronger there. On Android, a `BlurView` without children now shows its `overlayColor`. If you raised the alpha of `overlayColor` to make it show on iOS, lower it again.
 
+## Children inside the blur view
+
+On iOS, a `BlurView` or `ProgressiveBlurView` with children rendered an extra `View` around the blur. It now renders one view, as it already did on Android and web. A `ref`, `onLayout`, `testID`, the accessibility props and animated styles now apply to the view that holds the children.
+
+Both components now clip the blur and their children to `borderRadius` on every platform. On iOS, a blur view without children used to keep square blur corners. A shadow set on the blur view itself is now clipped on iOS, so move it to a parent `View`.
+
+On iOS, a `reducedTransparencyFallbackColor` that changes between light and dark, such as a `PlatformColor`, now follows the app's light or dark appearance instead of the appearance of the `blurType`.
+
 ## Controlled Android switches
 
 `BlurSwitch` now restores the supplied `value` when a native toggle is not accepted by the parent, matching React Native's built-in `Switch` on iOS and web. Android apps that previously relied on toggles changing the UI without updating `value` must now store the value and update it in `onValueChange`. Omitting `value` keeps the switch off.
