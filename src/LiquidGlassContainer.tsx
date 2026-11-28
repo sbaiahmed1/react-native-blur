@@ -32,8 +32,7 @@ export interface LiquidGlassContainerProps extends ViewProps {
  * ```
  */
 /**
- * Ref to the underlying native glass container. On the fallback path
- * (non-iOS or iOS < 26, which render a plain View) the ref is not attached.
+ * Ref to the underlying native glass container, or to the plain View on the fallback path.
  */
 export type LiquidGlassContainerRef = React.ComponentRef<
   typeof ReactNativeLiquidGlassContainer
@@ -48,7 +47,7 @@ const LiquidGlassContainerComponent = forwardRef<
   if (!isCompatibleIOS) {
     // Fallback to regular View on non-iOS platforms or older iOS versions
     return (
-      <View style={style} {...rest}>
+      <View ref={ref} style={style} {...rest}>
         {children}
       </View>
     );

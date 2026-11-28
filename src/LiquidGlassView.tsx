@@ -101,9 +101,7 @@ export interface LiquidGlassViewProps extends ViewProps {
  * - Android 13+: Native glass effect (container merging not supported)
  * - iOS < 26 and Android < 13: Fallback to a BlurView approximation
  *
- * This component automatically handles the proper positioning pattern where the glass
- * effect is positioned absolutely behind the content, ensuring interactive elements
- * work correctly.
+ * Children render inside the glass view, above the glass.
  *
  * @example
  * ```tsx
@@ -123,9 +121,7 @@ export interface LiquidGlassViewProps extends ViewProps {
  * @platform ios, android
  */
 /**
- * Ref to the underlying native liquid glass view. On the fallback path
- * (iOS < 26 or Android < 13, which render a BlurView) the ref is not
- * attached.
+ * Ref to the underlying native liquid glass view, or to the BlurView native view on the fallback path.
  */
 export type LiquidGlassViewRef = React.ComponentRef<
   typeof ReactNativeLiquidGlassView
@@ -158,6 +154,7 @@ const LiquidGlassViewComponent = forwardRef<
     if (!isLiquidGlassAvailable()) {
       return (
         <BlurView
+          ref={ref}
           // "regular" is a subtle (~14% white) overlay. The default "xlight" is
           // ~55% opaque and would make the fallback look like a solid panel.
           blurType="regular"
@@ -173,7 +170,6 @@ const LiquidGlassViewComponent = forwardRef<
       );
     }
 
-    // If children exist, use the absolute positioning pattern
     return (
       <ReactNativeLiquidGlassView
         ref={ref}

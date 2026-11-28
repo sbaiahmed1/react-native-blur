@@ -529,3 +529,42 @@ describe('one native host', () => {
       }));
   });
 });
+
+describe('fallback refs', () => {
+  const refOf = (
+    os: 'ios' | 'android',
+    element: (ref: never) => ReactElement
+  ) => {
+    const replaced = jest.replaceProperty(Platform, 'OS', os);
+    try {
+      const ref = { current: null as unknown };
+      let tree!: TestRenderer.ReactTestRenderer;
+      act(() => {
+        tree = TestRenderer.create(element(ref as never), {
+          createNodeMock: () => ({}),
+        });
+      });
+      const current = ref.current;
+      act(() => tree.unmount());
+      return current;
+    } finally {
+      replaced.restore();
+    }
+  };
+
+  it('VibrancyView forwards its ref on Android', () => {
+    expect(
+      refOf('android', (ref) => <VibrancyView ref={ref} />)
+    ).not.toBeNull();
+  });
+
+  it('LiquidGlassView forwards its ref on the BlurView fallback', () => {
+    expect(refOf('ios', (ref) => <LiquidGlassView ref={ref} />)).not.toBeNull();
+  });
+
+  it('LiquidGlassContainer forwards its ref on the View fallback', () => {
+    expect(
+      refOf('ios', (ref) => <LiquidGlassContainer ref={ref} />)
+    ).not.toBeNull();
+  });
+});

@@ -40,11 +40,10 @@ export interface VibrancyViewProps extends ViewProps {
  * A component that applies a vibrancy effect to its content.
  *
  * On iOS, this uses UIVibrancyEffect.
- * On Android, this falls back to a simple View (or BlurView behavior if implemented).
+ * On Android, it renders a BlurView of the same type.
  */
 /**
- * Ref to the underlying native vibrancy view. On Android (which falls back to
- * BlurView) the ref is not attached.
+ * Ref to the underlying native vibrancy view, or to the BlurView native view on Android.
  */
 export type VibrancyViewRef = React.ComponentRef<
   typeof ReactNativeVibrancyView
@@ -58,6 +57,7 @@ const VibrancyViewComponent = forwardRef<VibrancyViewRef, VibrancyViewProps>(
     if (Platform.OS === 'android') {
       return (
         <BlurView
+          ref={ref}
           blurType={blurType}
           blurAmount={blurAmount}
           style={style}
