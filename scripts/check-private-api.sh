@@ -42,9 +42,16 @@ if [ ${#objects[@]} -eq 0 ]; then
 fi
 echo "Checking ${#objects[@]} ReactNativeBlur objects under $search_dir ($config, expecting $expect)"
 
+# An object nm or otool cannot read would look like one without markers, so a failed read stops the check.
 for object in "${objects[@]}"; do
-  nm "$object" 2>/dev/null > "$object.nm" || true
-  otool -v -s __TEXT __cstring "$object" 2>/dev/null > "$object.cstring" || true
+  if ! nm "$object" > "$object.nm" 2> "$object.err"; then
+    echo "nm failed on $(basename "$object"): $(head -1 "$object.err")" >&2
+    exit 1
+  fi
+  if ! otool -v -s __TEXT __cstring "$object" > "$object.cstring" 2> "$object.err"; then
+    echo "otool failed on $(basename "$object"): $(head -1 "$object.err")" >&2
+    exit 1
+  fi
 done
 
 # Release builds keep short Swift literals out of __cstring, so only the long ones are hard markers there.
