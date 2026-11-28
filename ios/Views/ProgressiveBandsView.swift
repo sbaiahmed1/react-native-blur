@@ -9,6 +9,7 @@ final class ProgressiveBandsView: UIView {
     var fraction: Double
     var frame: CGRect
     var stops: [ProgressiveBand.Stop]
+    var horizontal: Bool
   }
 
   private var amount = 20.0
@@ -51,14 +52,14 @@ final class ProgressiveBandsView: UIView {
       let frame = horizontal
         ? CGRect(x: band.start * bounds.width, y: 0, width: (band.end - band.start) * bounds.width, height: bounds.height)
         : CGRect(x: 0, y: band.start * bounds.height, width: bounds.width, height: (band.end - band.start) * bounds.height)
-      let next = Applied(style: style, fraction: band.fraction, frame: frame, stops: band.stops)
+      let next = Applied(style: style, fraction: band.fraction, frame: frame, stops: band.stops, horizontal: horizontal)
       let previous = applied[position]
       guard next != previous else { continue }
       let view = bandViews[position]
       if previous?.style != next.style || previous?.fraction != next.fraction {
         view.updateBlur(style: next.style, intensity: next.fraction)
       }
-      if previous?.frame != next.frame || previous?.stops != next.stops {
+      if previous?.frame != next.frame || previous?.stops != next.stops || previous?.horizontal != next.horizontal {
         view.frame = frame
         maskViews[position].image = Self.maskImage(stops: band.stops, horizontal: horizontal)
         assignMask(at: position)
