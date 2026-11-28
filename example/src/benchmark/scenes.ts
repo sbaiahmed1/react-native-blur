@@ -14,6 +14,7 @@ import ModalIdle from './scenes/modal-idle';
 import ModalLive from './scenes/modal-live';
 import Nested from './scenes/nested';
 import Overlap from './scenes/overlap';
+import PointerEvents from './scenes/pointer-events';
 import OverlapBadges from './scenes/overlap-badges';
 import ProgressiveBars from './scenes/progressive-bars';
 import ProgressiveRamp from './scenes/progressive-ramp';
@@ -233,6 +234,13 @@ export const SCENES: readonly SceneDef[] = [
     note: 'Flat color bands under one BlurView, for material calibration shots.',
     defaults: {},
     Component: Materials,
+  },
+  {
+    id: 'pointer-events',
+    title: 'Pointer events',
+    note: 'A counter under a BlurView, a ProgressiveBlurView and a LiquidGlassView. The buttons switch their pointerEvents between auto, box-none and none.',
+    defaults: {},
+    Component: PointerEvents,
   },
 ];
 

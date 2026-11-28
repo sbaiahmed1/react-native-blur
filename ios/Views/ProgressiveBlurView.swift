@@ -73,6 +73,12 @@ import UIKit
     registerAccessibilityObserver()
   }
 
+  // React Native decides who takes a touch on the empty blur, so this view only passes on hits in its children.
+  public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    let hit = super.hitTest(point, with: event)
+    return hit === self || hit === variableBlurView ? nil : hit
+  }
+
   private func setupView() {
     variableBlurView?.removeFromSuperview()
 
@@ -87,6 +93,7 @@ import UIKit
     )
 
     variableBlur.translatesAutoresizingMaskIntoConstraints = false
+    variableBlur.isUserInteractionEnabled = false
     addSubview(variableBlur)
 
     NSLayoutConstraint.activate([

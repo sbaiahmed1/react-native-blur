@@ -2,6 +2,7 @@ package com.sbaiahmed1.reactnativeblur
 
 import com.facebook.react.module.annotations.ReactModule
 import com.facebook.react.uimanager.ViewGroupManager
+import com.facebook.react.uimanager.ReactStylesDiffMap
 import com.facebook.react.uimanager.ThemedReactContext
 import com.facebook.react.uimanager.ViewManagerDelegate
 import com.facebook.react.viewmanagers.ReactNativeLiquidGlassViewManagerInterface
@@ -18,6 +19,11 @@ class ReactNativeLiquidGlassViewManager : ViewGroupManager<ReactNativeLiquidGlas
 
   override fun getDelegate(): ViewManagerDelegate<ReactNativeLiquidGlassView>? {
     return mDelegate
+  }
+
+  override fun updateProperties(viewToUpdate: ReactNativeLiquidGlassView, props: ReactStylesDiffMap) {
+    applyPointerEvents(viewToUpdate, props)
+    super.updateProperties(viewToUpdate, props)
   }
 
   override fun getName(): String {

@@ -39,6 +39,7 @@ RUNS=(
   "side-by-side"
   "stacked-modal count=10"
   "materials"
+  "pointer-events"
 )
 
 for run in "${RUNS[@]}"; do
