@@ -29,7 +29,7 @@ import { glassTypeValues } from '../props-data/enums';
 
 ## Checking support
 
-`isLiquidGlassAvailable()` returns `true` where `LiquidGlassView` renders native glass: on iOS 26 and later in an app built with Xcode 26 or later, and on Android 13 and later. It returns `false` on web. Use it to adapt a design to the fallback, for example with a stronger tint where glass is missing:
+`isLiquidGlassAvailable()` returns `true` where `LiquidGlassView` can render native glass: on iOS 26 and later in an app built with Xcode 26 or later, and on Android 13 and later. It returns `false` on web. It doesn't change with Reduce Transparency, which shows `reducedTransparencyFallbackColor` in place of the glass. Use it to adapt a design to the fallback, for example with a stronger tint where glass is missing:
 
 ```tsx
 import { isLiquidGlassAvailable } from '@sbaiahmed1/react-native-blur';
