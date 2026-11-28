@@ -13,7 +13,6 @@ export default function BlurList({ params, running }: SceneProps) {
             key={index}
             blurType="light"
             blurAmount={params.amount}
-            blurRounds={params.rounds}
             style={styles.bar}
           />
         ))}

@@ -28,17 +28,6 @@ export interface BlurViewProps extends ViewProps {
   blurAmount?: number;
 
   /**
-   * @description Sets how many blur passes QmBlurView runs, for a smoother
-   * blur (1-15). Applies on Android 11 and earlier. Android 12 and later use
-   * a Gaussian blur and ignore it.
-   *
-   * @default 5
-   *
-   * @platform Android
-   */
-  blurRounds?: number;
-
-  /**
    * @description How much QmBlurView scales the captured backdrop down before
    * blurring it (1-16). Lower values keep edges behind the blur from stepping
    * at a higher CPU and memory cost, which grows with the square of the
@@ -121,7 +110,6 @@ const BlurViewComponent = forwardRef<BlurViewRef, BlurViewProps>(
     {
       blurType = 'xlight',
       blurAmount = 10,
-      blurRounds = 5,
       downsampleFactor = 8,
       reducedTransparencyFallbackColor = '#FFFFFF',
       overlayColor,
@@ -141,7 +129,6 @@ const BlurViewComponent = forwardRef<BlurViewRef, BlurViewProps>(
       () => ({
         blurType,
         blurAmount,
-        blurRounds,
         downsampleFactor,
         ignoreSafeArea,
         reducedTransparencyFallbackColor,
@@ -152,7 +139,6 @@ const BlurViewComponent = forwardRef<BlurViewRef, BlurViewProps>(
       [
         blurType,
         blurAmount,
-        blurRounds,
         downsampleFactor,
         ignoreSafeArea,
         reducedTransparencyFallbackColor,

@@ -30,17 +30,6 @@ export interface ProgressiveBlurViewProps extends ViewProps {
   blurAmount?: number;
 
   /**
-   * @description Sets how many blur passes QmBlurView runs, for a smoother
-   * blur (1-15). Applies on Android 11 and earlier. Android 12 and later use
-   * a Gaussian blur and ignore it.
-   *
-   * @default 5
-   *
-   * @platform Android
-   */
-  blurRounds?: number;
-
-  /**
    * @description How much QmBlurView scales the captured backdrop down before
    * blurring it (1-16). Lower values keep edges behind the blur from stepping
    * at a higher CPU and memory cost, which grows with the square of the
@@ -156,7 +145,6 @@ const ProgressiveBlurViewComponent = forwardRef<
     {
       blurType = 'regular',
       blurAmount = 20,
-      blurRounds = 5,
       downsampleFactor = 8,
       direction = 'blurredTopClearBottom',
       startOffset = 0.0,
@@ -194,7 +182,6 @@ const ProgressiveBlurViewComponent = forwardRef<
         ref={ref}
         blurType={blurType}
         blurAmount={blurAmount}
-        blurRounds={blurRounds}
         downsampleFactor={downsampleFactor}
         direction={direction}
         startOffset={startOffset}

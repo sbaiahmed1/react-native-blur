@@ -10,14 +10,12 @@ export default function ProgressiveBars({ params, running }: SceneProps) {
       <ProgressiveBlurView
         blurType="light"
         blurAmount={params.amount}
-        blurRounds={params.rounds}
         direction="blurredTopClearBottom"
         style={[styles.bar, styles.top]}
       />
       <ProgressiveBlurView
         blurType="light"
         blurAmount={params.amount}
-        blurRounds={params.rounds}
         direction="blurredBottomClearTop"
         style={[styles.bar, styles.bottom]}
       />

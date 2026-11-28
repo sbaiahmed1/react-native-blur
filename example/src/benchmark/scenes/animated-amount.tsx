@@ -40,7 +40,6 @@ export default function AnimatedAmount({ params, running }: SceneProps) {
       <View style={styles.center} pointerEvents="box-none">
         <AnimatedBlurView
           blurType={params.blurType}
-          blurRounds={params.rounds}
           animatedProps={animatedProps}
           style={styles.box}
         />

@@ -56,10 +56,6 @@ class ReactNativeProgressiveBlurViewManager : ViewGroupManager<ViewGroup>(),
     (view as? ProgressiveBlurViewProps)?.setBlurAmount(blurAmount.toFloat())
   }
 
-  override fun setBlurRounds(view: ViewGroup?, blurRounds: Int) {
-    (view as? ProgressiveBlurViewProps)?.setRounds(blurRounds)
-  }
-
   override fun setDownsampleFactor(view: ViewGroup?, downsampleFactor: Double) {
     (view as? ProgressiveBlurViewProps)?.setDownsample(downsampleFactor.toFloat())
   }

@@ -7,10 +7,6 @@ import BlurView from './BlurView';
 import { FALLBACK_BLUR_AMOUNT, getFallbackOverlayColor } from './colorUtils';
 import { isLiquidGlassAvailable } from './platformSupport';
 
-// Re-exported for back-compat: the helper lived here before it moved to the
-// platform-neutral colorUtils module (shared with the web implementation).
-export { getFallbackOverlayColor };
-
 export interface LiquidGlassViewProps extends ViewProps {
   /**
    * @description The type of glass effect to apply

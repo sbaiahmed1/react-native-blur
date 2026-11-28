@@ -44,10 +44,6 @@ class ReactNativeBlurViewManager : ViewGroupManager<ViewGroup>(),
     (view as? BlurViewProps)?.setBlurAmount(blurAmount.toFloat())
   }
 
-  override fun setBlurRounds(view: ViewGroup?, blurRounds: Int) {
-    (view as? BlurViewProps)?.setRounds(blurRounds)
-  }
-
   override fun setDownsampleFactor(view: ViewGroup?, downsampleFactor: Double) {
     (view as? BlurViewProps)?.setDownsample(downsampleFactor.toFloat())
   }

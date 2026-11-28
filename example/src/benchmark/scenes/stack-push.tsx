@@ -23,7 +23,6 @@ export function BlurHeaderFeed({
       <BlurView
         blurType="light"
         blurAmount={params.amount}
-        blurRounds={params.rounds}
         style={styles.header}
       >
         <Text style={styles.title}>{title}</Text>
@@ -36,7 +35,7 @@ export default function StackPush({ params, running }: SceneProps) {
   const router = useRouter();
   const navigation = useNavigation();
   const { key: sceneKey } = useRoute();
-  const { animation, images, amount, rounds } = params;
+  const { animation, images, amount } = params;
 
   useEffect(() => {
     if (!running) return;
@@ -61,7 +60,6 @@ export default function StackPush({ params, running }: SceneProps) {
             animation,
             images: images ? '1' : '0',
             amount: String(amount),
-            rounds: String(rounds),
           },
         });
       }
@@ -70,16 +68,7 @@ export default function StackPush({ params, running }: SceneProps) {
       clearInterval(id);
       tick();
     };
-  }, [
-    running,
-    router,
-    navigation,
-    sceneKey,
-    animation,
-    images,
-    amount,
-    rounds,
-  ]);
+  }, [running, router, navigation, sceneKey, animation, images, amount]);
 
   return <BlurHeaderFeed params={params} title="Stack push" />;
 }

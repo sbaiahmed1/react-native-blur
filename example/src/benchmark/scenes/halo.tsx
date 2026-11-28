@@ -10,7 +10,6 @@ export default function Halo({ params, running }: SceneProps) {
       <BlurView
         blurType="light"
         blurAmount={params.amount}
-        blurRounds={params.rounds}
         style={styles.bar}
       />
       <View pointerEvents="none" style={styles.button}>

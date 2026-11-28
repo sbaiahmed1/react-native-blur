@@ -27,7 +27,6 @@ export function StackedCardLayer({ params, layout }: CardsProps) {
             key={index}
             blurType="light"
             blurAmount={params.amount}
-            blurRounds={params.rounds}
             style={
               layout === 'wrapped'
                 ? [styles.face, StyleSheet.absoluteFill]
@@ -39,7 +38,6 @@ export function StackedCardLayer({ params, layout }: CardsProps) {
               <BlurView
                 blurType="dark"
                 blurAmount={params.amount}
-                blurRounds={params.rounds}
                 style={styles.badge}
               />
             ) : null}

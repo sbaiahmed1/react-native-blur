@@ -35,6 +35,12 @@ Both components now clip the blur and their children to `borderRadius` on every 
 
 On iOS, a `reducedTransparencyFallbackColor` that changes between light and dark, such as a `PlatformColor`, now follows the app's light or dark appearance instead of the appearance of the `blurType`.
 
+## Removed blurRounds and raw components
+
+`BlurView` and `ProgressiveBlurView` no longer take `blurRounds`. It only changed Android 11 and earlier, which now always run 5 blur passes, the old default. Delete the prop. `BlurSwitch` keeps it.
+
+The raw `ReactNative*` components, such as `ReactNativeBlurView` and `ReactNativeLiquidGlassView`, are no longer exported, as the 5.0 notes announced. Import `BlurView`, `ProgressiveBlurView`, `VibrancyView`, `LiquidGlassView`, `LiquidGlassContainer` and `BlurSwitch` instead. The types `BlurType`, `GlassType`, `ProgressiveBlurDirection` and `ValueChangeEvent` are still exported.
+
 ## Controlled Android switches
 
 `BlurSwitch` now restores the supplied `value` when a native toggle is not accepted by the parent, matching React Native's built-in `Switch` on iOS and web. Android apps that previously relied on toggles changing the UI without updating `value` must now store the value and update it in `onValueChange`. Omitting `value` keeps the switch off.

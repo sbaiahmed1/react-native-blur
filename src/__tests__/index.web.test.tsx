@@ -42,6 +42,19 @@ describe('web public API surface', () => {
     );
   });
 
+  it('exports no raw native components', () => {
+    for (const name of [
+      'ReactNativeBlurView',
+      'ReactNativeProgressiveBlurView',
+      'ReactNativeLiquidGlassView',
+      'ReactNativeLiquidGlassContainer',
+      'ReactNativeBlurSwitch',
+      'ReactNativeVibrancyView',
+    ]) {
+      expect((webIndex as Record<string, unknown>)[name]).toBeUndefined();
+    }
+  });
+
   it('keeps BlurView as the default export', () => {
     expect(webIndex.default).toBe(BlurView);
   });

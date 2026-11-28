@@ -24,7 +24,6 @@ export type BenchParams = {
   count: number;
   duration: number;
   amount: number;
-  rounds: number;
   images: boolean;
   autoplay: boolean;
   animation: 'default' | 'fade' | 'fade_from_bottom';
@@ -41,7 +40,6 @@ export const BENCH_LIMITS = {
   count: [1, 12],
   duration: [1, 120],
   amount: [0, 100],
-  rounds: [1, 15],
   warmup: [0, 10],
   offset: [0, 1],
 } as const;
@@ -109,12 +107,6 @@ export function parseBenchParams(
       defaults.amount,
       BENCH_LIMITS.amount,
       false
-    ),
-    rounds: parseNumber(
-      first(raw.rounds),
-      defaults.rounds,
-      BENCH_LIMITS.rounds,
-      true
     ),
     images: parseFlag(first(raw.images), defaults.images),
     autoplay: parseFlag(first(raw.autoplay), defaults.autoplay),

@@ -11,7 +11,6 @@ export default function Nested({ params, running }: SceneProps) {
         <BlurView
           blurType="dark"
           blurAmount={params.amount}
-          blurRounds={params.rounds}
           style={styles.card}
         >
           <View style={styles.block}>
@@ -20,7 +19,6 @@ export default function Nested({ params, running }: SceneProps) {
           <BlurView
             blurType="light"
             blurAmount={params.amount}
-            blurRounds={params.rounds}
             style={styles.badge}
           >
             <Text style={styles.label}>Blur</Text>
