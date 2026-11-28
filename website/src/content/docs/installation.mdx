@@ -35,6 +35,60 @@ Install pods after adding the package:
 cd ios && pod install
 ```
 
+### Build without private API
+
+`ProgressiveBlurView` uses Apple's private variable blur filter on iOS, and the other components use public API only. If your app must not contain private API, build it with `REACT_NATIVE_BLUR_NO_PRIVATE_API`. The private code is then left out of the app, and `ProgressiveBlurView` draws its [public fallback](/react-native-blur/docs/progressive-blur-view#ios-backend-notes) instead.
+
+In an app that uses CocoaPods, set the variable at the top of `ios/Podfile`, then run `pod install`:
+
+```ruby title="ios/Podfile"
+ENV['REACT_NATIVE_BLUR_NO_PRIVATE_API'] = '1'
+```
+
+`pod install` then prints `[ReactNativeBlur] Private iOS API compiled out`. Keep the line in the Podfile, since a later `pod install` without the variable puts the private API back.
+
+An Expo app without an `ios` folder sets it with a config plugin:
+
+```js title="plugins/with-no-private-api.js"
+const { withPodfileProperties } = require('expo/config-plugins');
+
+module.exports = (config) =>
+  withPodfileProperties(config, (config) => {
+    config.modResults.ReactNativeBlur_noPrivateApi = 'true';
+    return config;
+  });
+```
+
+Then list it in `app.json`:
+
+```json title="app.json"
+{
+  "expo": {
+    "plugins": ["./plugins/with-no-private-api.js"]
+  }
+}
+```
+
+With Swift Package Manager, export the variable, then run a clean build. Without the clean, Xcode keeps the previous setting:
+
+```sh
+export REACT_NATIVE_BLUR_NO_PRIVATE_API=1
+xcodebuild -project YourApp.xcodeproj -scheme YourApp clean
+xcodebuild -project YourApp.xcodeproj -scheme YourApp build
+```
+
+Clean the build again after you remove the variable. Xcode opened from the Dock or Finder doesn't see variables exported in a terminal, so run these builds from the command line or in CI.
+
+To confirm that a build left the private API out, call `usesPrivateIOSApi()` in a development build. It returns `false` in an iOS app built with the variable, and always on Android and web:
+
+```tsx
+import { usesPrivateIOSApi } from '@sbaiahmed1/react-native-blur';
+
+if (__DEV__ && usesPrivateIOSApi()) {
+  console.warn('This build still contains the private blur API.');
+}
+```
+
 ## Android setup
 
 No additional configuration is required beyond meeting the minimum requirements:

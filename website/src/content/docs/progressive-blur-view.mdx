@@ -12,7 +12,7 @@ import { progressiveBlurDirectionValues } from '../props-data/enums';
 
 `ProgressiveBlurView` renders a variable/gradient blur that transitions smoothly instead of applying a uniform blur intensity. It works on **iOS, Android, and Web**, though the underlying implementations differ:
 
-- **iOS**: Apple's private variable blur filter. On an iOS release without it, stacked system blur views take over (see [iOS backend notes](#ios-backend-notes)).
+- **iOS**: Apple's private variable blur filter. On an iOS release without it, or in an app built without private API, stacked system blur views take over (see [iOS backend notes](#ios-backend-notes)).
 - **iOS accessibility**: Reduce Transparency switches to `reducedTransparencyFallbackColor` immediately, including changes while mounted. Turning it off restores the configured blur without changing the children.
 - **Android**: Android 12 and later ramp the blur radius on the GPU. Android 11 and earlier use QmBlurView's `BlurView`, which fades one blur out with a gradient mask.
 - **Web**: CSS `backdrop-filter` layers with gradient masks, each at half the radius of the one before. Together they ramp the blur radius down to sharp.
@@ -110,7 +110,7 @@ The three backends aim for the same look but get there differently:
 
 ## iOS backend notes
 
-On iOS, `ProgressiveBlurView` uses Apple's private variable blur filter, which every current iOS release has. If a future release drops it, the view switches to a stack of up to six system blur views of your `blurType`. Each one blurs half as much as the one on top of it and fades in where it takes over. Together they ramp the blur from the blurred edge down to sharp.
+On iOS, `ProgressiveBlurView` uses Apple's private variable blur filter, which every current iOS release has. If a future release drops it, or the app is [built without private API](/react-native-blur/docs/installation#build-without-private-api), the view switches to a stack of up to six system blur views of your `blurType`. Each one blurs half as much as the one on top of it and fades in where it takes over. Together they ramp the blur from the blurred edge down to sharp.
 
 The fallback looks close to the private filter, with these differences, measured on an iOS 27.2 simulator in a Release build:
 
