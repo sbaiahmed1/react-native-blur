@@ -117,8 +117,8 @@ enum ProgressiveBandLayout {
 
   /// The mask of one band in one fade, as view positions with alphas.
   private static func maskStops(index k: Int, count: Int, opaqueFrom t: [Double], fade: Fade, includeEnd: Bool) -> [ProgressiveBand.Stop] {
-    // A band starts after the band two steps weaker has faded out, so at most two bands overlap.
-    let rampStart = t[k + 1] + (k + 2 < count ? bandFadeOut : 0)
+    // A band starts after the band two steps weaker has faded out, but never past its own opaque point.
+    let rampStart = min(t[k + 1] + (k + 2 < count ? bandFadeOut : 0), t[k])
     var stops = [
       ProgressiveBand.Stop(position: fade.position(rampStart), alpha: 0),
       ProgressiveBand.Stop(position: fade.position(t[k]), alpha: 1),

@@ -66,6 +66,18 @@ struct IOSMathTests {
       layout(amount, radius).filter { $0.alpha(at: 0) > 1e-9 }.map(\.index) == [0]
     })
 
+    check("each mask rises and falls at most once far past the cap", [100.0, 777, 1000, 5000].allSatisfy { amount in
+      [19.1, 22.3, 29.4, 47.9].allSatisfy { radius in
+        ["blurredTopClearBottom", "blurredRightToClearLeft"].allSatisfy { direction in
+          layout(amount, radius, direction).allSatisfy { band in
+            let alphas = stride(from: 0.0, through: 1, by: 0.0005).map { band.alpha(at: $0) }
+            let steps = Array(zip(alphas, alphas.dropFirst()))
+            return steps.filter { $0 < 0.5 && $1 >= 0.5 }.count <= 1 && steps.filter { $0 >= 0.5 && $1 < 0.5 }.count <= 1
+          }
+        }
+      }
+    })
+
     let full = layout(.nan)
     check("reads edge amounts", near(full.first?.fraction ?? 0, 1) && near(layout(.infinity).first?.fraction ?? 0, 1)
       && layout(0).isEmpty && layout(-1).isEmpty && layout(-.infinity).isEmpty)
