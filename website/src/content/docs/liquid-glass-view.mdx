@@ -37,6 +37,8 @@ import { isLiquidGlassAvailable } from '@sbaiahmed1/react-native-blur';
 const tint = isLiquidGlassAvailable() ? undefined : '#000000';
 ```
 
+On iOS 26, an app that sets `UIDesignRequiresCompatibility` to `YES` in its `Info.plist` keeps the older iOS design. `LiquidGlassView` then shows its blur fallback, and `isLiquidGlassAvailable()` returns `false`. iOS 27 ignores that key in apps built with Xcode 27 or later.
+
 <DemoVideo src="ios-liquid-glass-demo.mp4" caption="LiquidGlassView on iOS 26+" />
 
 ## Basic usage
