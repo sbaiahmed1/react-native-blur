@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 
 import NativeReactNativeBlur from './NativeReactNativeBlur';
+import { warnOnce } from './warnOnce';
 
 let iosLiquidGlass: boolean | undefined;
 
@@ -11,14 +12,10 @@ function majorVersion(): number {
 function readIosLiquidGlass(): boolean {
   const constants = NativeReactNativeBlur?.getConstants();
   if (constants) return constants.isLiquidGlassAvailable;
-  // Apps' own Jest suites have no native module, so the warning would fire in every test file.
-  const inJest =
-    typeof process !== 'undefined' && process.env?.JEST_WORKER_ID !== undefined;
-  if (__DEV__ && !inJest) {
-    console.warn(
-      '[react-native-blur] The native module is missing, so Liquid Glass support is read from the iOS version. Rebuild the app.'
-    );
-  }
+  warnOnce(
+    'native-module',
+    '[react-native-blur] The native module is missing, so Liquid Glass support is read from the iOS version. Rebuild the app.'
+  );
   return majorVersion() >= 26;
 }
 

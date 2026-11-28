@@ -41,6 +41,10 @@ On iOS, a `reducedTransparencyFallbackColor` that changes between light and dark
 
 The raw `ReactNative*` components, such as `ReactNativeBlurView` and `ReactNativeLiquidGlassView`, are no longer exported, as the 5.0 notes announced. Import `BlurView`, `ProgressiveBlurView`, `VibrancyView`, `LiquidGlassView`, `LiquidGlassContainer` and `BlurSwitch` instead. The types `BlurType`, `GlassType`, `ProgressiveBlurDirection` and `ValueChangeEvent` are still exported.
 
+## Deprecated switch
+
+`BlurSwitch` is deprecated, and 8.0 removes it. Development builds log a warning the first time one renders. On iOS and web it already renders React Native's `Switch`, so replacing it with `Switch` changes nothing there. On Android, the switch loses its blurred track.
+
 ## Controlled Android switches
 
 `BlurSwitch` now restores the supplied `value` when a native toggle is not accepted by the parent, matching React Native's built-in `Switch` on iOS and web. Android apps that previously relied on toggles changing the UI without updating `value` must now store the value and update it in `onValueChange`. Omitting `value` keeps the switch off.
