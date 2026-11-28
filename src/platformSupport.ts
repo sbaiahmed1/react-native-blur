@@ -11,7 +11,11 @@ function majorVersion(): number {
 function readIosConstants(): ReturnType<Spec['getConstants']> | null {
   if (iosConstants === undefined) {
     iosConstants = NativeReactNativeBlur?.getConstants() ?? null;
-    if (!iosConstants && __DEV__) {
+    // Apps' own Jest suites have no native module, so the warning would fire in every test file.
+    const inJest =
+      typeof process !== 'undefined' &&
+      process.env?.JEST_WORKER_ID !== undefined;
+    if (!iosConstants && __DEV__ && !inJest) {
       console.warn(
         '[react-native-blur] The native module is missing, so Liquid Glass support is read from the iOS version and usesPrivateIOSApi() returns true. Rebuild the app.'
       );
