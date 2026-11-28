@@ -251,7 +251,10 @@ import UIKit
       layer.masksToBounds = true
       #endif
     } else {
+      // Same uniform radius as updateFallback, since Fabric sets the radius after the props batch.
       layer.cornerRadius = topLeftRadius
+      glassEffectView?.layer.cornerRadius = topLeftRadius
+      glassEffectView?.layer.masksToBounds = true
     }
   }
 
