@@ -10,9 +10,11 @@ import type { ViewStyle, StyleProp, ColorValue, ViewProps } from 'react-native';
 import ReactNativeBlurSwitch, {
   Commands,
 } from './ReactNativeBlurSwitchNativeComponent';
+import { warnOnce } from './warnOnce';
 
 type NativeBlurSwitchProps = React.ComponentProps<typeof ReactNativeBlurSwitch>;
 
+/** @deprecated 8.0 removes BlurSwitch. Use React Native's Switch. */
 export interface BlurSwitchProps extends ViewProps {
   /**
    * @description The current value of the switch
@@ -87,6 +89,8 @@ export interface BlurSwitchProps extends ViewProps {
 /**
  * A cross-platform blur switch component.
  *
+ * @deprecated 8.0 removes BlurSwitch. Use React Native's Switch, which iOS and web already render.
+ *
  * On iOS, this uses the native Switch component.
  * On Android, this uses QmBlurView's BlurSwitchButtonView for blur effects.
  *
@@ -115,6 +119,10 @@ const BlurSwitchComponent: React.FC<BlurSwitchProps> = ({
   style,
   ...props
 }) => {
+  warnOnce(
+    'BlurSwitch',
+    "[react-native-blur] BlurSwitch is deprecated and will be removed in 8.0. Use React Native's Switch, which iOS and web already render."
+  );
   const nativeRef =
     useRef<React.ComponentRef<typeof ReactNativeBlurSwitch>>(null);
   // A new object records every native event, including repeated rejected toggles.
@@ -151,7 +159,6 @@ const BlurSwitchComponent: React.FC<BlurSwitchProps> = ({
 
   return (
     <ReactNativeBlurSwitch
-      ref={nativeRef}
       style={[styles.switch, style]}
       value={value}
       onValueChange={handleNativeValueChange}
@@ -162,12 +169,14 @@ const BlurSwitchComponent: React.FC<BlurSwitchProps> = ({
       trackColorOn={trackColor?.true}
       disabled={disabled}
       {...props}
+      ref={nativeRef}
     />
   );
 };
 
 BlurSwitchComponent.displayName = 'BlurSwitch';
 
+/** @deprecated 8.0 removes BlurSwitch. Use React Native's Switch. */
 export const BlurSwitch = memo(BlurSwitchComponent);
 
 const styles = StyleSheet.create({

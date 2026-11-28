@@ -8,6 +8,10 @@ platforms: [ios, android, web]
 import PropsTable from '../../components/PropsTable.astro';
 import { blurSwitchProps } from '../props-data/blur-switch';
 
+<div class="glass-panel-subtle my-6 rounded-xl border border-amber-400/30 p-4 text-sm text-white/80">
+  <strong class="text-amber-300">Deprecated in 7.0:</strong> 8.0 removes <code>BlurSwitch</code>. Use React Native's <code>Switch</code>, which <code>BlurSwitch</code> already renders on iOS and web. On Android, the switch loses its blurred track.
+</div>
+
 `BlurSwitch` renders a toggle switch. Its behavior differs meaningfully by platform:
 
 - **Android**: uses QmBlurView's `BlurSwitchButtonView` — the track itself is genuinely blurred, and colors are auto-calculated from a single base color.

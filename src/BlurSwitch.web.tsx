@@ -1,11 +1,14 @@
 import React, { memo } from 'react';
 import { Switch } from 'react-native';
 import type { BlurSwitchProps } from './BlurSwitch';
+import { warnOnce } from './warnOnce';
 
 export type { BlurSwitchProps } from './BlurSwitch';
 
 /**
  * Web implementation of BlurSwitch.
+ *
+ * @deprecated 8.0 removes BlurSwitch. Use React Native's Switch.
  *
  * The blur-styled switch is an Android-native (QmBlurView) component; on iOS
  * the wrapper already renders React Native's built-in Switch, and the web
@@ -24,6 +27,10 @@ const BlurSwitchComponent: React.FC<BlurSwitchProps> = ({
   blurRounds: _blurRounds,
   ...props
 }) => {
+  warnOnce(
+    'BlurSwitch',
+    "[react-native-blur] BlurSwitch is deprecated and will be removed in 8.0. Use React Native's Switch, which iOS and web already render."
+  );
   return (
     <Switch
       value={value}
@@ -39,6 +46,7 @@ const BlurSwitchComponent: React.FC<BlurSwitchProps> = ({
 
 BlurSwitchComponent.displayName = 'BlurSwitch';
 
+/** @deprecated 8.0 removes BlurSwitch. Use React Native's Switch. */
 export const BlurSwitch = memo(BlurSwitchComponent);
 
 export default BlurSwitch;

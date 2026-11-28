@@ -1,6 +1,6 @@
 ---
 title: Props reference
-description: Consolidated prop tables for all six components, plus the BlurType and GlassType enums.
+description: Consolidated prop tables for every component, plus the BlurType and GlassType enums.
 order: 8
 ---
 
@@ -15,7 +15,7 @@ import { blurTypeValues, glassTypeValues, progressiveBlurDirectionValues } from 
 
 A single scannable page listing every component's props side by side. For usage examples and platform-specific notes, see each component's own page.
 
-All six wrappers also accept standard React Native `ViewProps`, including `testID`, `onLayout`, `pointerEvents`, and accessibility properties. These are forwarded on native, web, and fallback paths. The tables below list the component-specific props.
+Every wrapper also accepts standard React Native `ViewProps`, including `testID`, `onLayout`, `pointerEvents`, and accessibility properties. These are forwarded on native, web, and fallback paths. The tables below list the component-specific props.
 
 `pointerEvents` works on every view on Android, and on `BlurView` and `ProgressiveBlurView` on iOS. With `box-none`, a tap on the view's empty area reaches the view behind it, and its children still take their own taps. On iOS, `VibrancyView` takes taps on its empty area with `box-none` as it does with `auto`, and so do `LiquidGlassContainer` and `LiquidGlassView` when they draw native glass. `none` works on every view.
 

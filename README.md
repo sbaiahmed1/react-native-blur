@@ -1,6 +1,6 @@
 # @sbaiahmed1/react-native-blur
 
-Native blur, vibrancy, and iOS 26 liquid-glass effects for React Native, on iOS, Android, and Web. Six focused components: `BlurView`, `ProgressiveBlurView`, `VibrancyView`, `LiquidGlassView`, `LiquidGlassContainer`, and `BlurSwitch`. Built for the New Architecture (Fabric).
+Native blur, vibrancy, and iOS 26 liquid-glass effects for React Native, on iOS, Android, and Web. Five focused components: `BlurView`, `ProgressiveBlurView`, `VibrancyView`, `LiquidGlassView`, and `LiquidGlassContainer`. Built for the New Architecture (Fabric).
 
 <div align="center">
   <p>
@@ -23,7 +23,7 @@ Full documentation, guides, and the complete API reference live on the docs site
 
 - [Installation & requirements](https://sbaiahmed1.github.io/react-native-blur/docs/installation)
 - [BlurView](https://sbaiahmed1.github.io/react-native-blur/docs/blur-view) · [ProgressiveBlurView](https://sbaiahmed1.github.io/react-native-blur/docs/progressive-blur-view) · [VibrancyView](https://sbaiahmed1.github.io/react-native-blur/docs/vibrancy-view)
-- [LiquidGlassView](https://sbaiahmed1.github.io/react-native-blur/docs/liquid-glass-view) · [LiquidGlassContainer](https://sbaiahmed1.github.io/react-native-blur/docs/liquid-glass-container) · [BlurSwitch](https://sbaiahmed1.github.io/react-native-blur/docs/blur-switch)
+- [LiquidGlassView](https://sbaiahmed1.github.io/react-native-blur/docs/liquid-glass-view) · [LiquidGlassContainer](https://sbaiahmed1.github.io/react-native-blur/docs/liquid-glass-container) · [BlurSwitch](https://sbaiahmed1.github.io/react-native-blur/docs/blur-switch) (deprecated)
 - [Props reference](https://sbaiahmed1.github.io/react-native-blur/docs/props-reference)
 - [Migration & breaking changes](https://sbaiahmed1.github.io/react-native-blur/docs/migration)
 
@@ -40,7 +40,7 @@ Full documentation, guides, and the complete API reference live on the docs site
 
 ## Features
 
-- Six focused components for blur, vibrancy, progressive/gradient blur, liquid glass, and a blurred switch.
+- Five focused components for blur, vibrancy, progressive blur, and liquid glass.
 - True native effects: `UIVisualEffectView` / `UIGlassEffect` on iOS. On Android 12 and later, each blur view blurs the views drawn behind it on the GPU. On Android 11 and earlier it blurs on the CPU with QmBlurView. Liquid glass runs as a GPU shader.
 - Web support out of the box (Expo Web / react-native-web) via CSS `backdrop-filter`, including a real progressive-blur ramp.
 - Native liquid glass on iOS 26+ and Android 13+, with automatic fallback to an enhanced blur on older iOS, older Android, and Web. `isLiquidGlassAvailable()` returns whether native glass renders.

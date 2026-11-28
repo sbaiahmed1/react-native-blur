@@ -42,11 +42,6 @@ const COMPONENTS = [
     text: 'Glass shapes that merge when close.',
     badge: 'iOS 26',
   },
-  {
-    name: 'BlurSwitch',
-    text: 'A blurred switch on Android, the system switch on iOS.',
-    badge: 'Android',
-  },
 ] as const;
 
 const LINKS = [
