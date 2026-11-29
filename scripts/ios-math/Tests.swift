@@ -13,6 +13,7 @@ struct IOSMathTests {
   static func main() {
     liquidGlassRules()
     bandLayout()
+    privateFilter()
     if failures > 0 {
       print("\(failures) failed")
       exit(1)
@@ -29,6 +30,11 @@ struct IOSMathTests {
     check("true on iOS 27 with SDK 27 in compatibility mode", rules.isAvailable(osMajor: 27, compilerHasGlass: true, sdkMajor: 27, requiresCompatibility: true))
     check("false on iOS 27 with SDK 26 in compatibility mode", !rules.isAvailable(osMajor: 27, compilerHasGlass: true, sdkMajor: 26, requiresCompatibility: true))
     check("sdk 0 counts as older", !rules.isAvailable(osMajor: 27, compilerHasGlass: true, sdkMajor: 0, requiresCompatibility: true))
+  }
+
+  static func privateFilter() {
+    check("finds the variable blur filter", PrivateApiSupport.hasFilter(ofType: "variableBlur"))
+    check("rejects a filter type Core Animation does not list", !PrivateApiSupport.hasFilter(ofType: "notAFilterType"))
   }
 
   static func near(_ a: Double, _ b: Double, _ tolerance: Double = 1e-9) -> Bool {

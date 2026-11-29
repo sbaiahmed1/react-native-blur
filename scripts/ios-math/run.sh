@@ -3,8 +3,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 out="${TMPDIR:-/tmp}/rnblur-ios-math"
-xcrun swiftc -swift-version 5 -parse-as-library -O \
+# QuartzCore is linked so the private filter lookup finds its class.
+xcrun swiftc -swift-version 5 -parse-as-library -O -framework QuartzCore \
   ios/Helpers/LiquidGlassRules.swift \
+  ios/Helpers/PrivateApiSupport.swift \
   ios/Helpers/ProgressiveBandLayout.swift \
   scripts/ios-math/Tests.swift \
   -o "$out"

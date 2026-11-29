@@ -12,13 +12,12 @@ import QuartzCore
 ///
 /// RISK: this depends on private Core Animation API. It is reached by
 /// class/selector name (assembled from reversed string literals) and applied
-/// with KVC, all guarded so that if the private class/keys are unavailable the
-/// view degrades gracefully to a uniform blur rather than crashing. Two things
-/// to keep in mind:
+/// with KVC. `ProgressiveBlurView` draws public bands instead of this view
+/// when `isPrivateFilterAvailable` is false. Two things to keep in mind:
 ///   - App Store review can flag private-API access; the string obfuscation
 ///     evades static symbol scanning and is itself a review-policy risk.
-///   - A future OS release can rename the filter or reorder the effect view's
-///     backdrop subviews, silently dropping the gradient (again, no crash).
+///   - A future OS release can reorder the effect view's backdrop subviews,
+///     which no check covers. The filter then lands on the wrong layer.
 /// If Apple ships a public variable-blur API, migrate to it and delete this.
 open class VariableBlurView: UIVisualEffectView {
 
@@ -32,13 +31,8 @@ open class VariableBlurView: UIVisualEffectView {
   private let tintLayer = CALayer()
   private let tintMask = CALayer()
 
-  /// Whether this iOS has the private filter, checked once with the same lookup `setupVariableBlur` uses.
-  static let isPrivateFilterAvailable: Bool = {
-    guard let filterClass = NSClassFromString(String("retliFAC".reversed())) as? NSObject.Type else { return false }
-    let selector = NSSelectorFromString(String(":epyThtiWretlif".reversed()))
-    guard filterClass.responds(to: selector) else { return false }
-    return filterClass.perform(selector, with: "variableBlur")?.takeUnretainedValue() != nil
-  }()
+  /// Whether this iOS has the private filter, checked once.
+  static let isPrivateFilterAvailable = PrivateApiSupport.hasFilter(ofType: "variableBlur")
 
   public init(
     maxBlurRadius: CGFloat = 20,

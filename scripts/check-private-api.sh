@@ -57,7 +57,7 @@ done
 # Release builds keep short Swift literals out of __cstring, so only the long ones are hard markers there.
 symbol_markers=("16VariableBlurView")
 if [ "$config" = debug ]; then
-  string_markers=("retliFAC" ":epyThtiWretlif" "inputMaskImage" "inputNormalizeEdges" "[VariableBlur] Error:")
+  string_markers=("retliFAC" ":epyThtiWretlif" "sepyTretlif" "inputMaskImage" "inputNormalizeEdges" "[VariableBlur] Error:")
 else
   string_markers=("inputNormalizeEdges" "[VariableBlur] Error:")
 fi
