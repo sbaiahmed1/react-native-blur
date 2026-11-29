@@ -37,7 +37,7 @@ cd ios && pod install
 
 ### Build without private API
 
-`ProgressiveBlurView` uses Apple's private variable blur filter on iOS, and the other components use public API only. If your app must not contain private API, build it with `REACT_NATIVE_BLUR_NO_PRIVATE_API`. The private code is then left out of the app, and `ProgressiveBlurView` draws its [public fallback](/react-native-blur/docs/progressive-blur-view#ios-backend-notes) instead.
+`ProgressiveBlurView` uses Apple's private variable blur filter on iOS, and the other components use public API only. The private filter is the default because it gives the best result: one smooth blur whose strength follows `blurAmount` at any value. If you don't want private API in your app, build it with `REACT_NATIVE_BLUR_NO_PRIVATE_API`. The private code is then left out of the app, and `ProgressiveBlurView` draws its [public fallback](/react-native-blur/docs/progressive-blur-view#ios-backend-notes) instead. The fallback looks close, but its blur stops at the strength of the `blurType` style.
 
 In an app that uses CocoaPods, set the variable at the top of `ios/Podfile`, then run `pod install`:
 
