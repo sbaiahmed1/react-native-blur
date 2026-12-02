@@ -169,24 +169,30 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
   fun setIsInteractive(isInteractive: Boolean) {
     interactive = isInteractive
     if (!isInteractive) {
+      pressed = false
       animate().cancel()
       scaleX = 1f
       scaleY = 1f
     }
   }
 
+  private var pressed = false
+
   override fun onTouchEvent(event: MotionEvent): Boolean {
+    val action = event.actionMasked
+    // A press ends here even when pointerEvents turned touches off after it began.
+    if (pressed && (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL)) {
+      pressed = false
+      animate().scaleX(1f).scaleY(1f).setDuration(160).start()
+    }
     if (!takesTouches()) return false
-    if (!interactive) return super.onTouchEvent(event)
-    when (event.actionMasked) {
-      MotionEvent.ACTION_DOWN -> {
-        animate().scaleX(PRESS_SCALE).scaleY(PRESS_SCALE).setDuration(120).start()
-        // Claim only the DOWN so the press animation gets its UP or CANCEL. Moves stay free for scroll parents, whose intercept sends the CANCEL.
-        return true
-      }
-      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-        animate().scaleX(1f).scaleY(1f).setDuration(160).start()
-      }
+    // A view that may take touches keeps them, as ReactViewGroup does, so a tap never falls through to a view under it.
+    if (!interactive) return true
+    if (action == MotionEvent.ACTION_DOWN) {
+      pressed = true
+      animate().scaleX(PRESS_SCALE).scaleY(PRESS_SCALE).setDuration(120).start()
+      // Claim only the DOWN so the press animation gets its UP or CANCEL. Moves stay free for scroll parents, whose intercept sends the CANCEL.
+      return true
     }
     return super.onTouchEvent(event)
   }
