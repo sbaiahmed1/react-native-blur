@@ -17,7 +17,7 @@ A single scannable page listing every component's props side by side. For usage 
 
 All six wrappers also accept standard React Native `ViewProps`, including `testID`, `onLayout`, `pointerEvents`, and accessibility properties. These are forwarded on native, web, and fallback paths. The tables below list the component-specific props.
 
-`pointerEvents` works on every view on Android, and on `BlurView` and `ProgressiveBlurView` on iOS. With `box-none`, a tap on the view's empty area reaches the view behind it, and its children still take their own taps. On iOS, `VibrancyView`, `LiquidGlassContainer` and a `LiquidGlassView` that draws native glass take taps on their empty area with `box-none` as they do with `auto`. `none` works on every view.
+`pointerEvents` works on every view on Android, and on `BlurView` and `ProgressiveBlurView` on iOS. With `box-none`, a tap on the view's empty area reaches the view behind it, and its children still take their own taps. On iOS, `VibrancyView` takes taps on its empty area with `box-none` as it does with `auto`, and so do `LiquidGlassContainer` and `LiquidGlassView` when they draw native glass. `none` works on every view.
 
 > **Refs:** the five view components (`BlurView`, `ProgressiveBlurView`, `VibrancyView`, `LiquidGlassView`, `LiquidGlassContainer`) forward a `ref` to their underlying native view, also when they fall back to a `BlurView` or a plain `View`. On web, refs resolve to the root `View` (a DOM element).
 >
