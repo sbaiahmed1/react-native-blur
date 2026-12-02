@@ -201,6 +201,8 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
       if (blurView == null) {
         blurView = BlurView(context, null).apply {
           layoutParams = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+          // React Native's touch targeting skips a disabled view, so this full-size child never takes a tap meant for the children or the views behind.
+          isEnabled = false
           setDownsampleFactor(currentDownsampleFactor)
           blurRounds = currentBlurRounds
           // BlurView registers its unguarded listener on the activity decor
