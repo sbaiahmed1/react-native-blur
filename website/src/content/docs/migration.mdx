@@ -43,7 +43,7 @@ The raw `ReactNative*` components, such as `ReactNativeBlurView` and `ReactNativ
 
 ## Deprecated switch
 
-`BlurSwitch` is deprecated, and 8.0 removes it. Development builds log a warning the first time one renders. On iOS and web it already renders React Native's `Switch`, so replacing it with `Switch` changes nothing there. On Android, the switch loses its blurred track.
+`BlurSwitch` is deprecated, and 8.0 removes it. Development builds log a warning the first time one renders. To replace it with React Native's `Switch`, remove `blurAmount` and `blurRounds`, which `Switch` doesn't take. On iOS and web, `BlurSwitch` already renders `Switch` with `thumbColor="#FFFFFF"` and `trackColor={{ false: '#E5E5EA', true: '#34C759' }}` by default, so pass the same two props to keep the same look. On Android, the switch loses its blurred track.
 
 ## Controlled Android switches
 
