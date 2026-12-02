@@ -21,7 +21,8 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
     keepsTouchesFromChildren() || super.onInterceptTouchEvent(event)
 
-  override fun onTouchEvent(event: MotionEvent): Boolean = takesTouches() && super.onTouchEvent(event)
+  // A view that may take touches keeps them, as ReactViewGroup does, so a tap never falls through to a view under it.
+  override fun onTouchEvent(event: MotionEvent): Boolean = takesTouches()
   internal abstract val downsample: Int
   /** True when a software capture of this host may skip frames, as glass does. */
   internal open val throttlesSoftwareCapture: Boolean get() = false

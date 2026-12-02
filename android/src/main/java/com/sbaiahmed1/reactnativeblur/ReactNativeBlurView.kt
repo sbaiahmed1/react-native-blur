@@ -37,7 +37,8 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
   override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
     keepsTouchesFromChildren() || super.onInterceptTouchEvent(event)
 
-  override fun onTouchEvent(event: MotionEvent): Boolean = takesTouches() && super.onTouchEvent(event)
+  // A view that may take touches keeps them, as ReactViewGroup does, so a tap never falls through to a view under it.
+  override fun onTouchEvent(event: MotionEvent): Boolean = takesTouches()
   private var currentBlurRadius = DEFAULT_BLUR_RADIUS
   private var currentOverlayColor = Color.TRANSPARENT
   private var currentAmount = BlurRadius.DEFAULT_AMOUNT

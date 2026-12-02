@@ -41,7 +41,8 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
   override fun onInterceptTouchEvent(event: MotionEvent): Boolean =
     keepsTouchesFromChildren() || super.onInterceptTouchEvent(event)
 
-  override fun onTouchEvent(event: MotionEvent): Boolean = takesTouches() && super.onTouchEvent(event)
+  // A view that may take touches keeps them, as ReactViewGroup does, so a tap never falls through to a view under it.
+  override fun onTouchEvent(event: MotionEvent): Boolean = takesTouches()
   private var blurView: BlurView? = null
   // RN border radii (dp; -1f sentinels for unset per-corner values). With
   // children mounted inside the native view on Android, the view itself must
