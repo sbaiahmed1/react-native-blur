@@ -73,7 +73,7 @@ export interface ProgressiveBlurViewProps extends ViewProps {
   startOffset?: number;
 
   /**
-   * @description Fallback color when reduced transparency is enabled
+   * @description Color shown in place of the blur when Reduce Transparency is on, not shown when blurAmount is 0
    *
    * @default '#FFFFFF'
    *

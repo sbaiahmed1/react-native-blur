@@ -154,7 +154,8 @@ import UIKit
     guard let variableBlurView else { return }
     if UIAccessibility.isReduceTransparencyEnabled {
       variableBlurView.isHidden = true
-      backgroundColor = reducedTransparencyFallbackColor
+      // The fallback stands in for the blur, so a zero amount draws nothing, as it does without Reduce Transparency.
+      backgroundColor = blurAmount > 0 ? reducedTransparencyFallbackColor : .clear
     } else {
       variableBlurView.isHidden = false
       backgroundColor = .clear
