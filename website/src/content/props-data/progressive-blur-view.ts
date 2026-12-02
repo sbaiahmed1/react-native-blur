@@ -40,7 +40,7 @@ export const progressiveBlurViewProps: PropRow[] = [
     type: 'string',
     default: "'#FFFFFF'",
     platform: 'iOS',
-    description: 'Fallback color when reduced transparency is enabled.',
+    description: 'Sets the color shown in place of the blur when the "Reduce Transparency" accessibility setting is on. It is not shown when `blurAmount` is 0.',
   },
   {
     name: 'overlayColor',
