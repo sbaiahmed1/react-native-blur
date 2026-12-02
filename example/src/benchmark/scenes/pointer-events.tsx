@@ -106,7 +106,29 @@ export default function PointerEvents() {
           style={styles.input}
         />
       </BlurView>
+      <OverflowRow />
     </View>
+  );
+}
+
+// A child that hangs below a blur with overflow visible must still take its taps.
+function OverflowRow() {
+  const [taps, setTaps] = useState(0);
+  return (
+    <BlurView
+      testID="pe-overflow"
+      blurType="light"
+      blurAmount={20}
+      style={styles.overflowRow}
+    >
+      <Pressable
+        testID="pe-overflow-child"
+        onPress={() => setTaps((n) => n + 1)}
+        style={[styles.child, styles.hanging]}
+      >
+        <Text style={styles.label}>{`below ${taps}`}</Text>
+      </Pressable>
+    </BlurView>
   );
 }
 
@@ -162,6 +184,13 @@ const styles = StyleSheet.create({
     padding: 8,
   },
   input: { fontSize: 16, paddingHorizontal: 8 },
+  overflowRow: {
+    height: 24,
+    marginBottom: 44,
+    borderRadius: 12,
+    overflow: 'visible',
+  },
+  hanging: { position: 'absolute', top: 30, left: 16 },
   counter: {
     flex: 1,
     justifyContent: 'center',
