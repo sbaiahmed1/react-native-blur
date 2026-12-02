@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -113,7 +114,8 @@ export default function PointerEvents() {
           style={styles.input}
         />
       </BlurView>
-      <OverflowRow />
+      {/* Android blur views always clip their children, so the probe is iOS only. */}
+      {Platform.OS === 'ios' && <OverflowRow />}
     </ScrollView>
   );
 }
