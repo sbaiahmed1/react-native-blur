@@ -79,6 +79,11 @@ import UIKit
     return hit === self || hit === variableBlurView ? nil : hit
   }
 
+  // A child outside the bounds of a view that does not clip still takes its taps, as in a React Native view.
+  public override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    super.point(inside: point, with: event) || hasChildTakingTouch(at: point, with: event)
+  }
+
   private func setupView() {
     variableBlurView?.removeFromSuperview()
 
