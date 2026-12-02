@@ -31,7 +31,7 @@ On web, `ProgressiveBlurView` now blurs about as strongly as iOS at the same `bl
 
 On iOS, a `BlurView` or `ProgressiveBlurView` with children rendered an extra `View` around the blur. It now renders one view, as it already did on Android and web. A `ref`, `onLayout`, `testID`, the accessibility props and animated styles now apply to the view that holds the children.
 
-Both components now clip the blur and their children to `borderRadius` on every platform. On iOS, a blur view without children used to keep square blur corners. A shadow set on the blur view itself is now clipped on iOS, so move it to a parent `View`.
+Both components now clip the blur and their children to `borderRadius` by default on every platform. On iOS and web, `overflow: 'visible'` in `style` turns the clipping off. Android always clips. On iOS, a blur view without children used to keep square blur corners. A shadow set on the blur view itself is now clipped on iOS, so move it to a parent `View`.
 
 On iOS, a `reducedTransparencyFallbackColor` that changes between light and dark, such as a `PlatformColor`, now follows the app's light or dark appearance instead of the appearance of the `blurType`.
 
