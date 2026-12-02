@@ -1,5 +1,12 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import {
   BlurView,
   LiquidGlassContainer,
@@ -15,7 +22,7 @@ const MODES: readonly Mode[] = ['auto', 'box-none', 'none'];
 export default function PointerEvents() {
   const [mode, setMode] = useState<Mode>('auto');
   return (
-    <View style={styles.root}>
+    <ScrollView style={styles.scroll} contentContainerStyle={styles.root}>
       <View style={styles.modes}>
         {MODES.map((m) => (
           <Pressable
@@ -107,7 +114,7 @@ export default function PointerEvents() {
         />
       </BlurView>
       <OverflowRow />
-    </View>
+    </ScrollView>
   );
 }
 
@@ -164,7 +171,8 @@ function Row({
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, padding: 16, gap: 12, backgroundColor: '#f2f2f7' },
+  scroll: { flex: 1, backgroundColor: '#f2f2f7' },
+  root: { padding: 16, gap: 12 },
   modes: { flexDirection: 'row', gap: 8 },
   mode: {
     flex: 1,
