@@ -31,7 +31,7 @@ On web, `ProgressiveBlurView` now blurs about as strongly as iOS at the same `bl
 
 On iOS, a `BlurView` or `ProgressiveBlurView` with children rendered an extra `View` around the blur. It now renders one view, as it already did on Android and web. A `ref`, `onLayout`, `testID`, the accessibility props and animated styles now apply to the view that holds the children.
 
-Both components now clip the blur and their children to `borderRadius` by default on every platform. On iOS and web, `overflow: 'visible'` in `style` turns the clipping off. Android always clips. On iOS, a blur view without children used to keep square blur corners. A shadow set on the blur view itself is now clipped on iOS, so move it to a parent `View`.
+Both components now clip the blur and their children to `borderRadius` by default on every platform. On iOS and web, `overflow: 'visible'` in `style` turns the clipping off. Android always clips, except on Android 11 and earlier when the four corners don't share one radius: there the children are not clipped to the corners. On iOS, a blur view without children used to keep square blur corners. A shadow set on the blur view itself is now clipped on iOS, so move it to a parent `View`.
 
 On iOS, a `reducedTransparencyFallbackColor` that changes between light and dark, such as a `PlatformColor`, now follows the app's light or dark appearance instead of the appearance of the `blurType`.
 
@@ -43,7 +43,7 @@ The raw `ReactNative*` components, such as `ReactNativeBlurView` and `ReactNativ
 
 ## Deprecated switch
 
-`BlurSwitch` is deprecated, and 8.0 removes it. Development builds log a warning the first time one renders. To replace it with React Native's `Switch`, remove `blurAmount` and `blurRounds`, which `Switch` doesn't take. On iOS and web, `BlurSwitch` already renders `Switch` with `thumbColor="#FFFFFF"` and `trackColor={{ false: '#E5E5EA', true: '#34C759' }}` by default, so pass the same two props to keep the same look. On Android, the switch loses its blurred track.
+`BlurSwitch` is deprecated, and 8.0 removes it. Development builds log a warning the first time one renders. Web builds whose bundler doesn't define `__DEV__` don't log it, and neither do your app's Jest tests. To replace it with React Native's `Switch`, remove `blurAmount` and `blurRounds`, which `Switch` doesn't take. On iOS and web, `BlurSwitch` already renders `Switch` with `thumbColor="#FFFFFF"` and `trackColor={{ false: '#E5E5EA', true: '#34C759' }}` by default, so pass the same two props to keep the same look. On Android, the switch loses its blurred track.
 
 ## Controlled Android switches
 
