@@ -7,9 +7,9 @@ import { ProgressiveBlurView } from '@sbaiahmed1/react-native-blur';
 import { LibraryRow, ROWS } from '@/screens/progressive/header-overlay';
 import { useTheme } from '@/ui/theme';
 
+import { loopListSets } from '../loop-list';
 import type { FilmSceneProps } from '../scenes';
 
-const SETS = 4;
 const HEADER = 150;
 
 /** ProgressiveBlurView: a library list scrolling under a header that fades from blurred to clear. */
@@ -17,16 +17,22 @@ export function ProgressiveFilm({ phase }: FilmSceneProps) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const [cycle, setCycle] = useState(0);
+  const [height, setHeight] = useState(0);
+  const top = insets.top + HEADER / 2;
+  const { above, total } = loopListSets(height, top, cycle);
   const scroll = useAnimatedStyle(
-    () => ({ transform: [{ translateY: -phase.get() * cycle }] }),
-    [cycle]
+    () => ({
+      transform: [{ translateY: top - (above + phase.get()) * cycle }],
+    }),
+    [top, above, cycle]
   );
   return (
-    <View style={[styles.root, { backgroundColor: t.colors.bg }]}>
-      <Animated.View
-        style={[styles.list, { paddingTop: insets.top + HEADER / 2 }, scroll]}
-      >
-        {Array.from({ length: SETS }, (_, i) => (
+    <View
+      style={[styles.root, { backgroundColor: t.colors.bg }]}
+      onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
+    >
+      <Animated.View style={[styles.list, scroll]}>
+        {Array.from({ length: total }, (_, i) => (
           <View
             key={i}
             style={styles.set}
@@ -45,6 +51,7 @@ export function ProgressiveFilm({ phase }: FilmSceneProps) {
         startOffset={0.3}
         blurType="dark"
         blurAmount={30}
+        reducedTransparencyFallbackColor={t.colors.surface}
         style={[styles.header, { height: insets.top + HEADER }]}
       />
       <View
