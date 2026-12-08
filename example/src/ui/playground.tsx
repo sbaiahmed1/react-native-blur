@@ -17,7 +17,7 @@ import { Segmented } from './segmented';
 import { TAB_BAR_SPACE } from './tab-bar';
 import { useTheme } from './theme';
 
-const BACKDROPS = ['shapes', 'bands', 'text'] as const;
+const BACKDROPS = ['iris', 'bands', 'text'] as const;
 
 type WebWindow = {
   navigator?: { clipboard?: { writeText(text: string): Promise<void> } };
