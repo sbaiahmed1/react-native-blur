@@ -6,13 +6,13 @@ export const liquidGlassContainerProps: PropRow[] = [
     type: 'number',
     default: '0',
     platform: ['iOS 26+'],
-    description: 'The spacing value between glass elements in the container.',
+    description: 'Sets how close two glass views must be, in points, to merge into one shape on iOS 26.',
   },
-  { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Style object for the glass container.' },
+  { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Sets the style of the glass container, like the style of any `View`.' },
   {
     name: 'children',
     type: 'React.ReactNode',
     default: 'undefined',
-    description: 'Child components to render inside the glass container (typically LiquidGlassView components).',
+    description: 'Renders inside the container. `LiquidGlassView` children merge when they come close.',
   },
 ];

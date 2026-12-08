@@ -1,31 +1,33 @@
 ---
 title: BlurSwitch
-description: A switch button with a blurred track on Android.
+description: A switch with a blurred track on Android, deprecated in 7.0.
 group: Components
 order: 6
 platforms: ['iOS', 'Android', 'Web']
 ---
 
+import CompatTable from '../../components/CompatTable.astro';
 import PropsTable from '../../components/PropsTable.astro';
 import { blurSwitchProps } from '../props-data/blur-switch';
 
-<div class="glass-panel-subtle my-6 rounded-xl border border-amber-400/30 p-4 text-sm text-white/80">
-  <strong class="text-amber-300">Deprecated in 7.0:</strong> 8.0 removes <code>BlurSwitch</code>. Use React Native's <code>Switch</code>, which <code>BlurSwitch</code> already renders on iOS and web. On Android, the switch loses its blurred track.
-</div>
+`BlurSwitch` is a toggle switch whose track is blurred on Android.
 
-`BlurSwitch` renders a toggle switch. Its behavior differs meaningfully by platform:
+> `BlurSwitch` is deprecated, and 8.0 removes it. Use React Native's `Switch`, which `BlurSwitch` already renders on iOS and the web. On Android, the switch then loses its blurred track.
 
-- **Android**: uses QmBlurView's `BlurSwitchButtonView` — the track itself is genuinely blurred, and colors are auto-calculated from a single base color.
-- **iOS and Web**: renders React Native's built-in `Switch` component unmodified. There is no blur on these platforms — `BlurSwitch` exists mainly for cross-platform API convenience, and `thumbColor`/`trackColor.false` only take effect there.
+## On each platform
 
-## Basic usage
+- On Android, the track is blurred, and the switch works out its off color from the `trackColor.true` you set.
+- On iOS and the web, `BlurSwitch` renders React Native's `Switch` as it is, without a blur. `thumbColor` and `trackColor.false` only change these platforms.
 
-`BlurSwitch` is controlled on every platform: update `value` from `onValueChange` to accept a toggle. Leaving `value` unchanged restores the supplied state.
+## Usage
+
+`BlurSwitch` is controlled on every platform. Update `value` in `onValueChange` to accept a toggle, or leave it and the switch goes back to it:
 
 ```tsx
+import { useState } from 'react';
 import { BlurSwitch } from '@sbaiahmed1/react-native-blur';
 
-function BlurSwitchExample() {
+export function BlurSwitchExample() {
   const [isEnabled, setIsEnabled] = useState(false);
 
   return (
@@ -39,32 +41,46 @@ function BlurSwitchExample() {
 }
 ```
 
-## Custom colors
+## Colors
+
+On Android, set only `trackColor.true`. The switch works out the off shade from it:
 
 ```tsx
 <BlurSwitch
   value={darkMode}
   onValueChange={setDarkMode}
   blurAmount={15}
-  trackColor={{ true: '#8B5CF6' }} // purple when on
-  disabled={false}
+  trackColor={{ true: '#8B5CF6' }}
 />
 ```
 
-> On Android, only set the base `trackColor.true` — QmBlurView automatically derives the off-state shade from it. `thumbColor` and `trackColor.false` only take effect on iOS and Web.
+## Disabled switch
 
-## Disabled state
+`disabled` stops the switch from changing and keeps its value:
 
 ```tsx
-<BlurSwitch
-  value={true}
-  onValueChange={() => {}}
-  blurAmount={20}
-  trackColor={{ true: '#10B981' }}
-  disabled={true} // prevents interaction, keeps the current value
-/>
+<BlurSwitch value={true} onValueChange={() => {}} blurAmount={20} trackColor={{ true: '#10B981' }} disabled />
 ```
 
 ## Props
 
 <PropsTable rows={blurSwitchProps} />
+
+## Compatibility
+
+<CompatTable
+  rows={[
+    {
+      feature: 'Blurred track',
+      ios: 'Renders React Native Switch without a blur.',
+      android: 'Blurs the track on Android 7.0 and later.',
+      web: 'Renders React Native Switch without a blur.',
+    },
+    {
+      feature: 'thumbColor and trackColor.false',
+      ios: 'Sets the colors.',
+      android: 'Has no effect.',
+      web: 'Sets the colors.',
+    },
+  ]}
+/>

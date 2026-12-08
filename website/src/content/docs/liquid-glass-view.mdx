@@ -1,37 +1,36 @@
 ---
 title: LiquidGlassView
-description: Native liquid glass on iOS 26+ (UIGlassEffect) and Android 13+ (AndroidLiquidGlassView shader), with a tinted-blur fallback elsewhere.
+description: Native Liquid Glass on iOS 26 and Android 13, with a blur fallback on earlier versions and on the web.
 group: Components
 order: 4
 platforms: ['iOS 26+', 'Android 13+']
 film: glass
 ---
 
+import CompatTable from '../../components/CompatTable.astro';
+import EnumTable from '../../components/EnumTable.astro';
 import PropsTable from '../../components/PropsTable.astro';
-import DemoVideo from '../../components/DemoVideo.astro';
 import { liquidGlassViewProps } from '../props-data/liquid-glass-view';
 import { glassTypeValues } from '../props-data/enums';
-import EnumTable from '../../components/EnumTable.astro';
 
-`LiquidGlassView` renders true liquid glass natively on both mobile platforms: Apple's `UIGlassEffect` API on iOS 26+, and the [AndroidLiquidGlassView](https://github.com/QmDeve/AndroidLiquidGlassView) AGSL shader on Android 13+, with customizable tint color, opacity, and touch interactivity.
+`LiquidGlassView` draws Liquid Glass behind its children. It uses Apple's `UIGlassEffect` on iOS 26 and a glass shader on Android 13, and you can set its tint color, its opacity and how it reacts to a press.
 
-## Platform behavior
+## On each platform
 
-- **iOS 26+**: native `UIGlassEffect`, hardware-accelerated, with optional touch interactivity via `isInteractive`.
-- **Android 13+**: the AndroidLiquidGlassView `RuntimeShader` runs refraction, dispersion, blur and tint on the GPU over the views drawn behind the glass, read again on every frame. Glass shows the blur and glass views it overlaps, and content drawn on top of it stays out. If an Android version stops the library from reading the views behind it, glass falls back to a downsampled capture of the nearest screen. It reuses that capture for up to 100 ms when still and refreshes it every 33 ms during movement. Overlapping blur and glass views then leave each other out. `glassTintColor`/`glassOpacity` modulate the shader tint (no scrim, no alpha cap). `isInteractive` enables an iOS-style press-scale animation. `ignoreSafeArea` and `reducedTransparencyFallbackColor` are iOS-only no-ops.
-- **iOS below 26, apps built with an Xcode older than 26, Android below 13, and web**: falls back to `BlurView` with `blurType="regular"` and `blurAmount={70}`. Its `overlayColor` takes its color from `glassTintColor` and `glassOpacity` at no more than 35% alpha, so it looks close to glass. On web this renders with CSS `backdrop-filter`, and `glassType` and `isInteractive` have no effect there.
-- When "Reduce Transparency" is enabled on iOS 26+, the glass effect is hidden and a solid `reducedTransparencyFallbackColor` view is shown instead.
-- On iOS 26+ with native `UIGlassEffect` available, turning "Reduce Transparency" off while mounted removes the solid fallback and its clipping, restoring the configured glass effect and interaction behavior.
+- On iOS 26 and later, the view draws the system glass. `isInteractive` turns on the system's touch response.
+- On Android 13 and later, a shader on the GPU bends, splits and blurs the views drawn behind the glass, then tints them. The glass shows the blur and glass views it overlaps, and content drawn on top of it stays out. `glassTintColor` and `glassOpacity` set the tint, and `isInteractive` scales the glass when pressed.
+- On iOS before 26, in an app built with an Xcode older than 26, on Android before 13 and on the web, the view draws a `BlurView` with `blurType="regular"` and `blurAmount={70}`. `glassTintColor` and `glassOpacity` set a tint over it, at most 35% opaque, so it looks close to glass. On the web, `glassType` and `isInteractive` have no effect.
+- When Reduce Transparency is on in iOS 26, the view shows a solid `reducedTransparencyFallbackColor` instead of the glass. Turning the setting off brings the glass back.
 
-> **Use it wisely on Android:** each glass view draws its own copy of the views behind it and runs its own shader on the GPU. The cost adds up with every glass view on screen, so prefer a few well-placed ones over dozens in a long list and profile on the devices you target. Glass needs Android 13 (API 33) or newer. Older Android versions fall back to `BlurView`, as iOS below 26 does.
+On Android, the glass edge follows `borderRadius`. Different radii per corner, such as only `borderTopLeftRadius`, still clip the view, but the glass edge keeps the one `borderRadius`.
 
-> **Note:** non-uniform corner radii (e.g. only `borderTopLeftRadius`) clip correctly on Android, but the glass lens geometry (bevel/refraction) follows the uniform `borderRadius` value.
+## Glass and GPU memory
 
-> **Note:** the component's actual runtime default for `ignoreSafeArea` is `true`. (An earlier version of the inline type documentation stated `false` — the table below reflects the real behavior.)
+On Android, each glass view draws its own copy of the views behind it and runs its own shader on the GPU. The cost grows with every glass view on screen. Use a few glass views on a screen rather than one per row of a long list, and check the screens on the devices you support.
 
 ## Checking support
 
-`isLiquidGlassAvailable()` returns `true` where `LiquidGlassView` can render native glass: on iOS 26 and later in an app built with Xcode 26 or later, and on Android 13 and later. It returns `false` on web. It doesn't change with Reduce Transparency, which shows `reducedTransparencyFallbackColor` in place of the glass. Use it to adapt a design to the fallback, for example with a stronger tint where glass is missing:
+`isLiquidGlassAvailable()` returns `true` where `LiquidGlassView` can draw native glass: on iOS 26 and later in an app built with Xcode 26 or later, and on Android 13 and later. It returns `false` on the web. Reduce Transparency doesn't change it. Use it to adapt a design to the fallback, for example with a stronger tint where glass is missing:
 
 ```tsx
 import { isLiquidGlassAvailable } from '@sbaiahmed1/react-native-blur';
@@ -41,39 +40,44 @@ const tint = isLiquidGlassAvailable() ? undefined : '#000000';
 
 On iOS 26, an app that sets `UIDesignRequiresCompatibility` to `YES` in its `Info.plist` keeps the older iOS design. `LiquidGlassView` then shows its blur fallback, and `isLiquidGlassAvailable()` returns `false`. iOS 27 ignores that key in apps built with Xcode 27 or later.
 
-<DemoVideo src="ios-liquid-glass-demo.mp4" caption="LiquidGlassView on iOS 26+" />
+## Usage
 
-## Basic usage
+This glass card shows a line of text:
 
 ```tsx
+import { Text } from 'react-native';
 import { LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 
-<LiquidGlassView
-  glassType="regular"
-  glassTintColor="#007AFF"
-  glassOpacity={0.8}
-  style={{ padding: 20, borderRadius: 20 }}
->
-  <Text>Beautiful liquid glass effect</Text>
-</LiquidGlassView>
+export function GlassCard() {
+  return (
+    <LiquidGlassView
+      glassType="regular"
+      glassTintColor="#007AFF"
+      glassOpacity={0.8}
+      style={{ padding: 20, borderRadius: 20 }}
+    >
+      <Text>Liquid glass</Text>
+    </LiquidGlassView>
+  );
+}
 ```
 
-## Interactive glass
+## Glass that responds to touch
+
+`isInteractive` is on by default. Set it to `false` for glass that stays still under a finger:
 
 ```tsx
-<LiquidGlassView
-  glassType="regular"
-  glassTintColor="#007AFF"
-  glassOpacity={0.9}
-  isInteractive={true} // iOS 26+ and Android 13+
-  ignoreSafeArea={false}
-  style={{ flex: 1, padding: 30 }}
->
-  <Text>Interactive liquid glass that responds to touch</Text>
-</LiquidGlassView>
-```
+import { Text } from 'react-native';
+import { LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 
-<DemoVideo src="android-liquid-glass-demo.mp4" caption="Android 13+: native liquid glass (AndroidLiquidGlassView shader)" />
+export function StillGlass() {
+  return (
+    <LiquidGlassView isInteractive={false} style={{ padding: 30, borderRadius: 24 }}>
+      <Text>This glass ignores touches</Text>
+    </LiquidGlassView>
+  );
+}
+```
 
 ## Glass types
 
@@ -82,3 +86,28 @@ import { LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 ## Props
 
 <PropsTable rows={liquidGlassViewProps} />
+
+## Compatibility
+
+<CompatTable
+  rows={[
+    {
+      feature: 'Glass',
+      ios: 'Draws the system glass on iOS 26 in an app built with Xcode 26, and a blur before that.',
+      android: 'Draws shader glass on Android 13, and a blur before that.',
+      web: 'Draws a blur with a light tint.',
+    },
+    {
+      feature: 'isInteractive',
+      ios: 'Turns on the system touch response on iOS 26.',
+      android: 'Scales the glass when pressed on Android 13.',
+      web: 'Has no effect.',
+    },
+    {
+      feature: 'reducedTransparencyFallbackColor',
+      ios: 'Shows the color when Reduce Transparency is on.',
+      android: 'Has no effect.',
+      web: 'Has no effect.',
+    },
+  ]}
+/>

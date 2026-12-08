@@ -1,32 +1,50 @@
 ---
 title: VibrancyView
-description: iOS vibrancy effects that make content shine through a blurred background.
+description: iOS vibrancy that makes text and symbols stand out over a blur.
 group: Components
 order: 3
 platforms: ['iOS']
 film: vibrancy
 ---
 
+import CompatTable from '../../components/CompatTable.astro';
 import PropsTable from '../../components/PropsTable.astro';
-import DemoVideo from '../../components/DemoVideo.astro';
 import { vibrancyViewProps } from '../props-data/vibrancy-view';
 
-`VibrancyView` applies iOS's native `UIVibrancyEffect`, making content (typically text or symbols) appear vivid against a blurred backdrop — the same effect used throughout iOS system UI like Control Center and notifications.
+`VibrancyView` draws its children with iOS's `UIVibrancyEffect`, so text and symbols pick up the colors of the blur behind them, as in Control Center and notifications.
 
-This component is **iOS only**. On Android and Web, it renders the same output as `BlurView` with the given props (there is no vibrancy-equivalent concept outside UIKit).
+Vibrancy is iOS only. On Android and the web, `VibrancyView` draws a `BlurView` with the same props, without vibrancy.
 
 ## Usage
 
+This card shows a line of text with vibrancy over a dark blur:
+
 ```tsx
+import { Text } from 'react-native';
 import { VibrancyView } from '@sbaiahmed1/react-native-blur';
 
-<VibrancyView blurType="dark" blurAmount={20} style={{ padding: 20, borderRadius: 16 }}>
-  <Text>Vibrant content over a blurred background</Text>
-</VibrancyView>
+export function VibrantCard() {
+  return (
+    <VibrancyView blurType="dark" blurAmount={20} style={{ padding: 20, borderRadius: 16 }}>
+      <Text>Text with vibrancy</Text>
+    </VibrancyView>
+  );
+}
 ```
-
-<DemoVideo src="vibrancy-ios.mp4" caption="VibrancyView on iOS" />
 
 ## Props
 
 <PropsTable rows={vibrancyViewProps} />
+
+## Compatibility
+
+<CompatTable
+  rows={[
+    {
+      feature: 'Vibrancy',
+      ios: 'Draws UIVibrancyEffect over a UIVisualEffectView on iOS 15.1 and later.',
+      android: 'Draws a BlurView of the same type, without vibrancy.',
+      web: 'Draws a BlurView of the same type, without vibrancy.',
+    },
+  ]}
+/>

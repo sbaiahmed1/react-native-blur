@@ -1,8 +1,8 @@
 import type { PropRow } from './types';
 
 export const vibrancyViewProps: PropRow[] = [
-  { name: 'blurType', type: 'BlurType', default: "'xlight'", description: 'The type of blur/vibrancy effect to apply.' },
-  { name: 'blurAmount', type: 'number', default: '10', description: 'The intensity of the effect (0-100).' },
-  { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Style object for the vibrancy view.' },
-  { name: 'children', type: 'React.ReactNode', default: 'undefined', description: 'Child components to render inside the vibrancy view.' },
+  { name: 'blurType', type: 'BlurType', default: "'xlight'", description: 'Sets the material of the blur and the vibrancy drawn over it.' },
+  { name: 'blurAmount', type: 'number', default: '10', description: 'Sets how much of the material draws, from 0 to 100.' },
+  { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Sets the style of the vibrancy view, like the style of any `View`.' },
+  { name: 'children', type: 'React.ReactNode', default: 'undefined', description: 'Renders above the effect, inside the vibrancy view.' },
 ];
