@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { chooseTab, stepTab } from '../preview-stage';
+import { chooseTab, filmMessage, isFilmReady, pauseLabel, stepTab } from '../preview-stage';
 
 describe('chooseTab', () => {
   test('loads the web version on the first Web choice only', () => {
@@ -29,5 +29,29 @@ describe('stepTab', () => {
     expect(stepTab(tabs, 'android', 'Home')).toBe('ios');
     expect(stepTab(tabs, 'android', 'End')).toBe('web');
     expect(stepTab(tabs, 'android', 'Enter')).toBeNull();
+  });
+});
+
+describe('the web version', () => {
+  const web = { view: 'web' as const, webLoaded: true };
+
+  test('runs only while the stage plays, shows Web and is on screen', () => {
+    expect(filmMessage(web, true, true)).toEqual({ type: 'rnb-film', playing: true });
+    expect(filmMessage(web, false, true).playing).toBe(false);
+    expect(filmMessage(web, true, false).playing).toBe(false);
+    expect(filmMessage({ view: 'ios', webLoaded: true }, true, true).playing).toBe(false);
+  });
+
+  test('the pause button names what it pauses', () => {
+    expect(pauseLabel('web', true)).toBe('Pause the web version');
+    expect(pauseLabel('web', false)).toBe('Play the web version');
+    expect(pauseLabel('android', true)).toBe('Pause the videos');
+  });
+
+  test('reads the ready message from the film and nothing else', () => {
+    expect(isFilmReady({ type: 'rnb-film-ready' })).toBe(true);
+    expect(isFilmReady({ type: 'rnb-film', playing: true })).toBe(false);
+    expect(isFilmReady('ready')).toBe(false);
+    expect(isFilmReady(null)).toBe(false);
   });
 });
