@@ -14,3 +14,13 @@ export function filmPhase(
   if (elapsedMs < holdMs) return 0;
   return ((elapsedMs - holdMs) % loopMs) / loopMs;
 }
+
+/** The film time after one frame: it moves by the frame's length and stands still while the film is paused. */
+export function advanceFilm(
+  elapsedMs: number,
+  frameMs: number | null,
+  running: boolean
+): number {
+  'worklet';
+  return running ? elapsedMs + (frameMs ?? 0) : elapsedMs;
+}
