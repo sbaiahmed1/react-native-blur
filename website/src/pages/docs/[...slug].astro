@@ -2,6 +2,8 @@
 import { getCollection, render } from 'astro:content';
 import DocsLayout from '../../layouts/DocsLayout.astro';
 import PlatformPills from '../../components/PlatformPills.astro';
+import PreviewStage from '../../components/PreviewStage.astro';
+import { FILMS } from '../../lib/films';
 
 export async function getStaticPaths() {
   const entries = await getCollection('docs');
@@ -13,6 +15,7 @@ export async function getStaticPaths() {
 
 const { entry } = Astro.props;
 const { Content } = await render(entry);
+const film = FILMS.find((f) => f.id === entry.data.film);
 ---
 
 <DocsLayout title={entry.data.title} description={entry.data.description} currentId={entry.id}>
@@ -24,5 +27,6 @@ const { Content } = await render(entry);
       </div>
     )
   }
+  {film && <PreviewStage film={film} />}
   <Content />
 </DocsLayout>

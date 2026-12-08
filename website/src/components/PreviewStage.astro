@@ -1,0 +1,189 @@
+---
+import PhoneFrame from './PhoneFrame.astro';
+import type { FilmEntry } from '../lib/films';
+import { withBase } from '../lib/paths';
+
+interface Props {
+  film: FilmEntry;
+}
+
+const { film } = Astro.props;
+const android = film.android ?? film.androidFallback;
+const id = `stage-${film.id}`;
+---
+
+<section class="stage" data-preview-stage data-view="ios" aria-label={`${film.component} preview`}>
+  <div class="bar">
+    <div class="tabs" role="tablist" aria-label="Platform">
+      <button type="button" role="tab" data-tab="native" class="wide" aria-selected="true" aria-controls={`${id}-native`}>iOS and Android</button>
+      <button type="button" role="tab" data-tab="ios" class="narrow" aria-selected="true" aria-controls={`${id}-native`}>iOS</button>
+      <button type="button" role="tab" data-tab="android" class="narrow" aria-selected="false" aria-controls={`${id}-native`}>Android</button>
+      <button type="button" role="tab" data-tab="web" aria-selected="false" aria-controls={`${id}-web`}>Web</button>
+    </div>
+    <button type="button" class="pause" data-pause data-state="playing" aria-label="Pause the videos">
+      <svg data-when="playing" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor"></path></svg>
+      <svg data-when="paused" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor"></path></svg>
+    </button>
+  </div>
+
+  <div id={`${id}-native`} role="tabpanel" data-panel="native">
+    <div class="phones">
+      <PhoneFrame platform="ios" clip={film.ios} ratio="1170 / 2532" tilt="-3deg" tint="var(--color-tint-sky)" />
+      {android && <PhoneFrame platform="android" clip={android} ratio="1080 / 2424" tilt="2.5deg" tint="var(--color-tint-pink)" />}
+    </div>
+    {film.androidNote && <p class="note">{film.androidNote}</p>}
+  </div>
+
+  <div id={`${id}-web`} role="tabpanel" data-panel="web">
+    <p class="note">The web version: the example app's same scene, running in this page with react-native-web.</p>
+    <iframe data-src={withBase(`/example/film/${film.id}`)} title={`${film.component}, web version`} loading="lazy"></iframe>
+  </div>
+
+  <h2 class="draws-title">How it draws</h2>
+  <ul class="draws" data-how-it-draws>
+    <li><span>iOS</span>{film.draws.ios}</li>
+    <li><span>Android</span>{film.draws.android}</li>
+    <li><span>Web</span>{film.draws.web}</li>
+  </ul>
+</section>
+
+<script>
+  import { initPreviewStage } from '../scripts/preview-stage';
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-preview-stage]')) initPreviewStage(root);
+</script>
+
+<style>
+  .stage {
+    margin: 2rem 0 2.5rem;
+    border-radius: 32px;
+    padding: 20px 20px 24px;
+    background: var(--surface-1);
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    border-radius: 16px;
+    padding: 4px;
+    background: var(--surface-2);
+  }
+  .tabs button {
+    min-height: 44px;
+    border-radius: 12px;
+    padding: 0 16px;
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .tabs button[aria-selected='true'] {
+    background: var(--ground);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgb(18 19 22 / 0.12);
+  }
+  .tabs button:focus-visible,
+  .pause:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .narrow {
+    display: none;
+  }
+  .pause {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 999px;
+    background: var(--ground);
+    color: var(--ink);
+  }
+  .pause svg {
+    width: 18px;
+    height: 18px;
+  }
+  .pause[data-state='playing'] [data-when='paused'],
+  .pause[data-state='paused'] [data-when='playing'] {
+    display: none;
+  }
+  .phones {
+    display: flex;
+    justify-content: center;
+    gap: clamp(24px, 6vw, 56px);
+    padding: 32px 0 30px;
+  }
+  .phones :global(.phone) {
+    width: clamp(170px, 24vw, 230px);
+  }
+  .note {
+    margin: 0 auto;
+    max-width: 52ch;
+    color: var(--ink-2);
+    font-size: 15px;
+    text-align: center;
+  }
+  [data-panel='web'] .note {
+    margin: 24px auto 16px;
+  }
+  iframe {
+    display: block;
+    margin: 0 auto;
+    width: min(100%, 390px);
+    aspect-ratio: 390 / 844;
+    border: 0;
+    border-radius: 32px;
+    background: var(--ground);
+  }
+  .stage[data-view='web'] [data-panel='native'],
+  .stage:not([data-view='web']) [data-panel='web'] {
+    display: none;
+  }
+  .stage[data-view='web'] .pause {
+    visibility: hidden;
+  }
+  .draws-title {
+    margin: 28px 0 10px;
+    font-family: var(--font-sans);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: 0;
+  }
+  .draws {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    font-size: 15px;
+  }
+  .draws li {
+    display: grid;
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 12px;
+    margin: 0;
+    padding: 8px 0;
+    border-top: 1px solid var(--surface-2);
+  }
+  .draws span {
+    font-weight: 600;
+  }
+  @media (max-width: 639px) {
+    .wide {
+      display: none;
+    }
+    .narrow {
+      display: block;
+    }
+    .stage[data-view='ios'] :global([data-phone='android']),
+    .stage[data-view='android'] :global([data-phone='ios']) {
+      display: none;
+    }
+    .phones :global(.phone) {
+      width: min(70vw, 260px);
+    }
+  }
+</style>
