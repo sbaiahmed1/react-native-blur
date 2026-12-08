@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
 import Animated, {
@@ -102,13 +102,15 @@ export function MapLayer({
   );
 }
 
-/** Glass map controls: filter chips, a zoom pill and a place card over a drawn map. `fullScreen` takes the whole screen, `pan` moves the map on a clock. */
+/** Glass map controls: filter chips, a zoom pill and a place card over a drawn map. `fullScreen` takes the whole screen, `pan` moves the map on a clock, `backdrop` replaces the map. */
 export function MapHero({
   pan,
   fullScreen = false,
+  backdrop,
 }: {
   pan?: SharedValue<number>;
   fullScreen?: boolean;
+  backdrop?: ReactNode;
 } = {}) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
@@ -122,7 +124,7 @@ export function MapHero({
     setZoom((z) => Math.min(ZOOM.max, Math.max(ZOOM.min, z + by)));
   return (
     <View style={fullScreen ? styles.screen : styles.map}>
-      <MapLayer zoom={zoom} pan={pan} />
+      {backdrop ?? <MapLayer zoom={zoom} pan={pan} />}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
