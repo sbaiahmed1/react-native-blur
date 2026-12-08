@@ -1,8 +1,8 @@
 import { Text } from 'react-native';
 import { useRouter } from 'expo-router';
 
-import { ContainerDemo } from '@/screens/glass/container-demo';
 import { MapHero } from '@/screens/glass/map-hero';
+import { MergingSection } from '@/screens/glass/merging-controls';
 import { GlassUseCases } from '@/screens/glass/use-cases';
 import { glassNotice, NATIVE_GLASS } from '@/ui/glass-support';
 import { MaterialCard, PlaygroundLink, Screen } from '@/ui/screen';
@@ -27,7 +27,7 @@ export default function GlassShowcase() {
         text="Glass type, tint, opacity and interaction"
         onPress={() => router.push('/glass/playground')}
       />
-      <ContainerDemo />
+      <MergingSection />
       <GlassUseCases />
     </Screen>
   );
