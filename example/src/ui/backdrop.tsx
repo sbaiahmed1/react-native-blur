@@ -1,9 +1,10 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { Field } from './field';
 import { SHAPES, useTheme } from './theme';
 
-export type BackdropVariant = 'shapes' | 'bands' | 'text';
+export type BackdropVariant = 'iris' | 'bands' | 'text';
 
 const BANDS = [
   SHAPES.orange,
@@ -17,22 +18,21 @@ const BANDS = [
 const ARTICLE =
   'Materials let content show through, so people keep their place while a panel sits on top. A thin material shows more of what is behind it. A thick one keeps text easy to read over busy content. Pick the lightest one that keeps your labels readable.';
 
-function Shapes() {
+/** The app's iris field, sized to the stage, so blade edges cross the sharp and blurred halves. */
+function Iris() {
+  const [size, setSize] = useState<{ width: number; height: number } | null>(
+    null
+  );
   return (
-    <>
-      <View
-        style={[styles.circle, styles.c1, { backgroundColor: SHAPES.orange }]}
-      />
-      <View
-        style={[styles.circle, styles.c2, { backgroundColor: SHAPES.blue }]}
-      />
-      <View
-        style={[styles.circle, styles.c3, { backgroundColor: SHAPES.pink }]}
-      />
-      <View
-        style={[styles.circle, styles.c4, { backgroundColor: SHAPES.yellow }]}
-      />
-    </>
+    <View
+      style={styles.fill}
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setSize({ width, height });
+      }}
+    >
+      {size ? <Field name="iris" {...size} /> : null}
+    </View>
   );
 }
 
@@ -73,7 +73,7 @@ export function Backdrop({
   return (
     <View style={styles.fill}>
       <View style={styles.fill} pointerEvents="none">
-        {variant === 'shapes' ? <Shapes /> : null}
+        {variant === 'iris' ? <Iris /> : null}
         {variant === 'bands' ? <Bands /> : null}
         {variant === 'text' ? <Article /> : null}
       </View>
@@ -84,11 +84,6 @@ export function Backdrop({
 
 const styles = StyleSheet.create({
   fill: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  circle: { position: 'absolute', aspectRatio: 1, borderRadius: 9999 },
-  c1: { width: '62%', left: '-14%', top: '-30%' },
-  c2: { width: '58%', left: '48%', top: '18%' },
-  c3: { width: '36%', left: '10%', top: '62%' },
-  c4: { width: '24%', left: '74%', top: '-8%' },
   bands: {
     position: 'absolute',
     top: 0,
