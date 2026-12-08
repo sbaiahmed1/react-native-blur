@@ -1,0 +1,225 @@
+---
+import PhoneFrame from './PhoneFrame.astro';
+import { FILMS } from '../lib/films';
+import { withBase } from '../lib/paths';
+
+const first = FILMS[0]!;
+const androidFirst = first.android!;
+---
+
+<section class="phone-pair" data-phone-pair data-film={first.id} data-platform="ios" aria-label="Recordings from the example app">
+  <div class="platform-switch" role="group" aria-label="Platform">
+    <button type="button" data-show-platform="ios" aria-pressed="true">iOS</button>
+    <button type="button" data-show-platform="android" aria-pressed="false">Android</button>
+  </div>
+
+  <div class="stage" id="phone-stage" role="tabpanel">
+    <PhoneFrame platform="ios" clip={first.ios} ratio="1170 / 2532" tilt="-3deg" tint="var(--color-tint-sky)" />
+    <div class="android-slot">
+      <PhoneFrame platform="android" clip={androidFirst} ratio="1080 / 2424" tilt="2.5deg" tint="var(--color-tint-pink)" />
+      <p class="android-note" data-android-note></p>
+    </div>
+  </div>
+
+  <div class="controls">
+    <div class="picker" role="tablist" aria-label="Component">
+      {
+        FILMS.map((film, i) => (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={i === 0 ? 'true' : 'false'}
+            aria-controls="phone-stage"
+            tabindex={i === 0 ? 0 : -1}
+            aria-label={film.component}
+            data-film={film.id}
+            data-component={film.component}
+            data-docs={withBase(`/docs/${film.docsSlug}/`)}
+            data-android={film.android ? 'yes' : 'none'}
+            data-note={film.androidNote}
+            data-ios-src={film.ios.src}
+            data-ios-poster={film.ios.poster}
+            data-ios-technique={film.ios.technique}
+            data-android-src={film.android?.src}
+            data-android-poster={film.android?.poster}
+            data-android-technique={film.android?.technique}
+          >
+            <span>{film.label}</span>
+          </button>
+        ))
+      }
+    </div>
+    <button type="button" class="pause" data-pause data-state="playing" aria-label="Pause the videos">
+      <svg data-when="playing" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5h3v14H8zM13 5h3v14h-3z" fill="currentColor"></path></svg>
+      <svg data-when="paused" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z" fill="currentColor"></path></svg>
+    </button>
+  </div>
+  <a class="docs-link" href={withBase(`/docs/${first.docsSlug}/`)} data-docs-link>
+    <code>{first.component}</code> docs
+  </a>
+</section>
+
+<script>
+  import { initPhonePair } from '../scripts/phone-pair';
+
+  for (const root of document.querySelectorAll<HTMLElement>('[data-phone-pair]')) {
+    initPhonePair(root);
+  }
+</script>
+
+<style>
+  .phone-pair {
+    --phone-w: clamp(190px, 17vw, 262px);
+    min-width: 0;
+  }
+  .docs-link {
+    display: inline-block;
+    margin-top: 14px;
+    margin-left: 4px;
+    color: var(--ink-2);
+    font-size: 15px;
+    text-underline-offset: 4px;
+  }
+  .docs-link:hover {
+    color: var(--ink);
+    text-decoration: underline;
+  }
+  .docs-link code {
+    color: var(--ink);
+    font-size: 14px;
+  }
+  .stage {
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    gap: clamp(20px, 2.4vw, 36px);
+  }
+  .stage :global(.phone) {
+    width: var(--phone-w);
+  }
+  .android-slot {
+    position: relative;
+  }
+  .android-note {
+    display: none;
+    width: var(--phone-w);
+    margin: 0;
+    padding-top: 40%;
+    color: var(--ink-2);
+    font-size: 15px;
+    line-height: 1.45;
+    text-wrap: pretty;
+  }
+  .phone-pair[data-ios-only] .android-slot :global(.phone) {
+    display: none;
+  }
+  .phone-pair[data-ios-only] .android-note {
+    display: block;
+  }
+  .controls {
+    margin-top: 56px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .picker {
+    min-width: 0;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 4px;
+    border-radius: 18px;
+    background: var(--surface-1);
+  }
+  .picker button {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: none;
+    min-height: 48px;
+    padding: 6px 16px;
+    border-radius: 14px;
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 600;
+    user-select: none;
+    transition:
+      background-color 150ms ease,
+      color 150ms ease;
+  }
+  .picker button:hover {
+    color: var(--ink);
+  }
+  .picker button[aria-selected='true'] {
+    background: var(--ground);
+    color: var(--ink);
+    box-shadow: 0 1px 3px rgb(18 19 22 / 0.12);
+  }
+  .picker button:focus-visible,
+  .pause:focus-visible,
+  .platform-switch button:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .pause {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: 999px;
+    background: var(--surface-1);
+    color: var(--ink);
+  }
+  .pause svg {
+    width: 20px;
+    height: 20px;
+  }
+  .pause[data-state='playing'] [data-when='paused'],
+  .pause[data-state='paused'] [data-when='playing'] {
+    display: none;
+  }
+  .platform-switch {
+    display: none;
+  }
+  @media (max-width: 899px) {
+    .phone-pair {
+      --phone-w: min(68vw, 300px);
+    }
+    .platform-switch {
+      display: flex;
+      justify-content: center;
+      gap: 4px;
+      width: fit-content;
+      margin: 0 auto 24px;
+      padding: 4px;
+      border-radius: 999px;
+      background: var(--surface-1);
+    }
+    .platform-switch button {
+      min-width: 96px;
+      min-height: 44px;
+      border-radius: 999px;
+      font-weight: 600;
+      color: var(--ink-2);
+    }
+    .platform-switch button[aria-pressed='true'] {
+      background: var(--ground);
+      color: var(--ink);
+    }
+    .phone-pair[data-platform='ios'] .android-slot,
+    .phone-pair[data-platform='android'] .stage > :global(.phone) {
+      display: none;
+    }
+    .phone-pair[data-platform='android'][data-ios-only] .android-slot {
+      display: block;
+    }
+    .controls {
+      margin-top: 48px;
+    }
+    .picker {
+      mask-image: linear-gradient(to right, #000 85%, transparent);
+    }
+  }
+</style>
