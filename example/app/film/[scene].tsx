@@ -5,7 +5,10 @@ import { StyleSheet, Text, View } from 'react-native';
 import { filmStaticParams, isFilmSceneId, type FilmSceneId } from '@/film/ids';
 import { FILM_SCENES } from '@/film/scenes';
 import { useFilmClock } from '@/film/use-film-clock';
-import { ColorSchemeOverride } from '@/ui/color-scheme-override';
+import {
+  ColorSchemeOverride,
+  useNativeColorScheme,
+} from '@/ui/color-scheme-override';
 
 export function generateStaticParams() {
   return filmStaticParams();
@@ -14,6 +17,7 @@ export function generateStaticParams() {
 /** One component on a looping clock, full screen and dark, for the website's recordings. */
 export default function FilmScreen() {
   const { scene } = useLocalSearchParams<{ scene: string }>();
+  useNativeColorScheme('dark');
   if (!isFilmSceneId(scene)) {
     return (
       <View style={styles.root}>
