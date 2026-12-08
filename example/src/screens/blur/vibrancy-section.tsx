@@ -11,39 +11,41 @@ const MODES = [
   { label: 'Sleep', ios: 'bed.double.fill', md: 'hotel' },
 ] as const;
 
+/** Focus modes whose labels and icons take their color from the blur behind them. */
+export function VibrancyCard() {
+  const t = useTheme();
+  return (
+    <VibrancyView
+      blurType={t.dark ? 'systemMaterialDark' : 'systemMaterialLight'}
+      blurAmount={30}
+      style={styles.card}
+    >
+      <View style={styles.row}>
+        {MODES.map((mode) => (
+          <View key={mode.label} style={styles.mode}>
+            <SymbolView
+              name={{ ios: mode.ios, android: mode.md, web: mode.md } as never}
+              size={26}
+              tintColor={t.colors.text}
+            />
+            <Text
+              style={[t.font.footnote, styles.label, { color: t.colors.text }]}
+            >
+              {mode.label}
+            </Text>
+          </View>
+        ))}
+      </View>
+    </VibrancyView>
+  );
+}
+
 /** Labels and icons that take their color from the blur behind them. */
 export function VibrancySection() {
   const t = useTheme();
   return (
     <Section title="Vibrancy" badge="iOS">
-      <VibrancyView
-        blurType={t.dark ? 'systemMaterialDark' : 'systemMaterialLight'}
-        blurAmount={30}
-        style={styles.card}
-      >
-        <View style={styles.row}>
-          {MODES.map((mode) => (
-            <View key={mode.label} style={styles.mode}>
-              <SymbolView
-                name={
-                  { ios: mode.ios, android: mode.md, web: mode.md } as never
-                }
-                size={26}
-                tintColor={t.colors.text}
-              />
-              <Text
-                style={[
-                  t.font.footnote,
-                  styles.label,
-                  { color: t.colors.text },
-                ]}
-              >
-                {mode.label}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </VibrancyView>
+      <VibrancyCard />
       <Text style={[t.font.footnote, { color: t.colors.text }]}>
         On Android, VibrancyView renders a regular BlurView.
       </Text>

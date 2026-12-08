@@ -1,6 +1,11 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SymbolView } from 'expo-symbols';
+import Animated, {
+  useAnimatedStyle,
+  type SharedValue,
+} from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 
 import { chipFill, NATIVE_GLASS } from '@/ui/glass-support';
@@ -46,19 +51,32 @@ const DARK_MAP = {
   road: '#3A3F48',
 };
 
-/** A city map drawn in views, tilted like a real map. */
-function MapLayer({ zoom }: { zoom: number }) {
+const PAN = 48;
+
+/** A city map drawn in views, tilted like a real map, panning on a closed path when given a clock. */
+export function MapLayer({
+  zoom,
+  pan,
+}: {
+  zoom: number;
+  pan?: SharedValue<number>;
+}) {
   const t = useTheme();
   const c = t.dark ? DARK_MAP : LIGHT_MAP;
+  const move = useAnimatedStyle(() => {
+    const a = (pan?.get() ?? 0) * 2 * Math.PI;
+    return {
+      transform: [
+        { translateX: PAN * Math.sin(a) },
+        { translateY: PAN * (1 - Math.cos(a)) },
+        { rotate: '-14deg' },
+        { scale: zoom },
+      ],
+    };
+  }, [zoom]);
   return (
-    <View
-      style={[
-        styles.layer,
-        {
-          backgroundColor: c.land,
-          transform: [{ rotate: '-14deg' }, { scale: zoom }],
-        },
-      ]}
+    <Animated.View
+      style={[styles.layer, { backgroundColor: c.land }, move]}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
@@ -81,13 +99,22 @@ function MapLayer({ zoom }: { zoom: number }) {
       <View style={[styles.routeH, { backgroundColor: t.colors.accent }]} />
       <View style={[styles.routeV, { backgroundColor: t.colors.accent }]} />
       <View style={[styles.pin, { backgroundColor: t.colors.accent }]} />
-    </View>
+    </Animated.View>
   );
 }
 
-/** Glass map controls: filter chips, a zoom pill and a place card over a drawn map. */
-export function MapHero() {
+/** Glass map controls: filter chips, a zoom pill and a place card over a drawn map. `fullScreen` takes the whole screen, `pan` moves the map on a clock. */
+export function MapHero({
+  pan,
+  fullScreen = false,
+}: {
+  pan?: SharedValue<number>;
+  fullScreen?: boolean;
+} = {}) {
   const t = useTheme();
+  const insets = useSafeAreaInsets();
+  const top = fullScreen ? insets.top : 0;
+  const bottom = fullScreen ? insets.bottom : 0;
   const reduce = useReduceTransparency();
   const [filter, setFilter] = useState(0);
   const [zoom, setZoom] = useState(1.25);
@@ -95,12 +122,12 @@ export function MapHero() {
   const zoomBy = (by: number) =>
     setZoom((z) => Math.min(ZOOM.max, Math.max(ZOOM.min, z + by)));
   return (
-    <View style={styles.map}>
-      <MapLayer zoom={zoom} />
+    <View style={fullScreen ? styles.screen : styles.map}>
+      <MapLayer zoom={zoom} pan={pan} />
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={styles.chips}
+        style={[styles.chips, { top: 14 + top }]}
         contentContainerStyle={styles.chipRow}
       >
         {FILTERS.map((f, i) => {
@@ -146,7 +173,7 @@ export function MapHero() {
       <LiquidGlassView
         glassType="regular"
         reducedTransparencyFallbackColor={t.colors.surface}
-        style={styles.zoom}
+        style={[styles.zoom, { top: 96 + top }]}
       >
         {[
           { label: 'Zoom in', ios: 'plus', md: 'add', by: ZOOM.step },
@@ -175,7 +202,7 @@ export function MapHero() {
       <LiquidGlassView
         glassType="regular"
         reducedTransparencyFallbackColor={t.colors.surface}
-        style={styles.place}
+        style={[styles.place, { bottom: 14 + bottom }]}
       >
         <View
           style={[styles.badge, { backgroundColor: t.colors.accent }]}
@@ -203,6 +230,7 @@ export function MapHero() {
 
 const styles = StyleSheet.create({
   map: { height: 340, borderRadius: 28, overflow: 'hidden' },
+  screen: { flex: 1, overflow: 'hidden' },
   layer: {
     position: 'absolute',
     left: '-30%',
@@ -259,7 +287,7 @@ const styles = StyleSheet.create({
     borderWidth: 3,
     borderColor: '#FFFFFF',
   },
-  chips: { position: 'absolute', top: 14, left: 0, right: 0 },
+  chips: { position: 'absolute', left: 0, right: 0 },
   chipRow: { paddingHorizontal: 14, gap: 8 },
   chip: { height: 36, borderRadius: 18, overflow: 'hidden' },
   fill: { ...StyleSheet.absoluteFill, borderRadius: 18 },
@@ -274,7 +302,6 @@ const styles = StyleSheet.create({
   zoom: {
     position: 'absolute',
     right: 14,
-    top: 96,
     width: 44,
     borderRadius: 22,
     overflow: 'hidden',
@@ -284,7 +311,6 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 14,
     right: 14,
-    bottom: 14,
     borderRadius: 24,
     padding: 16,
     flexDirection: 'row',

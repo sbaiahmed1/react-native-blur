@@ -4,13 +4,33 @@ import { ProgressiveBlurView } from '@sbaiahmed1/react-native-blur';
 import { Section } from '@/ui/screen';
 import { SHAPES, useTheme } from '@/ui/theme';
 
-const ROWS = [
+export const ROWS = [
   { title: 'Signal', subtitle: 'Mara Okon', color: SHAPES.orange },
   { title: 'Tidewater', subtitle: 'Leo Brandt', color: SHAPES.blue },
   { title: 'Bloom', subtitle: 'Ines Duarte', color: SHAPES.pink },
   { title: 'Noon', subtitle: 'Sam Ito', color: SHAPES.yellow },
   { title: 'Fernway', subtitle: 'Ada Novak', color: SHAPES.green },
 ];
+
+type Row = (typeof ROWS)[number];
+
+/** One album in the library list. */
+export function LibraryRow({ row }: { row: Row }) {
+  const t = useTheme();
+  return (
+    <View style={styles.row}>
+      <View style={[styles.thumb, { backgroundColor: row.color }]} />
+      <View>
+        <Text style={[t.font.headline, { color: t.colors.text }]}>
+          {row.title}
+        </Text>
+        <Text style={[t.font.footnote, { color: t.colors.textMuted }]}>
+          {row.subtitle}
+        </Text>
+      </View>
+    </View>
+  );
+}
 
 /** A list scrolled under a header that fades from blurred to clear. */
 export function HeaderOverlay() {
@@ -20,17 +40,7 @@ export function HeaderOverlay() {
       <View style={[styles.card, { backgroundColor: t.colors.surface }]}>
         <View style={styles.list}>
           {ROWS.map((row) => (
-            <View key={row.title} style={styles.row}>
-              <View style={[styles.thumb, { backgroundColor: row.color }]} />
-              <View>
-                <Text style={[t.font.headline, { color: t.colors.text }]}>
-                  {row.title}
-                </Text>
-                <Text style={[t.font.footnote, { color: t.colors.textMuted }]}>
-                  {row.subtitle}
-                </Text>
-              </View>
-            </View>
+            <LibraryRow key={row.title} row={row} />
           ))}
         </View>
         <ProgressiveBlurView
