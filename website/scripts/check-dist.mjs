@@ -106,6 +106,7 @@ const landingChecks = {
 };
 
 const COMPONENT_PAGES = ['blur-view', 'progressive-blur-view', 'vibrancy-view', 'liquid-glass-view', 'liquid-glass-container', 'blur-switch'];
+const FILM_PAGES = COMPONENT_PAGES.filter((slug) => slug !== 'blur-switch');
 
 function article(html) {
   return html.match(/<article\b[\s\S]*<\/article>/)?.[0] ?? '';
@@ -114,6 +115,21 @@ function article(html) {
 const docsChecks = {
   'platform pills on component pages': (html, slug) =>
     !COMPONENT_PAGES.includes(slug) || /data-pill=/.test(html) ? [] : ['no platform pills'],
+  'a preview stage with iOS, Android and Web tabs on film pages': (html, slug) => {
+    if (!FILM_PAGES.includes(slug)) return [];
+    if (!/data-preview-stage/.test(html)) return ['no preview stage'];
+    return ['ios', 'android', 'web']
+      .filter((tab) => !new RegExp(`<button\\b[^>]*role="tab"[^>]*data-tab="${tab}"`).test(html))
+      .map((tab) => `no ${tab} tab`);
+  },
+  'a how-it-draws line per platform on film pages': (html, slug) => {
+    if (!FILM_PAGES.includes(slug)) return [];
+    const list = html.match(/<ul\b[^>]*data-how-it-draws[\s\S]*?<\/ul>/)?.[0] ?? '';
+    const items = (list.match(/<li\b/g) ?? []).length;
+    return items === 3 ? [] : [`${items} how-it-draws lines`];
+  },
+  'no iframe loads before the Web tab is chosen': (html) =>
+    /<iframe\b[^>]*\ssrc=/.test(html) ? ['iframe has a src'] : [],
   'every code block has a copy button': (html) => {
     const body = article(html);
     const blocks = (body.match(/<pre\b/g) ?? []).length;

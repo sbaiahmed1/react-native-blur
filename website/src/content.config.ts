@@ -14,6 +14,7 @@ const docs = defineCollection({
     group: z.enum(DOC_GROUPS),
     order: z.number(),
     platforms: z.array(z.enum(PLATFORM_TAGS)).optional(),
+    film: z.enum(['blur', 'progressive', 'vibrancy', 'glass', 'container']).optional(),
   }),
 });
 
