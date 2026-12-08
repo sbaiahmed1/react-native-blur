@@ -76,6 +76,35 @@ jobs:
       - name: Export example for web
         run: yarn example expo export --platform web
 
+  build-website:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: website
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+
+      - name: Install website dependencies
+        run: yarn install --immutable
+
+      - name: Run website unit tests
+        run: yarn test
+
+      - name: Typecheck website
+        run: yarn check
+
+      - name: Build website
+        run: yarn build
+
+      - name: Check the built website
+        run: yarn check:dist
+
   build-android:
     runs-on: ubuntu-latest
 
