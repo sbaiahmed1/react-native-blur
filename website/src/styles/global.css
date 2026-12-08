@@ -65,3 +65,186 @@ pre {
   color: var(--shiki-dark);
   background-color: var(--surface-1);
 }
+
+/* Docs article */
+.prose-docs {
+  font-size: 17px;
+  line-height: 1.65;
+  color: var(--ink);
+}
+.prose-docs > * + * {
+  margin-top: 1rem;
+}
+.prose-docs h1 {
+  font-family: var(--font-display);
+  font-size: clamp(30px, 7.6vw, 56px);
+  line-height: 1;
+  overflow-wrap: break-word;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+.prose-docs h2 {
+  margin-top: 3rem;
+  font-family: var(--font-display);
+  font-size: 30px;
+  line-height: 1.1;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  text-wrap: balance;
+}
+.prose-docs h3 {
+  margin-top: 2rem;
+  font-size: 19px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+.prose-docs ul,
+.prose-docs ol {
+  padding-left: 1.25rem;
+}
+.prose-docs ul {
+  list-style: disc;
+}
+.prose-docs ol {
+  list-style: decimal;
+}
+.prose-docs li + li {
+  margin-top: 0.35rem;
+}
+.prose-docs a {
+  font-weight: 500;
+  text-decoration: underline;
+  text-decoration-color: var(--ink-2);
+  text-underline-offset: 3px;
+}
+.prose-docs a:hover {
+  text-decoration-color: var(--ink);
+}
+.prose-docs :not(pre) > code {
+  border-radius: 6px;
+  padding: 0.1em 0.35em;
+  background: var(--surface-1);
+  font-size: 0.88em;
+  overflow-wrap: anywhere;
+}
+.prose-docs blockquote {
+  border-radius: 18px;
+  padding: 14px 18px;
+  background: var(--surface-1);
+  color: var(--ink);
+}
+
+/* Code blocks: the rehype step wraps each one with a copy button */
+.code-block {
+  position: relative;
+}
+.code-block pre {
+  overflow-x: auto;
+  border-radius: 24px;
+  padding: 20px 22px;
+  font-size: 14px;
+  line-height: 1.6;
+}
+.copy-code {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  min-height: 36px;
+  border-radius: 999px;
+  padding: 0 14px;
+  background: var(--ground);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.9;
+}
+.copy-code:hover {
+  opacity: 1;
+}
+.copy-code:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+/* Tables: props, values, compatibility and Markdown tables share one look */
+.dt-wrap,
+.prose-docs .table-scroll {
+  overflow-x: auto;
+  border-radius: 24px;
+  background: var(--surface-1);
+}
+.dt,
+.prose-docs table[data-table='markdown'] {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.dt th,
+.dt td,
+.prose-docs table[data-table='markdown'] :is(th, td) {
+  padding: 14px 18px;
+  vertical-align: top;
+}
+.dt thead th,
+.prose-docs table[data-table='markdown'] thead th {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.dt tbody tr,
+.prose-docs table[data-table='markdown'] tbody tr {
+  border-top: 1px solid var(--surface-2);
+}
+.dt tbody th {
+  font-weight: 600;
+}
+.dt .muted {
+  color: var(--ink-2);
+}
+.prose-docs .dt code,
+.dt code {
+  overflow-wrap: normal;
+}
+.dt tbody th code {
+  white-space: nowrap;
+}
+@media (max-width: 639px) {
+  .prose-docs .dt code,
+  .dt code,
+  .dt tbody th code {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .dt.stack,
+  .dt.stack tbody,
+  .dt.stack tr,
+  .dt.stack th,
+  .dt.stack td {
+    display: block;
+  }
+  .dt.stack thead {
+    display: none;
+  }
+  .dt.stack tr {
+    padding: 14px 18px;
+  }
+  .dt.stack tbody tr:first-child {
+    border-top: 0;
+  }
+  .dt.stack th,
+  .dt.stack td {
+    padding: 0;
+  }
+  .dt.stack td {
+    padding-top: 8px;
+  }
+  .dt.stack td::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 500;
+  }
+}
