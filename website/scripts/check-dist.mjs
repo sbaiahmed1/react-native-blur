@@ -1,5 +1,6 @@
 // Checks the built site in dist/ for the rules a reader would notice. Exits 1 on any problem.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -45,6 +46,10 @@ const pageChecks = {
       ? []
       : ['no theme script ahead of the styles'];
   },
+  'search is configured under the base path': (html) =>
+    /<pagefind-config\b[^>]*bundle-path="\/react-native-blur\/pagefind\/"[^>]*base-url="\/react-native-blur\/"/.test(html)
+      ? []
+      : ['no pagefind-config with the base path'],
   'no dark-only text classes in the page chrome': (html) =>
     /class="[^"]*\btext-white\b/.test(chrome(html)) ? ['text-white class'] : [],
 };
@@ -138,7 +143,32 @@ function filmSizes() {
     .map((name) => `media/film/${name} is over 700 KB`);
 }
 
+// Pagefind stores each indexed page as a gzipped JSON fragment behind a short signature.
+function searchFragments() {
+  const dir = join(DIST, 'pagefind/fragment');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).map((name) => {
+    const text = gunzipSync(readFileSync(join(dir, name))).toString('utf8');
+    return JSON.parse(text.slice(text.indexOf('{')));
+  });
+}
+
+function searchChecks() {
+  const issues = [];
+  for (const file of ['pagefind/pagefind.js', 'pagefind/pagefind-component-ui.js']) {
+    if (!existsSync(join(DIST, file))) issues.push(`no ${file}`);
+  }
+  const hit = searchFragments().find((f) => f.content?.includes('startOffset'));
+  if (!hit) issues.push('no indexed page mentions startOffset');
+  else if (!`${BASE}${hit.url.replace(/^\//, '')}`.startsWith(`${BASE}docs/`)) issues.push(`startOffset result is ${hit.url}`);
+  if (process.env.EXAMPLE_EXPORT === '1' && !existsSync(join(DIST, 'example/film/blur.html'))) {
+    issues.push('no example/film/blur.html');
+  }
+  return issues;
+}
+
 const problems = [];
+problems.push(...searchChecks().map((issue) => `search: ${issue}`));
 const landing = readFileSync(join(DIST, 'index.html'), 'utf8');
 for (const [name, check] of Object.entries(landingChecks)) {
   for (const issue of check(landing)) problems.push(`index.html: ${name}: ${issue}`);

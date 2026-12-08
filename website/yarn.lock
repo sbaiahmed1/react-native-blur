@@ -1116,6 +1116,72 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@pagefind/component-ui@npm:^1.5.0":
+  version: 1.6.0
+  resolution: "@pagefind/component-ui@npm:1.6.0"
+  dependencies:
+    adequate-little-templates: ^1.0.2
+    bcp-47: ^2.1.2
+  checksum: 350793dee79b978c7c5932292afe163a27f284eaf4391b58275da86077f66be10de1d0d1e2a644f73b0e99cfbf4d5ee37464a2ed76347eaee1dc51c517f922aa
+  languageName: node
+  linkType: hard
+
+"@pagefind/darwin-arm64@npm:1.6.0":
+  version: 1.6.0
+  resolution: "@pagefind/darwin-arm64@npm:1.6.0"
+  conditions: os=darwin & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@pagefind/darwin-x64@npm:1.6.0":
+  version: 1.6.0
+  resolution: "@pagefind/darwin-x64@npm:1.6.0"
+  conditions: os=darwin & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@pagefind/freebsd-x64@npm:1.6.0":
+  version: 1.6.0
+  resolution: "@pagefind/freebsd-x64@npm:1.6.0"
+  conditions: os=freebsd & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@pagefind/linux-arm64@npm:1.6.0":
+  version: 1.6.0
+  resolution: "@pagefind/linux-arm64@npm:1.6.0"
+  conditions: os=linux & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@pagefind/linux-x64@npm:1.6.0":
+  version: 1.6.0
+  resolution: "@pagefind/linux-x64@npm:1.6.0"
+  conditions: os=linux & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@pagefind/windows-arm64@npm:1.6.0":
+  version: 1.6.0
+  resolution: "@pagefind/windows-arm64@npm:1.6.0"
+  conditions: os=win32 & cpu=arm64
+  languageName: node
+  linkType: hard
+
+"@pagefind/windows-x64@npm:1.6.0":
+  version: 1.6.0
+  resolution: "@pagefind/windows-x64@npm:1.6.0"
+  conditions: os=win32 & cpu=x64
+  languageName: node
+  linkType: hard
+
+"@polka/url@npm:^1.0.0-next.24":
+  version: 1.0.0-next.29
+  resolution: "@polka/url@npm:1.0.0-next.29"
+  checksum: 69ca11ab15a4ffec7f0b07fcc4e1f01489b3d9683a7e1867758818386575c60c213401259ba3705b8a812228d17e2bfd18e6f021194d943fff4bca389c9d4f28
+  languageName: node
+  linkType: hard
+
 "@rolldown/binding-android-arm-eabi@npm:1.4.0":
   version: 1.4.0
   resolution: "@rolldown/binding-android-arm-eabi@npm:1.4.0"
@@ -1858,6 +1924,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"adequate-little-templates@npm:^1.0.2":
+  version: 1.0.2
+  resolution: "adequate-little-templates@npm:1.0.2"
+  checksum: 1b8b9d9db9853b158f8282151cf6e6deeebefdb79ba06162f89d85c9b589d368bd275c15b0715bbdb237eda37c0b0442fd66378f1568bdf35a2cc244f23330d8
+  languageName: node
+  linkType: hard
+
 "ajv-draft-04@npm:^1.0.0":
   version: 1.0.0
   resolution: "ajv-draft-04@npm:1.0.0"
@@ -1970,6 +2043,19 @@ __metadata:
   languageName: node
   linkType: hard
 
+"astro-pagefind@npm:2.0.1":
+  version: 2.0.1
+  resolution: "astro-pagefind@npm:2.0.1"
+  dependencies:
+    "@pagefind/component-ui": ^1.5.0
+    pagefind: ^1.5.0
+    sirv: ^3.0.0
+  peerDependencies:
+    astro: ^2.0.4 || ^3 || ^4 || ^5 || ^6 || ^7
+  checksum: 8c31acd49d97dea707547d675a1adc1a8903afcf58dbb09e52697b723e477d2b0fdec86f935e7ebdd497b49aec9cc39e9256fac4872f75ccde76abb4c6b40842
+  languageName: node
+  linkType: hard
+
 "astro@npm:^7.0.7":
   version: 7.0.7
   resolution: "astro@npm:7.0.7"
@@ -2053,6 +2139,17 @@ __metadata:
   version: 2.0.2
   resolution: "bail@npm:2.0.2"
   checksum: aab4e8ccdc8d762bf3fdfce8e706601695620c0c2eda256dd85088dc0be3cfd7ff126f6e99c2bee1f24f5d418414aacf09d7f9702f16d6963df2fa488cda8824
+  languageName: node
+  linkType: hard
+
+"bcp-47@npm:^2.1.2":
+  version: 2.1.2
+  resolution: "bcp-47@npm:2.1.2"
+  dependencies:
+    is-alphabetical: ^2.0.0
+    is-alphanumerical: ^2.0.0
+    is-decimal: ^2.0.0
+  checksum: 2870e27fe82a9c0e8dd31e980757b4359008511befb29836a9e57da517876aaa5c91b2f00c073e2ecdf81f57759050e661e97f6fe4bf5a428a3f1beef720d081
   languageName: node
   linkType: hard
 
@@ -4114,7 +4211,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"mrmime@npm:^2.0.1":
+"mrmime@npm:^2.0.0, mrmime@npm:^2.0.1":
   version: 2.0.1
   resolution: "mrmime@npm:2.0.1"
   checksum: 455a555009edb2ed6e587e0fcb5e41fcbf8f1dcca28242a57d054f02204ab198bed93ba9de75db06bd3447e8603bc74e10a22440ba99431fc4a751435fba35bf
@@ -4304,6 +4401,38 @@ __metadata:
   languageName: node
   linkType: hard
 
+"pagefind@npm:1.6.0, pagefind@npm:^1.5.0":
+  version: 1.6.0
+  resolution: "pagefind@npm:1.6.0"
+  dependencies:
+    "@pagefind/darwin-arm64": 1.6.0
+    "@pagefind/darwin-x64": 1.6.0
+    "@pagefind/freebsd-x64": 1.6.0
+    "@pagefind/linux-arm64": 1.6.0
+    "@pagefind/linux-x64": 1.6.0
+    "@pagefind/windows-arm64": 1.6.0
+    "@pagefind/windows-x64": 1.6.0
+  dependenciesMeta:
+    "@pagefind/darwin-arm64":
+      optional: true
+    "@pagefind/darwin-x64":
+      optional: true
+    "@pagefind/freebsd-x64":
+      optional: true
+    "@pagefind/linux-arm64":
+      optional: true
+    "@pagefind/linux-x64":
+      optional: true
+    "@pagefind/windows-arm64":
+      optional: true
+    "@pagefind/windows-x64":
+      optional: true
+  bin:
+    pagefind: lib/runner/bin.cjs
+  checksum: 43f9761a4f10fbb48e472fc8e9f370de700a4e7554ff087b473e551a05e18114c6f7934ff1f7b253b88bc2bac5b1af895fe94fa1fddcacbecddcdd4f07cbf372
+  languageName: node
+  linkType: hard
+
 "parse-entities@npm:^4.0.0":
   version: 4.0.2
   resolution: "parse-entities@npm:4.0.2"
@@ -4455,6 +4584,8 @@ __metadata:
     "@astrojs/sitemap": ^3.7.3
     "@tailwindcss/vite": ^4.3.2
     astro: ^7.0.7
+    astro-pagefind: 2.0.1
+    pagefind: 1.6.0
     tailwindcss: ^4.3.2
     typescript: ~5.9
     vitest: ^4.1.12
@@ -4960,6 +5091,17 @@ __metadata:
   languageName: node
   linkType: hard
 
+"sirv@npm:^3.0.0":
+  version: 3.0.2
+  resolution: "sirv@npm:3.0.2"
+  dependencies:
+    "@polka/url": ^1.0.0-next.24
+    mrmime: ^2.0.0
+    totalist: ^3.0.0
+  checksum: 570cc6c079e9b4161a6120239db2d97d7c34d216dc2b96b2c2e9d16d3afebc2495c98e8ade8fdaf16c0a49490e52009664261caaa640477f3a3ca518282ba007
+  languageName: node
+  linkType: hard
+
 "sisteransi@npm:^1.0.5":
   version: 1.0.5
   resolution: "sisteransi@npm:1.0.5"
@@ -5188,6 +5330,13 @@ __metadata:
   version: 3.2.1
   resolution: "tinyrainbow@npm:3.2.1"
   checksum: 89f08cc9144a5d2c8bfcbc1659a926949376a36b268676826870d3e83425979a3aa944394827edce55d739a2f0e78816b79894097f727b3ff77cc76fec3a070e
+  languageName: node
+  linkType: hard
+
+"totalist@npm:^3.0.0":
+  version: 3.0.1
+  resolution: "totalist@npm:3.0.1"
+  checksum: 5132d562cf88ff93fd710770a92f31dbe67cc19b5c6ccae2efc0da327f0954d211bbfd9456389655d726c624f284b4a23112f56d1da931ca7cfabbe1f45e778a
   languageName: node
   linkType: hard
 
