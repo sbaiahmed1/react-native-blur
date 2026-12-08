@@ -111,6 +111,14 @@ const docsChecks = {
     const buttons = (body.match(/data-copy-code/g) ?? []).length;
     return blocks === buttons ? [] : [`${blocks} code blocks, ${buttons} copy buttons`];
   },
+  'the sidebar groups guides before components': (html) => {
+    const nav = html.match(/<nav\b[^>]*data-sidebar[\s\S]*?<\/nav>/)?.[0] ?? '';
+    const issues = ['Get started', 'Guides', 'Components', 'Reference'].filter((g) => !nav.includes(`>${g}<`)).map((g) => `no ${g} group`);
+    const guide = nav.indexOf('/docs/reanimated"');
+    const component = nav.indexOf('/docs/blur-view"');
+    if (guide === -1 || component === -1 || guide > component) issues.push('Reanimated guide is not before the components');
+    return issues;
+  },
   'no arrows in the page links': (html) =>
     /&larr;|&rarr;|←|→/.test(visibleText(html)) ? ['arrow in a link'] : [],
   'an edit link to the page source': (html, slug) =>
