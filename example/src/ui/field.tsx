@@ -85,25 +85,28 @@ function RibbonField({ colors, width, height }: FieldProps) {
   );
 }
 
-/** A camera iris disc: six blades around a hexagonal opening of radius `opening`. */
+/** A camera iris disc: six blades around a hexagonal opening of radius `opening`. Pass `round={false}` when the disc covers the screen: Android 8's default renderer draws nothing under a rotating circle clip that large. */
 export function IrisDisc({
   colors,
   radius: R,
   opening: r,
   left = 0,
   top = 0,
+  round = true,
 }: {
   colors: readonly string[];
   radius: number;
   opening: number;
   left?: number;
   top?: number;
+  round?: boolean;
 }) {
   return (
     <View
       style={[
-        styles.iris,
-        { left, top, width: R * 2, height: R * 2, borderRadius: R },
+        round ? styles.iris : styles.irisOpen,
+        { left, top, width: R * 2, height: R * 2 },
+        round && { borderRadius: R },
       ]}
     >
       {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -206,5 +209,6 @@ const styles = StyleSheet.create({
   word: { position: 'absolute', fontWeight: '900' },
   ribbon: { position: 'absolute' },
   iris: { position: 'absolute', overflow: 'hidden' },
+  irisOpen: { position: 'absolute' },
   blade: { position: 'absolute' },
 });

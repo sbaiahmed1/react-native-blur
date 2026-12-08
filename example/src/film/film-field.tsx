@@ -49,6 +49,7 @@ export function FilmField({ phase }: { phase: SharedValue<number> }) {
             colors={t.field}
             radius={iris.radius}
             opening={iris.opening}
+            round={false}
           />
         </Animated.View>
       ) : null}
