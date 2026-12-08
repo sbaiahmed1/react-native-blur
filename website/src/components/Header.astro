@@ -16,10 +16,16 @@ const NPM_URL = 'https://www.npmjs.com/package/@sbaiahmed1/react-native-blur';
       <a href={withBase('/docs/')} class="rounded-full px-3 py-2 text-ink-2 transition-colors hover:text-ink">Docs</a>
       <a href={REPO_URL} class="hidden rounded-full px-3 py-2 text-ink-2 transition-colors hover:text-ink sm:inline">GitHub</a>
       <a href={NPM_URL} class="hidden rounded-full px-3 py-2 text-ink-2 transition-colors hover:text-ink sm:inline">npm</a>
+      <pagefind-modal-trigger compact placeholder="Search the docs"></pagefind-modal-trigger>
       <ThemeToggle />
     </nav>
   </div>
 </header>
+
+<pagefind-config bundle-path={withBase('/pagefind/')} base-url={withBase('/')}></pagefind-config>
+<pagefind-modal></pagefind-modal>
+<link rel="stylesheet" href={withBase('/pagefind/pagefind-component-ui.css')} />
+<script is:inline type="module" src={withBase('/pagefind/pagefind-component-ui.js')}></script>
 
 <style>
   .site-header {
@@ -37,6 +43,17 @@ const NPM_URL = 'https://www.npmjs.com/package/@sbaiahmed1/react-native-blur';
     .site-header[data-scrolled] {
       background: var(--ground);
     }
+  }
+  :global(:root) {
+    --pf-text: var(--ink);
+    --pf-text-secondary: var(--ink-2);
+    --pf-background: var(--ground);
+    --pf-border: var(--surface-2);
+    --pf-hover: var(--surface-1);
+    --pf-outline-focus: var(--ink);
+    --pf-border-focus: var(--ink);
+    --pf-border-radius: 16px;
+    --pf-font: var(--font-sans);
   }
   @media (prefers-reduced-transparency: reduce) {
     .site-header[data-scrolled] {

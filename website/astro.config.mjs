@@ -3,6 +3,7 @@ import { defineConfig, fontProviders } from 'astro/config';
 
 import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
+import pagefind from 'astro-pagefind';
 import tailwindcss from '@tailwindcss/vite';
 
 import { rehypeDocs } from './src/lib/rehype-docs.mjs';
@@ -38,7 +39,7 @@ export default defineConfig({
       defaultColor: false,
     },
   },
-  integrations: [mdx(), sitemap()],
+  integrations: [mdx(), sitemap(), pagefind()],
   vite: {
     plugins: [tailwindcss()],
   },

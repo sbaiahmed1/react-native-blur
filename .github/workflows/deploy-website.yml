@@ -6,6 +6,8 @@ on:
       - main
     paths:
       - 'website/**'
+      - 'example/**'
+      - 'src/**'
       - '.github/workflows/deploy-website.yml'
   workflow_dispatch: {}
 
@@ -22,6 +24,16 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Export the example's web scenes
+        run: yarn example expo export --platform web --output-dir ../website/public/example
+        env:
+          EXPO_WEB_BASE_URL: /react-native-blur/example
 
       - name: Install, build, and upload site
         uses: withastro/action@b7d53628f8b666036b0238aadb0b984a2a489f26 # v6.1.1

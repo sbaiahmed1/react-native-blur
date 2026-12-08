@@ -35,3 +35,6 @@ pnpm-debug.log*
 
 # jetbrains setting folder
 .idea/
+
+# The example web export, built by the deploy workflow.
+public/example/

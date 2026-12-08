@@ -25,6 +25,8 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
+    "astro-pagefind": "2.0.1",
+    "pagefind": "1.6.0",
     "typescript": "~5.9",
     "vitest": "^4.1.12"
   }
