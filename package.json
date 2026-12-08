@@ -113,7 +113,8 @@
     "preset": "@react-native/jest-preset",
     "modulePathIgnorePatterns": [
       "<rootDir>/example/node_modules",
-      "<rootDir>/lib/"
+      "<rootDir>/lib/",
+      "<rootDir>/website/"
     ],
     "moduleNameMapper": {
       "^react$": "<rootDir>/node_modules/react",

@@ -3,15 +3,13 @@ const REPO_URL = 'https://github.com/sbaiahmed1/react-native-blur';
 const currentYear = new Date().getFullYear();
 ---
 
-<footer class="mt-24 border-t border-white/10 py-10 text-sm text-white/50">
-  <div class="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-6 sm:flex-row">
-    <p>&copy; {currentYear} Ahmed Sbai &middot; MIT License</p>
-    <div class="flex items-center gap-5">
-      <a href={REPO_URL} target="_blank" rel="noreferrer" class="transition hover:text-white">GitHub</a>
-      <a href={`${REPO_URL}/issues`} target="_blank" rel="noreferrer" class="transition hover:text-white">Issues</a>
-      <a href={`${REPO_URL}/blob/main/CONTRIBUTING.md`} target="_blank" rel="noreferrer" class="transition hover:text-white">
-        Contributing
-      </a>
+<footer class="mt-32 border-t border-surface-2 py-10 text-[15px] text-ink-2">
+  <div class="mx-auto flex max-w-6xl flex-col gap-4 px-5 sm:flex-row sm:items-center sm:justify-between sm:px-8">
+    <p>&copy; {currentYear} Ahmed Sbai. MIT License.</p>
+    <div class="flex items-center gap-6">
+      <a href={REPO_URL} class="transition-colors hover:text-ink">GitHub</a>
+      <a href={`${REPO_URL}/issues`} class="transition-colors hover:text-ink">Issues</a>
+      <a href={`${REPO_URL}/blob/main/CONTRIBUTING.md`} class="transition-colors hover:text-ink">Contributing</a>
     </div>
   </div>
 </footer>
