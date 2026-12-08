@@ -146,6 +146,10 @@ pre {
   font-size: 14px;
   line-height: 1.6;
 }
+/* The lines beside the copy button scroll far enough to end clear of it */
+.code-block pre .line:nth-child(-n + 2) {
+  padding-right: 84px;
+}
 .copy-code {
   position: absolute;
   top: 10px;
