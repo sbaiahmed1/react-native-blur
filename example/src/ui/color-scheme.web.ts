@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react';
 import { Appearance } from 'react-native';
 
+import { useForcedColorScheme } from './color-scheme-override';
+
 type Scheme = ReturnType<typeof Appearance.getColorScheme>;
 
 function subscribe(onChange: () => void) {
@@ -13,7 +15,9 @@ const getScheme = (): Scheme => Appearance.getColorScheme();
 // The static export renders on the server in light, so hydration starts light and switches after.
 const getServerScheme = (): Scheme => 'light';
 
-/** The browser color scheme, hydration safe for the static web export. */
+/** The color scheme: a forced one when set, else the browser's, hydration safe for the static web export. */
 export function useColorScheme(): Scheme {
-  return useSyncExternalStore(subscribe, getScheme, getServerScheme);
+  const forced = useForcedColorScheme();
+  const browser = useSyncExternalStore(subscribe, getScheme, getServerScheme);
+  return forced ?? browser;
 }
