@@ -26,7 +26,7 @@ export const blurViewProps: PropRow[] = [
     type: 'boolean',
     default: 'true',
     platform: ['iOS'],
-    description: 'Controls whether the blur effect should ignore all safe area edges.',
+    description: 'Lets the blur extend under every safe area edge.',
   },
   {
     name: 'reducedTransparencyFallbackColor',
@@ -41,6 +41,6 @@ export const blurViewProps: PropRow[] = [
     default: 'undefined',
     description: 'Sets a color drawn over the whole view, above the blur and below the children.',
   },
-  { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Style object for the blur view.' },
-  { name: 'children', type: 'React.ReactNode', default: 'undefined', description: 'Child components to render inside the blur view.' },
+  { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Sets the style of the blur view, like the style of any `View`.' },
+  { name: 'children', type: 'React.ReactNode', default: 'undefined', description: 'Renders above the effect, inside the blur view.' },
 ];

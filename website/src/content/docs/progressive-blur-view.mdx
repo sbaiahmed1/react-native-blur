@@ -1,73 +1,69 @@
 ---
 title: ProgressiveBlurView
-description: Smooth, variable/gradient blur transitions on iOS, Android, and Web.
+description: A blur that fades from strong to clear across the view, on iOS, Android and the web.
 group: Components
 order: 2
 platforms: ['iOS', 'Android', 'Web']
 film: progressive
 ---
 
+import CompatTable from '../../components/CompatTable.astro';
+import EnumTable from '../../components/EnumTable.astro';
 import PropsTable from '../../components/PropsTable.astro';
-import DemoVideo from '../../components/DemoVideo.astro';
 import { progressiveBlurViewProps } from '../props-data/progressive-blur-view';
 import { progressiveBlurDirectionValues } from '../props-data/enums';
-import EnumTable from '../../components/EnumTable.astro';
 
-`ProgressiveBlurView` renders a variable/gradient blur that transitions smoothly instead of applying a uniform blur intensity. It works on **iOS, Android, and Web**, though the underlying implementations differ:
+`ProgressiveBlurView` draws a blur that fades from its strongest at one edge to clear at the other. iOS draws it with a variable blur filter, Android 12 and later on the GPU, and the web with CSS `backdrop-filter`.
 
-- **iOS**: private Core Animation filters for true variable blur.
-- **iOS accessibility**: Reduce Transparency switches to `reducedTransparencyFallbackColor` immediately, including changes while mounted. Turning it off restores the configured blur without changing the children.
-- **Android**: Android 12 and later ramp the blur radius on the GPU. Android 11 and earlier use QmBlurView's `BlurView`, which fades one blur out with a gradient mask.
-- **Web**: CSS `backdrop-filter` layers with gradient masks, each at half the radius of the one before. Together they ramp the blur radius down to sharp.
+## Usage
 
-On web, browsers without `backdrop-filter` show the tint alone. Since 6.0, `startOffset` means the same thing on every platform. See [Platform differences](#platform-differences) for how each platform builds the fade.
-
-## Basic usage
+This view blurs the top of its area and fades to clear at the bottom:
 
 ```tsx
+import { Text } from 'react-native';
 import { ProgressiveBlurView } from '@sbaiahmed1/react-native-blur';
 
-<ProgressiveBlurView
-  blurType="light"
-  blurAmount={30}
-  direction="blurredTopClearBottom"
-  startOffset={0}
-  style={{ height: 200 }}
->
-  <Text>Progressive blur from top (blurred) to bottom (clear)</Text>
-</ProgressiveBlurView>
+export function FadingHeader() {
+  return (
+    <ProgressiveBlurView
+      blurType="light"
+      blurAmount={30}
+      direction="blurredTopClearBottom"
+      style={{ height: 200 }}
+    >
+      <Text>Blurred at the top, clear at the bottom</Text>
+    </ProgressiveBlurView>
+  );
+}
 ```
 
-Children render inside the view, above the blur, and the view clips the blur and its children to its `borderRadius`, the same [layout](/react-native-blur/docs/blur-view#layout) as `BlurView`.
-
-<DemoVideo src="progressive-blur-ios.mp4" caption="ProgressiveBlurView on iOS" />
-<DemoVideo src="progressive-blur-android.mp4" caption="ProgressiveBlurView on Android" />
+Children render inside the view, above the blur. The view clips the blur and its children to its `borderRadius`, with the same [layout](/react-native-blur/docs/blur-view#layout) as `BlurView`.
 
 ## Tint
 
-`ProgressiveBlurView` draws the tint of its `blurType` over the blur on every platform. The tint is at full strength where the blur is strongest and fades out with the blur, so the clear part of the view has no tint. The tint fades in as `blurAmount` goes from 0 to 10, so a view at 0 draws no tint. `regular`, `prominent` and the `system*Material` types without a `Light` or `Dark` suffix follow Dark Mode. Unlike `BlurView`, a progressive view doesn't raise the saturation of the content behind it. To draw a color over the whole view, use `overlayColor`.
+`ProgressiveBlurView` draws the tint of its `blurType` over the blur on every platform. The tint is at full strength where the blur is strongest and fades out with the blur, so the clear part of the view has no tint. The tint fades in as `blurAmount` goes from 0 to 10, and a view at 0 draws no tint. `regular`, `prominent` and the `system*Material` types without a `Light` or `Dark` suffix follow Dark Mode. Unlike `BlurView`, a progressive view doesn't raise the saturation of the content behind it. To draw a color over the whole view, use `overlayColor`.
 
 ## Center blur
 
-`direction="blurredCenterClearTopAndBottom"` creates a blur body that peaks in the center and fades to clear at both edges.
+`direction="blurredCenterClearTopAndBottom"` blurs most in the middle and fades to clear at both edges:
 
 ```tsx
 <ProgressiveBlurView
   blurType="regular"
   blurAmount={35}
   direction="blurredCenterClearTopAndBottom"
-  startOffset={0} // keep 0 for the longest blur body; raise toward 0.3 to shorten it
+  startOffset={0} // 0 gives the longest blurred middle, up to 0.3 shortens it
   style={{ height: 220, borderRadius: 16 }}
 >
-  <Text>Clear at top</Text>
-  <Text>Blurred at center</Text>
-  <Text>Clear at bottom</Text>
+  <Text>Clear at the top</Text>
+  <Text>Blurred in the middle</Text>
+  <Text>Clear at the bottom</Text>
 </ProgressiveBlurView>
 ```
 
 ## Top and bottom blur
 
-`direction="blurredTopAndBottomClearCenter"` blurs the top and bottom edges and leaves the middle clear, the reverse of the center blur. Put it over a scroll view to soften the content at both edges:
+`direction="blurredTopAndBottomClearCenter"` blurs the top and bottom edges and leaves the middle clear. Put it over a scroll view to soften the content at both edges:
 
 ```tsx
 <View style={{ height: 320 }}>
@@ -83,44 +79,42 @@ Children render inside the view, above the blur, and the view clips the blur and
 </View>
 ```
 
-## Locked content / paywall pattern
+## Locked content
+
+A blur over the bottom of an article hides the rest until the reader unlocks it:
 
 ```tsx
-<View style={{ position: 'relative' }}>
-  <Text>Long content here...</Text>
+<View>
+  <Text>Long content here</Text>
 
   <ProgressiveBlurView
     blurType="light"
     blurAmount={20}
     direction="blurredBottomClearTop"
-    startOffset={0.5} // bottom half fully blurred, fade over the top half
+    startOffset={0.5} // the bottom half fully blurred, the fade over the top half
     style={{ position: 'absolute', bottom: 0, left: 0, right: 0, height: 200 }}
   >
-    <Text>🔒 Unlock to read more</Text>
-    <Button title="Purchase" />
+    <Text>Unlock to read more</Text>
+    <Button title="Purchase" onPress={purchase} />
   </ProgressiveBlurView>
 </View>
 ```
 
-## Platform differences
+## Fade start
 
-The three backends aim for the same look but get there differently:
+`startOffset` means the same thing on every platform:
 
-- **Blur ramp.** iOS, Android 12 and later, and web ramp the blur *radius* from its strongest at the blurred edge down to 0. They blur about as strongly at the same `blurAmount` up to 48. Past 48, the strongest blur on Android and web stays where it is at 48. Android 11 and earlier render one fixed-radius blur and ramp its *opacity*, so the same `blurAmount` gives a lighter blur there at most amounts. On those versions the center direction also blurs at about a third of `blurAmount`.
-- **`startOffset`** means the same thing on every platform. For the edge directions it grows a fully blurred plateau from the blurred edge: `0.4` means the nearest 40% of the view is uniformly blurred and the fade spans the remaining 60%. For the center direction it insets the fade start from the edges (clamped to 0.3), which shortens the blur body, so `0` gives the longest body. For the top and bottom direction it sets the fully blurred band at each edge (clamped to 0.3).
+- For the edge directions, it sets how much of the view is fully blurred from the blurred edge. `0.4` blurs the nearest 40% of the view evenly, and the fade fills the other 60%.
+- For the center direction, it moves the start of the fade in from both edges, up to 0.3. That shortens the blurred middle, so `0` gives the longest one.
+- For the top and bottom direction, it sets the fully blurred band at each edge, up to 0.3.
 
-<div class="glass-panel-subtle my-6 rounded-xl border border-amber-400/30 p-4 text-sm text-white/80">
-  <strong class="text-amber-300">Changed in 6.0:</strong> before 6.0, iOS interpreted <code>startOffset</code> inversely for the edge directions — it grew the fully-<em>clear</em> region from the clear edge — and Web's center direction grew the blurred band instead of shrinking it. If you tuned <code>startOffset</code> per platform (e.g. via <code>Platform.select</code>), collapse it to a single value and re-check the iOS fade geometry.
-</div>
+## Blur strength on each platform
 
-## Android backend notes
+iOS, Android 12 and later and the web blur about as strongly at the same `blurAmount` up to 48. Past 48, the strongest blur on Android and the web stays where it is at 48. Android 11 and earlier draw one blur and fade it out with a mask, so the same `blurAmount` gives a lighter blur there. On those versions the center direction also blurs at about a third of `blurAmount`.
 
-On Android 12 and later, the blur reads the views drawn behind it and blurs them on the GPU. On Android 11 and earlier, QmBlurView captures the view tree around it into a downsampled bitmap and blurs it on the CPU. The capture covers the nearest `react-native-screens` Screen, or the React root when there is none.
+## On Android
 
-- **`downsampleFactor` only changes Android 11 and earlier.** QmBlurView blurs a copy of the backdrop scaled down by this factor, so edges behind the blur can show steps at the default of 8. Lowering it smooths them, but the capture and blur cost grows with the square of the reduction (2 captures 16x the pixels of 8). Each new value allocates the blur's two working images again. At 1, a full-screen view on a 1080 x 2424 screen needs about 20 MB for them, so set the factor once and don't animate it. Measure on target devices.
-- **Foreground content stays out of the blur on Android 12 and later.** This component's children render sharp above the masked blur on every version. On Android 11 and earlier, other foreground siblings inside the capture root can still produce a blurred halo. If necessary, move those siblings outside the capture root (e.g. a portal above the navigator).
-- **Blur and glass views show each other on Android 12 and later.** Where two of them overlap, the top one shows the one below it, with its text and tint.
-- **The blur falls back to a screen capture if the library cannot read the views behind it.** The library then logs a warning tagged `RNBackdrop`. Other foreground siblings show as a halo, as on Android 11 and earlier, and overlapping blur and glass views leave each other out.
+On Android 12 and later, the view blurs what's drawn behind it on the GPU. On Android 11 and earlier, it blurs a copy of the screen it belongs to. Content on top of the view, overlapping blur views and `downsampleFactor` work as they do for [BlurView on Android](/react-native-blur/docs/blur-view#on-android). The view's own children always draw sharp above the blur.
 
 ## Direction values
 
@@ -129,3 +123,28 @@ On Android 12 and later, the blur reads the views drawn behind it and blurs them
 ## Props
 
 <PropsTable rows={progressiveBlurViewProps} />
+
+## Compatibility
+
+<CompatTable
+  rows={[
+    {
+      feature: 'Blur',
+      ios: 'Draws a variable blur filter on iOS 15.1 and later.',
+      android: 'Blurs on the GPU on Android 12, and fades one blur with a mask on Android 7.0 to 11.',
+      web: 'Stacks backdrop-filter layers, each masked to a band.',
+    },
+    {
+      feature: 'downsampleFactor',
+      ios: 'Has no effect.',
+      android: 'Sets how small the screen copy is on Android 7.0 to 11.',
+      web: 'Has no effect.',
+    },
+    {
+      feature: 'reducedTransparencyFallbackColor',
+      ios: 'Shows the color when Reduce Transparency is on.',
+      android: 'Has no effect.',
+      web: 'Has no effect.',
+    },
+  ]}
+/>

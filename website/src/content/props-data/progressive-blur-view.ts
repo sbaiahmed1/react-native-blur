@@ -26,14 +26,14 @@ export const progressiveBlurViewProps: PropRow[] = [
     name: 'direction',
     type: "'blurredTopClearBottom' | 'blurredBottomClearTop' | 'blurredCenterClearTopAndBottom' | 'blurredLeftToClearRight' | 'blurredRightToClearLeft' | 'blurredTopAndBottomClearCenter'",
     default: "'blurredTopClearBottom'",
-    description: 'Direction of the blur gradient.',
+    description: 'Sets which edge is blurred and which is clear.',
   },
   {
     name: 'startOffset',
     type: 'number',
     default: '0.0',
     description:
-      'Plateau size (0.0-1.0): grows the fully-blurred zone from the blurred edge, so for edge directions 0 gives the longest fade. For the center direction the fade occupies fixed edge bands and startOffset insets them (max 0.3), so 0 gives the longest center blur body. For the top and bottom direction it sets the fully-blurred band at each edge (max 0.3). Same meaning on all platforms.',
+      'Sets how much of the view is fully blurred, from 0 to 1. For the edge directions it widens the blur from the blurred edge, so 0 gives the longest fade. For the center direction it moves the fade in from both edges, up to 0.3. For the top and bottom direction it sets the fully blurred band at each edge, up to 0.3.',
   },
   {
     name: 'reducedTransparencyFallbackColor',
@@ -48,6 +48,6 @@ export const progressiveBlurViewProps: PropRow[] = [
     default: 'undefined',
     description: 'Sets a color drawn over the whole view, above the blur and below the children.',
   },
-  { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Style object for the blur view.' },
-  { name: 'children', type: 'React.ReactNode', default: 'undefined', description: 'Child components to render inside the blur view.' },
+  { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Sets the style of the blur view, like the style of any `View`.' },
+  { name: 'children', type: 'React.ReactNode', default: 'undefined', description: 'Renders above the effect, inside the blur view.' },
 ];

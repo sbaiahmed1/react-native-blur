@@ -1,0 +1,34 @@
+---
+import type { CompatRow } from '../content/props-data/types';
+
+interface Props {
+  rows: CompatRow[];
+}
+
+const { rows } = Astro.props;
+---
+
+<div class="dt-wrap">
+  <table class="dt stack" data-table="compat" role="table">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader"><span class="sr-only">Feature</span></th>
+        <th scope="col" role="columnheader">iOS</th>
+        <th scope="col" role="columnheader">Android</th>
+        <th scope="col" role="columnheader">Web</th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {
+        rows.map((row) => (
+          <tr role="row">
+            <th scope="row" role="rowheader">{row.feature}</th>
+            <td role="cell" data-label="iOS">{row.ios}</td>
+            <td role="cell" data-label="Android">{row.android}</td>
+            <td role="cell" data-label="Web">{row.web}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</div>

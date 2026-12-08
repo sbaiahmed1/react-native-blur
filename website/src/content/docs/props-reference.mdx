@@ -1,6 +1,6 @@
 ---
 title: Props reference
-description: Consolidated prop tables for every component, plus the BlurType and GlassType enums.
+description: The props of every component and the values of each type, on one page.
 group: Reference
 order: 1
 ---
@@ -15,52 +15,52 @@ import { blurSwitchProps } from '../props-data/blur-switch';
 import { blurTypeValues, glassTypeValues, progressiveBlurDirectionValues } from '../props-data/enums';
 import EnumTable from '../../components/EnumTable.astro';
 
-A single scannable page listing every component's props side by side. For usage examples and platform-specific notes, see each component's own page.
+This page lists the props of every component and the values each type takes. Each component's own page has examples and platform notes.
 
-Every wrapper also accepts standard React Native `ViewProps`, including `testID`, `onLayout`, `pointerEvents`, and accessibility properties. These are forwarded on native, web, and fallback paths. The tables below list the component-specific props.
+Every component also takes React Native's `ViewProps`, such as `testID`, `onLayout`, `pointerEvents` and the accessibility props, on every platform and in every fallback. The lists below show each component's own props.
 
 `pointerEvents` works on every view on Android, and on `BlurView` and `ProgressiveBlurView` on iOS. With `box-none`, a tap on the view's empty area reaches the view behind it, and its children still take their own taps. On iOS, `VibrancyView` takes taps on its empty area with `box-none` as it does with `auto`, and so do `LiquidGlassContainer` and `LiquidGlassView` when they draw native glass. `none` works on every view.
 
-> **Refs:** the five view components (`BlurView`, `ProgressiveBlurView`, `VibrancyView`, `LiquidGlassView`, `LiquidGlassContainer`) forward a `ref` to their underlying native view, also when they fall back to a `BlurView` or a plain `View`. On web, refs resolve to the root `View` (a DOM element).
+`BlurView`, `ProgressiveBlurView`, `VibrancyView`, `LiquidGlassView` and `LiquidGlassContainer` pass a `ref` to the native view they render, also when they fall back to a `BlurView` or a plain `View`. On the web, a `ref` points to the root DOM element.
 
-## BlurView
+## `BlurView`
 
 <PropsTable rows={blurViewProps} />
 
-## VibrancyView
+## `VibrancyView`
 
 <PropsTable rows={vibrancyViewProps} />
 
-## LiquidGlassView
+## `LiquidGlassView`
 
 <PropsTable rows={liquidGlassViewProps} />
 
-## LiquidGlassContainer
+## `LiquidGlassContainer`
 
 <PropsTable rows={liquidGlassContainerProps} />
 
-## ProgressiveBlurView
+## `ProgressiveBlurView`
 
 <PropsTable rows={progressiveBlurViewProps} />
 
-## BlurSwitch
+## `BlurSwitch`
 
 <PropsTable rows={blurSwitchProps} />
 
-## BlurType values
+## `BlurType` values
 
-Shared by `BlurView`, `VibrancyView`, and `ProgressiveBlurView`.
+`BlurView`, `VibrancyView` and `ProgressiveBlurView` take these values.
 
 <EnumTable rows={blurTypeValues} />
 
-## GlassType values
+## `GlassType` values
 
-Used by `LiquidGlassView` on iOS 26+ and Android 13+.
+`LiquidGlassView` takes these values on iOS 26 and Android 13.
 
 <EnumTable rows={glassTypeValues} />
 
-## ProgressiveBlurDirection values
+## `ProgressiveBlurDirection` values
 
-Used by `ProgressiveBlurView`.
+`ProgressiveBlurView` takes these values.
 
 <EnumTable rows={progressiveBlurDirectionValues} />

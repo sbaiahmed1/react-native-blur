@@ -1,66 +1,82 @@
 ---
 title: LiquidGlassContainer
-description: Group multiple glass elements with configurable spacing using UIGlassContainerEffect.
+description: Groups glass views so nearby ones merge into one shape on iOS 26.
 group: Components
 order: 5
 platforms: ['iOS 26+']
 film: container
 ---
 
+import CompatTable from '../../components/CompatTable.astro';
 import PropsTable from '../../components/PropsTable.astro';
 import { liquidGlassContainerProps } from '../props-data/liquid-glass-container';
 
-`LiquidGlassContainer` wraps iOS 26+'s `UIGlassContainerEffect`, grouping multiple `LiquidGlassView` children together with configurable spacing between them. On Android, web, iOS versions below 26 and apps built with an Xcode older than 26, it falls back to a plain `View`, where `spacing` has no effect. On Android 13+ each `LiquidGlassView` child still renders native liquid glass on its own. Only the merging of nearby glass shapes is iOS-only.
+`LiquidGlassContainer` groups `LiquidGlassView` children so that glass views closer than `spacing` merge into one shape, through iOS 26's `UIGlassContainerEffect`.
 
-## Basic usage
+On Android, the web, iOS before 26 and apps built with an Xcode older than 26, the container is a plain `View` and `spacing` has no effect. Each `LiquidGlassView` inside still draws its own glass, native on Android 13 and later.
 
-```tsx
-import { LiquidGlassContainer, LiquidGlassView } from '@sbaiahmed1/react-native-blur';
+## Usage
 
-<LiquidGlassContainer spacing={20} style={{ flex: 1 }}>
-  <LiquidGlassView
-    glassType="clear"
-    glassTintColor="#000000"
-    glassOpacity={0.3}
-    style={{ width: 120, height: 120, borderRadius: 60 }}
-  >
-    <Text>Circle 1</Text>
-  </LiquidGlassView>
-  <LiquidGlassView
-    glassType="clear"
-    glassTintColor="#000000"
-    glassOpacity={0.3}
-    style={{ width: 120, height: 120, borderRadius: 60 }}
-  >
-    <Text>Circle 2</Text>
-  </LiquidGlassView>
-</LiquidGlassContainer>
-```
-
-## Animated container
+These three map buttons slide together and merge into one glass bar when `together` is `true`:
 
 ```tsx
-import { Animated } from 'react-native';
+import { Text } from 'react-native';
+import Animated, { useAnimatedStyle, withTiming } from 'react-native-reanimated';
 import { LiquidGlassContainer, LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 
-function AnimatedGlassContainer() {
-  const translateX = useRef(new Animated.Value(0)).current;
+const LABELS = ['Locate', 'Layers', 'Compass'];
+const SIZE = 52;
+const APART = 40;
 
+function MapButton({ index, together }: { index: number; together: boolean }) {
+  const side = index - 1;
+  const slide = useAnimatedStyle(() => ({
+    transform: [{ translateX: withTiming(together ? 0 : side * APART) }],
+  }));
   return (
-    <LiquidGlassContainer spacing={30} style={{ flexDirection: 'row' }}>
-      <LiquidGlassView glassType="clear" style={{ width: 100, height: 100, borderRadius: 50 }}>
-        <Text>Static</Text>
+    <Animated.View style={slide}>
+      <LiquidGlassView
+        glassType="regular"
+        style={{ width: SIZE, height: SIZE, borderRadius: SIZE / 2, alignItems: 'center', justifyContent: 'center' }}
+      >
+        <Text>{LABELS[index]?.[0]}</Text>
       </LiquidGlassView>
-      <Animated.View style={{ transform: [{ translateX }] }}>
-        <LiquidGlassView glassType="clear" style={{ width: 100, height: 100, borderRadius: 50 }}>
-          <Text>Animated</Text>
-        </LiquidGlassView>
-      </Animated.View>
+    </Animated.View>
+  );
+}
+
+export function MapControls({ together }: { together: boolean }) {
+  return (
+    <LiquidGlassContainer spacing={24} style={{ flexDirection: 'row', justifyContent: 'center' }}>
+      {LABELS.map((label, i) => (
+        <MapButton key={label} index={i} together={together} />
+      ))}
     </LiquidGlassContainer>
   );
 }
 ```
 
+Keep `spacing` fixed and move the children instead. Each change of `spacing` rebuilds the effect.
+
 ## Props
 
 <PropsTable rows={liquidGlassContainerProps} />
+
+## Compatibility
+
+<CompatTable
+  rows={[
+    {
+      feature: 'Merging',
+      ios: 'Merges nearby glass on iOS 26 in an app built with Xcode 26.',
+      android: 'Renders a plain View, and each glass view draws its own glass.',
+      web: 'Renders a plain View.',
+    },
+    {
+      feature: 'spacing',
+      ios: 'Sets how close two glass views must be to merge.',
+      android: 'Has no effect.',
+      web: 'Has no effect.',
+    },
+  ]}
+/>

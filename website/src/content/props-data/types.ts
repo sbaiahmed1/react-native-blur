@@ -15,3 +15,10 @@ export interface EnumRow {
   value: string;
   description: string;
 }
+
+export interface CompatRow {
+  feature: string;
+  ios: string;
+  android: string;
+  web: string;
+}
