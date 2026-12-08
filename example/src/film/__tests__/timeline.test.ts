@@ -5,16 +5,18 @@ test('the loop is six seconds after a one second hold', () => {
   expect(FILM_HOLD_MS).toBe(1000);
 });
 
+const phase = (ms: number) => filmPhase(ms, FILM_LOOP_MS, FILM_HOLD_MS);
+
 test('holds still before the loop starts', () => {
-  expect(filmPhase(0)).toBe(0);
-  expect(filmPhase(999)).toBe(0);
+  expect(phase(0)).toBe(0);
+  expect(phase(999)).toBe(0);
 });
 
 test('runs one loop after the hold and wraps', () => {
-  expect(filmPhase(1000)).toBe(0);
-  expect(filmPhase(4000)).toBeCloseTo(0.5);
-  expect(filmPhase(6999)).toBeCloseTo(5999 / 6000);
-  expect(filmPhase(7000)).toBe(0);
+  expect(phase(1000)).toBe(0);
+  expect(phase(4000)).toBeCloseTo(0.5);
+  expect(phase(6999)).toBeCloseTo(5999 / 6000);
+  expect(phase(7000)).toBe(0);
 });
 
 test('a custom loop and hold scale the phase', () => {
