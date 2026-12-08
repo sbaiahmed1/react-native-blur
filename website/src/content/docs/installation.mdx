@@ -1,61 +1,57 @@
 ---
 title: Installation
-description: Requirements and setup steps for @sbaiahmed1/react-native-blur on iOS, Android, and Web.
+description: Requirements and setup for @sbaiahmed1/react-native-blur on iOS, Android and the web.
 group: Get started
 order: 1
 ---
 
+`@sbaiahmed1/react-native-blur` adds native blur, progressive blur, vibrancy and Liquid Glass components to a React Native app on iOS, Android and the web.
+
 ## Requirements
 
-| Platform | Minimum version |
-| --- | --- |
-| iOS | 13.0+ |
-| Xcode | 16 minimum, 26.0+ for liquid glass support |
-| React Native | 0.80+ (New Architecture required) |
-| Android | API 24+ (Android 7.0) |
-| Android Gradle Plugin | 8.9.1+ |
-| Web | react-native-web (any modern browser, blur needs [`backdrop-filter`](https://caniuse.com/css-backdrop-filter) support) |
+- React Native 0.80 or later, with the New Architecture.
+- iOS 15.1 or later. Liquid Glass needs iOS 26 and an app built with Xcode 26.
+- Android 7.0 (API 24) or later. Liquid Glass needs Android 13.
 
-> This library ships Fabric components only and does not support the legacy (Paper) architecture. Use React Native 0.80+ with the New Architecture enabled.
-
-`LiquidGlassView` needs Xcode 26.0+ and iOS 26+ for the full glass effect on iOS, and Android 13+ (API 33, where AGSL `RuntimeShader` is available) on Android. On older iOS and Android versions it falls back to a blur that looks close to glass, and `isLiquidGlassAvailable()` returns whether native glass renders. `LiquidGlassContainer`'s merge effect is iOS 26+ only.
+On older versions, `LiquidGlassView` draws a blur that looks close to glass, and `isLiquidGlassAvailable()` returns whether native glass renders. `LiquidGlassContainer` merges nearby glass on iOS 26 only.
 
 ## Install the package
 
+Install the package from npm:
+
 ```bash
 npm install @sbaiahmed1/react-native-blur
-# or
+```
+
+With Yarn:
+
+```bash
 yarn add @sbaiahmed1/react-native-blur
 ```
 
-## iOS setup
+## iOS
 
-Install pods after adding the package:
+Install the pods, then rebuild the app:
 
 ```bash
 cd ios && pod install
 ```
 
-## Android setup
+## Expo
 
-No additional configuration is required beyond meeting the minimum requirements:
+The library works in Expo development builds, not in Expo Go. Rebuild the development build after installing it.
 
-- **Min SDK:** API 24 (Android 7.0)
-- **Android Gradle Plugin:** 8.9.1 or newer
+## Android
 
-Check `android/build.gradle` if you hit a build error related to AGP:
+Autolinking does the rest. Your app needs Android Gradle Plugin 8.9.1 or later:
 
-```gradle
-classpath "com.android.tools.build:gradle:8.9.1" // or higher
+```gradle title="android/build.gradle"
+classpath "com.android.tools.build:gradle:8.9.1"
 ```
-
-The library depends on [QmBlurView](https://github.com/QmDeve/QmBlurView) (`com.qmdeve.blurview:core:1.3.0`, resolved from Maven Central) for blur on Android 11 and earlier and for `BlurSwitch`, pulled in automatically. No manual Gradle dependency setup is needed. Liquid glass adds no dependency: the [AndroidLiquidGlassView](https://github.com/QmDeve/AndroidLiquidGlassView) AGSL shader is bundled (MIT, attributed in the resource).
-
-On Android 12 and later, the blur reads the views drawn behind it and the GPU blurs them with `RenderEffect`. On Android 11 and earlier, QmBlurView captures the view tree around the blur into a downsampled bitmap, views drawn above it included. It blurs that bitmap on the CPU. Liquid glass (Android 13+) reads the views behind it the same way and feeds them to the AndroidLiquidGlassView AGSL shader, which runs refraction, dispersion, blur and tint on the GPU. The library's own widgets bind backdrops through live `RenderNode` references, which form render-tree cycles inside a React Native hierarchy, so only its shader is used.
 
 ### Android's own blur on Android 17 QPR2
 
-On Android 17 QPR2 (SDK 37.2) and later, Android can blur what's behind each blur and glass view by itself. On an Android 17 QPR2 emulator, the app's main thread then spends 0.01-0.03 ms per frame on blur views instead of 0.13-0.48 ms. Its cost on the GPU isn't measured on an Android 17 QPR2 phone yet. It's off by default. Turn it on in `android/gradle.properties` and rebuild the app:
+On Android 17 QPR2 (SDK 37.2) and later, Android can draw the blur behind each blur and glass view itself. It's off by default. Turn it on in `android/gradle.properties` and rebuild the app:
 
 ```properties title="android/gradle.properties"
 ReactNativeBlur_platformBackdrop=true
@@ -88,18 +84,14 @@ Then list it in `app.json`:
 }
 ```
 
-Views inside a `Modal` and every earlier Android version keep the default blur. With the option on, a blur's edges also show the content just past the view, as iOS does. Glass looks slightly sharper, and a `backgroundColor` on the view itself shows as a tint under the blur.
+Views inside a `Modal`, and every earlier Android version, keep the default blur. With the option on, a blur's edges also show the content just past the view, as on iOS. Glass looks slightly sharper, and a `backgroundColor` on the view itself shows as a tint under the blur.
 
-To see which blur each view uses, run `adb shell setprop log.tag.RNBackdrop DEBUG`, restart the app and read `adb logcat -s RNBackdrop`. Each view logs `uses PLATFORM` for Android's own blur. `uses BEHIND` and `uses SOFTWARE` mean the default blur. If Android refuses the call, every view goes back to the default blur and `RNBackdrop` logs a warning.
+To see which blur each view uses, run `adb shell setprop log.tag.RNBackdrop DEBUG`, restart the app and read `adb logcat -s RNBackdrop`. A view logs `uses PLATFORM` when Android draws its blur, and `uses BEHIND` or `uses SOFTWARE` for the default blur. If Android refuses the option, every view goes back to the default blur and logs a warning.
 
-## Web setup
+## Web
 
-No configuration is needed: in an Expo Web or react-native-web project (Metro, webpack, or Vite), the package automatically resolves its web implementations, which render the effects with CSS `backdrop-filter`.
+The web doesn't need any setup. In an Expo web or react-native-web project, the package picks its web components on its own and draws the effects with CSS `backdrop-filter`.
 
-- **Browser support:** `backdrop-filter` is available in Chrome 76+, Edge 79+, Safari 9+ (via `-webkit-`), and Firefox 103+. See [Can I Use](https://caniuse.com/css-backdrop-filter) for current coverage. In browsers without it (and while server-side rendering), components gracefully degrade to their semi-transparent tint without blur.
-- **Server-side rendering:** fully supported, including Expo Router static output (`web.output: "static"`).
-- Native-only props (`blurRounds`, `downsampleFactor`, `reducedTransparencyFallbackColor`, `ignoreSafeArea`, `isInteractive`, `spacing`) are accepted and ignored on web. Each component's page lists its web behavior.
-
-## Next steps
-
-Head to [BlurView](/react-native-blur/docs/blur-view) for the most common component, or browse the [props reference](/react-native-blur/docs/props-reference) for a consolidated view of every component's API.
+- `backdrop-filter` works in Chrome 76, Edge 79, Safari 9 and Firefox 103 or later. See [Can I use](https://caniuse.com/css-backdrop-filter) for current support. Browsers without it, and server-side rendering, show the tint without the blur.
+- Server-side rendering works, including Expo Router's static output (`web.output: "static"`).
+- The web accepts and ignores the native-only props: `downsampleFactor`, `reducedTransparencyFallbackColor`, `ignoreSafeArea`, `isInteractive` and `spacing`. Each component's page lists its web behavior.

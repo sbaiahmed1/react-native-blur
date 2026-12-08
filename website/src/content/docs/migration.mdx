@@ -1,5 +1,5 @@
 ---
-title: Migration & breaking changes
+title: Migration and breaking changes
 description: What changed in each major version, and migrating from @react-native-community/blur or Expo Blur.
 group: Guides
 order: 2
@@ -87,62 +87,55 @@ On Android you can now turn on [Android's own blur](/react-native-blur/docs/inst
 
 ### Controlled Android switches
 
-`BlurSwitch` now restores the supplied `value` when a native toggle is not accepted by the parent, matching React Native's built-in `Switch` on iOS and web. Android apps that previously relied on toggles changing the UI without updating `value` must now store the value and update it in `onValueChange`. Omitting `value` keeps the switch off.
+`BlurSwitch` now goes back to the `value` you pass when its parent doesn't accept a toggle, as React Native's `Switch` does on iOS and web. Android apps that let a toggle change the switch without updating `value` must now store the value and update it in `onValueChange`. Without `value`, the switch stays off.
 
-### Android hex color consistency
+### Android hex colors
 
-Glass tint and switch colors now use React Native's `#RGB`, `#RGBA`, `#RRGGBB`, and `#RRGGBBAA` formats. Previously Android treated eight-digit strings as `#AARRGGBB` and rejected shorthand. If you used Android-specific ARGB strings as a workaround, move the alpha byte to the end (for example, `#80FF0000` becomes `#FF000080` for half-transparent red). Six-digit colors are unchanged.
+Glass tint and switch colors now use React Native's `#RGB`, `#RGBA`, `#RRGGBB` and `#RRGGBBAA` formats. Android used to read eight-digit strings as `#AARRGGBB` and rejected the short forms. If you wrote Android-only ARGB strings, move the alpha to the end: `#80FF0000` becomes `#FF000080` for half-transparent red. Six-digit colors are unchanged.
 
 ## Breaking changes in v6.0.0
 
-### New: native liquid glass on Android 13+
+### Native glass on Android 13
 
-Not a breaking change, but the headline of 6.0: `LiquidGlassView` now renders real liquid glass on Android 13+ (AGSL `RuntimeShader` — refraction, dispersion, blur and shader-modulated tint) instead of the tinted-blur approximation. No code changes needed — the same props apply; Android below 13 (and iOS below 26) keep the automatic `BlurView` fallback. If a screen mounts many glass views, read the [memory guidance](/react-native-blur/docs/liquid-glass-view) first.
+This one doesn't need a code change. `LiquidGlassView` now draws real glass on Android 13 and later, with refraction, color dispersion, blur and tint. The props stay the same. Android before 13 and iOS before 26 keep the `BlurView` fallback. If a screen shows many glass views, read [glass and GPU memory](/react-native-blur/docs/liquid-glass-view#glass-and-gpu-memory) first.
 
-### ProgressiveBlurView `startOffset` is now cross-platform consistent
+### The same startOffset on every platform
 
-`startOffset` now means the same thing on every platform: for the edge directions it grows the **fully-blurred plateau from the blurred edge** (the fade spans the rest of the view); for the center direction it insets the fade start from the edges (clamped to 0.3), shortening the blur body.
+`ProgressiveBlurView`'s `startOffset` now means the same thing on every platform. For the edge directions it widens the fully blurred band from the blurred edge, and the fade fills the rest of the view. For the center direction it moves the start of the fade in from the edges, up to 0.3, which shortens the blurred middle.
 
-Previously, **iOS** interpreted the edge directions inversely — `startOffset` grew the fully-*clear* region from the clear edge — so the same value produced opposite fade geometry per platform (e.g. a `startOffset={0.6}` bottom paywall blur hid content on Android/Web but left it readable on iOS). **Web's** center direction also grew the blurred band instead of shrinking it.
+iOS used to read the edge directions the other way round: `startOffset` widened the clear band from the clear edge. The same value gave opposite fades, so a `startOffset={0.6}` paywall blur at the bottom hid the content on Android and web but left it readable on iOS. On web, the center direction widened the blurred band instead of shortening it.
 
-**What to do:** if you tuned `startOffset` on iOS, or used `Platform.select` to paper over the difference, collapse it to one value and re-check the fade. As a rule of thumb, an old iOS value `x` corresponds roughly to a new value of `1 - x` minus the intended fade span. `startOffset={0}` (the default) is unchanged on all platforms.
+If you tuned `startOffset` on iOS, or used `Platform.select` to give each platform its own value, use one value and check the fade again. An old iOS value `x` is close to a new value of `1 - x`, minus the fade you want. The default, `startOffset={0}`, is unchanged on every platform.
 
-Android's fade curve was also retuned in this release (eased instead of linear) so the default renders a visible blur body — see [issue #119](https://github.com/sbaiahmed1/react-native-blur/issues/119).
+Android's fade now eases in and out instead of running in a straight line. The default now shows a visible blurred band. See [issue #119](https://github.com/sbaiahmed1/react-native-blur/issues/119).
 
 ## Breaking changes in v5.0.0
 
-### New Architecture is now required
+### New Architecture only
 
-The library ships **Fabric components only** and no longer includes the legacy (Paper) view managers. You must be on **React Native 0.80+ with the New Architecture enabled**. `peerDependencies` now require `react-native >= 0.80.0` and `react >= 18.2.0`. The 0.80 floor comes from the codegen specs importing `codegenNativeComponent` from the `react-native` root (the deep `react-native/Libraries/...` import paths are deprecated), which older versions don't export.
+The library ships New Architecture components only. You need React Native 0.80 or later with the New Architecture on, and the package's peer dependencies ask for `react-native` 0.80.0 and `react` 18.2.0 or later. An app already on the New Architecture doesn't need to change anything.
 
-There is no code change to make in your app beyond being on a supported New Architecture setup — if you were already on it (which prior versions effectively required), nothing else changes.
+### Raw native components
 
-### Raw native components are deprecated
-
-The raw `ReactNative*` codegen components (`ReactNativeBlurView`, `ReactNativeLiquidGlassView`, and friends) are still exported but now marked `@deprecated` and will be **removed in a future major**. Always use the wrapper components (`BlurView`, `LiquidGlassView`, …), which handle platform fallbacks, defaults and refs:
+The raw `ReactNative*` components, such as `ReactNativeBlurView` and `ReactNativeLiquidGlassView`, were marked deprecated in 5.0 and are gone since 7.0. Import the components that handle platform fallbacks, defaults and refs:
 
 ```tsx
-// Deprecated — do not import the raw native component
-import { ReactNativeBlurView } from '@sbaiahmed1/react-native-blur';
-
-// Use the wrapper instead
 import { BlurView } from '@sbaiahmed1/react-native-blur';
 ```
 
-### Android BlurSwitch blur strength
+### Blur strength of the Android switch
 
-On Android, `BlurSwitch` now maps `blurAmount` to the same strength as `BlurView` and `ProgressiveBlurView` (previously it rendered a weaker blur for the same value). If you tuned `blurAmount` on a `BlurSwitch` for a specific look, re-check it.
+On Android, `BlurSwitch` now blurs as strongly as `BlurView` and `ProgressiveBlurView` at the same `blurAmount`. It used to draw a weaker blur. If you tuned `blurAmount` on a `BlurSwitch`, check it again.
 
-### New: ref forwarding
+### Ref forwarding
 
-Not breaking, but new in v5: `BlurView`, `ProgressiveBlurView`, `VibrancyView`, `LiquidGlassView` and `LiquidGlassContainer` now forward a `ref` to their underlying native view (on the primary platform path).
+This one doesn't need a code change. `BlurView`, `ProgressiveBlurView`, `VibrancyView`, `LiquidGlassView` and `LiquidGlassContainer` now pass a `ref` to the native view they render.
 
 ## Breaking changes in v4.0.0
 
-Version 3.x had a single `BlurView` component with a `type` prop that switched between blur and liquid glass modes:
+Version 3 had one `BlurView` with a `type` prop that switched between blur and liquid glass:
 
 ```tsx
-// v3.x — deprecated
 <BlurView
   type="blur" // or "liquidGlass"
   blurType="light"
@@ -152,10 +145,9 @@ Version 3.x had a single `BlurView` component with a `type` prop that switched b
 />
 ```
 
-v4.0.0 separated this into two dedicated components:
+Version 4 split it into two components, each with only its own props:
 
 ```tsx
-// v4.0.0+
 import { BlurView, LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 
 <BlurView blurType="light" blurAmount={10} />
@@ -163,14 +155,7 @@ import { BlurView, LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 <LiquidGlassView glassType="regular" glassTintColor="#007AFF" glassOpacity={0.8} />
 ```
 
-### Why the split
-
-- **Cleaner APIs** — each component only exposes props relevant to its own effect.
-- **Better tree-shaking** — import only what you use.
-- **Type safety** — separate TypeScript definitions prevent mixing incompatible props.
-- **Clearer code** — explicit about which effect is being used.
-
-### Migrating from 3.x
+To migrate, drop `type` from blur views:
 
 ```tsx
 // Before
@@ -178,6 +163,8 @@ import { BlurView, LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 // After
 <BlurView blurType="light" blurAmount={10} />
 ```
+
+And move glass views to `LiquidGlassView`:
 
 ```tsx
 // Before
@@ -187,20 +174,23 @@ import { LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 <LiquidGlassView glassType="regular" glassTintColor="#007AFF" glassOpacity={0.8} />
 ```
 
-## Migrating from @react-native-community/blur
+## Moving from `@react-native-community/blur`
+
+`BlurView` takes the same `blurType` and `blurAmount` props. On Android and web, `blurAmount` sets how much of the material draws, so check each screen against [blur materials on Android and web](#blur-materials-on-android-and-web):
 
 ```tsx
 // Before
 import { BlurView } from '@react-native-community/blur';
 
-// After — same shape, now with a dedicated glass component available too
-import { BlurView, LiquidGlassView } from '@sbaiahmed1/react-native-blur';
+// After
+import { BlurView } from '@sbaiahmed1/react-native-blur';
 
 <BlurView blurType="light" blurAmount={10} />
-<LiquidGlassView glassType="regular" glassTintColor="#007AFF" glassOpacity={0.8} />
 ```
 
-## Migrating from expo-blur
+## Moving from `expo-blur`
+
+Use `blurAmount` for `intensity` and `blurType` for `tint`:
 
 ```tsx
 // Before
@@ -212,13 +202,13 @@ import { BlurView } from '@sbaiahmed1/react-native-blur';
 <BlurView blurAmount={50} blurType="light" />;
 ```
 
-Migration steps:
+To switch packages:
 
-1. `npm uninstall @react-native-community/blur expo-blur`
-2. `npm install @sbaiahmed1/react-native-blur`
-3. Update imports
-4. `cd ios && pod install`
+1. Remove the old package: `npm uninstall @react-native-community/blur expo-blur`.
+2. Install this one: `npm install @sbaiahmed1/react-native-blur`.
+3. Update the imports.
+4. Install the pods: `cd ios && pod install`.
 
 ## Release history
 
-There is no `CHANGELOG.md` in the repository yet — release notes currently live in [GitHub Releases](https://github.com/sbaiahmed1/react-native-blur/releases) and tags. The most notable recent addition is `LiquidGlassContainer` (v4.1.2), which groups `LiquidGlassView` elements with configurable spacing via iOS 26+'s `UIGlassContainerEffect`.
+Release notes live in [GitHub Releases](https://github.com/sbaiahmed1/react-native-blur/releases).
