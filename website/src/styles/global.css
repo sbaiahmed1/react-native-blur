@@ -57,7 +57,10 @@ pre {
 .astro-code,
 .astro-code span {
   color: var(--shiki-light);
-  background-color: var(--surface-1);
+  background-color: var(--ground);
+}
+.code-block pre {
+  border: 1px solid var(--surface-2);
 }
 
 [data-theme='dark'] .astro-code,
@@ -162,6 +165,11 @@ pre {
   font-size: 13px;
   font-weight: 600;
   opacity: 0.9;
+}
+@media (pointer: coarse) {
+  .copy-code {
+    min-height: 44px;
+  }
 }
 .copy-code:hover {
   opacity: 1;

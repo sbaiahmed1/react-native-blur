@@ -35,7 +35,7 @@ export default defineConfig({
   markdown: {
     rehypePlugins: [rehypeDocs],
     shikiConfig: {
-      themes: { light: 'github-light', dark: 'github-dark' },
+      themes: { light: 'github-light-default', dark: 'github-dark-default' },
       defaultColor: false,
     },
   },
