@@ -35,11 +35,11 @@ export const FILMS: FilmEntry[] = [
     label: 'Blur',
     docsSlug: 'blur-view',
     ios: clip('blur', 'ios', 'UIVisualEffectView'),
-    android: clip('blur', 'android', 'Our GPU blur'),
+    android: clip('blur', 'android', 'GPU blur'),
     draws: {
-      ios: 'UIVisualEffectView.',
-      android: 'Our own GPU blur on Android 12 and later, QmBlurView on Android 7.0 to 11.',
-      web: 'CSS backdrop-filter.',
+      ios: 'Draws a UIVisualEffectView.',
+      android: 'Blurs on the GPU on Android 12 and later, and with QmBlurView on Android 7.0 to 11.',
+      web: 'Draws a CSS backdrop-filter.',
     },
   },
   {
@@ -48,11 +48,11 @@ export const FILMS: FilmEntry[] = [
     label: 'Progressive',
     docsSlug: 'progressive-blur-view',
     ios: clip('progressive', 'ios', 'Variable blur filter'),
-    android: clip('progressive', 'android', 'Our GPU blur'),
+    android: clip('progressive', 'android', 'GPU blur'),
     draws: {
-      ios: 'A variable blur filter.',
-      android: 'Our own GPU blur on Android 12 and later, QmBlurView on Android 7.0 to 11.',
-      web: 'Stacked backdrop-filter layers, each masked to a band.',
+      ios: 'Draws a variable blur filter.',
+      android: 'Blurs on the GPU on Android 12 and later, and with QmBlurView on Android 7.0 to 11.',
+      web: 'Stacks backdrop-filter layers, each masked to a band.',
     },
   },
   {
@@ -65,7 +65,7 @@ export const FILMS: FilmEntry[] = [
     androidNote: 'VibrancyView is iOS only. On Android it draws a BlurView of the same type.',
     androidFallback: clip('vibrancy', 'android', 'A BlurView'),
     draws: {
-      ios: 'UIVibrancyEffect over a UIVisualEffectView.',
+      ios: 'Draws UIVibrancyEffect over a UIVisualEffectView.',
       android: 'A BlurView of the same type, without vibrancy.',
       web: 'A BlurView of the same type, without vibrancy.',
     },
@@ -78,9 +78,9 @@ export const FILMS: FilmEntry[] = [
     ios: clip('glass', 'ios', 'UIGlassEffect'),
     android: clip('glass', 'android', 'AGSL shader glass'),
     draws: {
-      ios: 'UIGlassEffect on iOS 26, a blur on earlier versions.',
-      android: 'An AGSL shader on Android 13 and later, a blur on earlier versions.',
-      web: 'A strong blur with a light tint, without refraction.',
+      ios: 'Draws UIGlassEffect on iOS 26, and a blur on earlier versions.',
+      android: 'Draws a shader on Android 13 and later, and a blur on earlier versions.',
+      web: 'Draws a strong blur with a light tint, without refraction.',
     },
   },
   {
@@ -93,9 +93,9 @@ export const FILMS: FilmEntry[] = [
     androidNote: 'Merging is iOS only. On Android each LiquidGlassView draws its own glass.',
     androidFallback: clip('container', 'android', 'No merging'),
     draws: {
-      ios: 'UIGlassContainerEffect merges nearby glass on iOS 26.',
-      android: 'A plain View. Each LiquidGlassView draws its own glass.',
-      web: 'A plain View. Each LiquidGlassView draws its own blur.',
+      ios: 'Merges nearby glass with UIGlassContainerEffect on iOS 26.',
+      android: 'Renders a plain View, and each LiquidGlassView draws its own glass.',
+      web: 'Renders a plain View, and each LiquidGlassView draws its own blur.',
     },
   },
 ];
