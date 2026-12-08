@@ -5,53 +5,58 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
-import { Field } from '@/ui/field';
+import { IrisDisc } from '@/ui/field';
+import { useTheme } from '@/ui/theme';
 
-const PAD = 96;
+import { filmIris } from './iris-geometry';
 
 /** The iris blades repeat every half turn, so a half turn per loop closes seamlessly. */
 const TURN_DEG = 180;
 
-/** Raises the iris so the card over the screen's middle sits on the blades, not the dark opening. */
-const LIFT = 0.22;
-
-/** The iris field behind a film, turning a half turn per loop like an aperture. Iris always, whatever the backdrop picked in the app. */
+/** The iris behind a film, covering the screen and turning a half turn per loop like an aperture. Iris always, whatever the backdrop picked in the app. */
 export function FilmField({ phase }: { phase: SharedValue<number> }) {
+  const t = useTheme();
   const [size, setSize] = useState<{ width: number; height: number } | null>(
     null
   );
-  const lift = size ? -LIFT * size.height : 0;
-  const turn = useAnimatedStyle(
-    () => ({
-      transform: [
-        { translateY: lift },
-        { rotate: `${phase.get() * TURN_DEG}deg` },
-      ],
-    }),
-    [lift]
-  );
+  const iris = size ? filmIris(size.width, size.height) : null;
+  const turn = useAnimatedStyle(() => ({
+    transform: [{ rotate: `${phase.get() * TURN_DEG}deg` }],
+  }));
   return (
-    <View style={styles.clip} pointerEvents="none">
-      <Animated.View
-        style={[styles.oversized, turn]}
-        onLayout={(e) => {
-          const { width, height } = e.nativeEvent.layout;
-          setSize({ width, height });
-        }}
-      >
-        {size ? <Field name="iris" {...size} /> : null}
-      </Animated.View>
+    <View
+      style={styles.clip}
+      pointerEvents="none"
+      onLayout={(e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setSize({ width, height });
+      }}
+    >
+      {iris ? (
+        <Animated.View
+          style={[
+            styles.disc,
+            {
+              left: iris.cx - iris.radius,
+              top: iris.cy - iris.radius,
+              width: iris.radius * 2,
+              height: iris.radius * 2,
+            },
+            turn,
+          ]}
+        >
+          <IrisDisc
+            colors={t.field}
+            radius={iris.radius}
+            opening={iris.opening}
+          />
+        </Animated.View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   clip: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
-  oversized: {
-    position: 'absolute',
-    top: -PAD,
-    right: -PAD,
-    bottom: -PAD,
-    left: -PAD,
-  },
+  disc: { position: 'absolute' },
 });

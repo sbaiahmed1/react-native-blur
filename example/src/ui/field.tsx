@@ -85,21 +85,25 @@ function RibbonField({ colors, width, height }: FieldProps) {
   );
 }
 
-/** A camera iris: six blades around a hexagonal opening. */
-function IrisField({ colors, width, height }: FieldProps) {
-  const R = width * 0.75;
-  const r = R * 0.3;
+/** A camera iris disc: six blades around a hexagonal opening of radius `opening`. */
+export function IrisDisc({
+  colors,
+  radius: R,
+  opening: r,
+  left = 0,
+  top = 0,
+}: {
+  colors: readonly string[];
+  radius: number;
+  opening: number;
+  left?: number;
+  top?: number;
+}) {
   return (
     <View
       style={[
         styles.iris,
-        {
-          left: width / 2 - R,
-          top: height * 0.52 - R,
-          width: R * 2,
-          height: R * 2,
-          borderRadius: R,
-        },
+        { left, top, width: R * 2, height: R * 2, borderRadius: R },
       ]}
     >
       {[0, 1, 2, 3, 4, 5].map((i) => (
@@ -122,6 +126,20 @@ function IrisField({ colors, width, height }: FieldProps) {
         </View>
       ))}
     </View>
+  );
+}
+
+/** A camera iris filling the field, its opening a little below the middle. */
+function IrisField({ colors, width, height }: FieldProps) {
+  const R = width * 0.75;
+  return (
+    <IrisDisc
+      colors={colors}
+      radius={R}
+      opening={R * 0.3}
+      left={width / 2 - R}
+      top={height * 0.52 - R}
+    />
   );
 }
 
