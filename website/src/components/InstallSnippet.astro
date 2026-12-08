@@ -18,15 +18,15 @@ const { command = 'npm install @sbaiahmed1/react-native-blur' } = Astro.props;
 </div>
 
 <script>
+  import { copyOrSelect } from '../scripts/copy';
+
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
     button.addEventListener('click', async () => {
       const label = button.querySelector('[data-label]');
-      try {
-        await navigator.clipboard.writeText(button.dataset.copy ?? '');
-        if (label) label.textContent = 'Copied';
-      } catch {
-        if (label) label.textContent = 'Press Cmd+C';
-      }
+      const code = button.parentElement?.querySelector('code');
+      if (!code) return;
+      const result = await copyOrSelect(button.dataset.copy ?? '', code, navigator.clipboard, getSelection());
+      if (label) label.textContent = result;
       window.setTimeout(() => {
         if (label) label.textContent = 'Copy';
       }, 1600);
