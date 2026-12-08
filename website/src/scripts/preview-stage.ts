@@ -1,4 +1,4 @@
-import { pauseWhenReduced, resyncTarget } from './phone-pair';
+import { pauseWhenReduced, playVideo, resyncTarget } from './phone-pair';
 
 export type StageView = 'ios' | 'android' | 'web';
 export type StageTab = StageView | 'native';
@@ -66,7 +66,11 @@ export function initPreviewStage(root: HTMLElement) {
   function sync() {
     const run = playing && visible && state.view !== 'web';
     for (const video of [ios!, android!]) {
-      if (run) video.play().catch(() => {});
+      if (run)
+        void playVideo(video, () => {
+          playing = false;
+          sync();
+        });
       else video.pause();
     }
     if (state.webLoaded) frame!.contentWindow?.postMessage(filmMessage(state, playing, visible), location.origin);
