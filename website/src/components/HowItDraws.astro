@@ -4,18 +4,18 @@ import { withBase } from '../lib/paths';
 const ROWS = [
   {
     platform: 'iOS',
-    how: 'UIKit. UIVisualEffectView for blur and vibrancy, a variable blur filter for progressive blur, UIGlassEffect for Liquid Glass.',
-    versions: 'iOS 15.1 and later. Liquid Glass on iOS 26, a blur on earlier versions.',
+    how: 'Draws with UIKit: UIVisualEffectView for blur and vibrancy, a variable blur filter for progressive blur and UIGlassEffect for Liquid Glass.',
+    versions: 'Runs on iOS 15.1 and later, with Liquid Glass on iOS 26 and a blur before it.',
   },
   {
     platform: 'Android',
-    how: 'Our own GPU blur on Android 12 and later, QmBlurView on Android 7.0 to 11. Liquid Glass is an AGSL shader.',
-    versions: 'Android 7.0 (API 24) and later. Liquid Glass on Android 13, a blur on earlier versions.',
+    how: 'Blurs on the GPU on Android 12 and later and with QmBlurView on Android 7.0 to 11, and draws Liquid Glass with a shader.',
+    versions: 'Runs on Android 7.0 (API 24) and later, with Liquid Glass on Android 13 and a blur before it.',
   },
   {
     platform: 'Web',
-    how: 'CSS backdrop-filter. Progressive blur stacks masked layers.',
-    versions: 'Browsers that support backdrop-filter.',
+    how: 'Draws with CSS backdrop-filter, and stacks masked layers for progressive blur.',
+    versions: 'Runs in browsers that support backdrop-filter.',
   },
 ];
 ---

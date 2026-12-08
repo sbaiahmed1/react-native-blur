@@ -148,6 +148,12 @@ const docsChecks = {
   },
   'no arrows in the page links': (html) =>
     /&larr;|&rarr;|←|→/.test(visibleText(html)) ? ['arrow in a link'] : [],
+  'no dashes, curly quotes or middle dots in the article': (html) =>
+    [...visibleText(article(html)).matchAll(/[\u2013\u2014\u201C\u201D\u00B7]|&middot;|&mdash;|&ndash;/g)].map(
+      (m) => `found ${JSON.stringify(m[0])}`
+    ),
+  'no dark-only classes in the article': (html) =>
+    /class="[^"]*\b(text-white|glass-panel|text-amber)/.test(article(html)) ? ['dark-only class'] : [],
   'an edit link to the page source': (html, slug) =>
     html.includes(`/edit/main/website/src/content/docs/${slug}.mdx"`) ? [] : ['no edit link'],
 };
