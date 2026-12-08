@@ -20,6 +20,16 @@ export function pauseWhenReduced(query: MotionQuery, pause: () => void) {
   });
 }
 
+/** Plays a video and calls onBlocked when the browser refuses autoplay. A play cut short by a new source, load() or pause() is not a refusal. */
+export function playVideo(video: Pick<HTMLVideoElement, 'play'>, onBlocked: () => void): Promise<void> {
+  return video.play().then(
+    () => {},
+    (error: unknown) => {
+      if ((error as { name?: string } | null)?.name === 'NotAllowedError') onBlocked();
+    }
+  );
+}
+
 const SWAP_MS = 160;
 const LOOPS_PER_FILM = 2;
 
@@ -38,6 +48,7 @@ export function initPhonePair(root: HTMLElement) {
   let playing = !reduced.matches;
   let loops = 0;
   let last = 0;
+  let swap = 0;
 
   const androidOn = () => tabs[current]?.dataset.android !== 'none';
   const videos = () => (androidOn() ? [ios, android] : [ios]);
@@ -47,7 +58,7 @@ export function initPhonePair(root: HTMLElement) {
     pause?.setAttribute('aria-label', next ? 'Pause the videos' : 'Play the videos');
     pause?.setAttribute('data-state', next ? 'playing' : 'paused');
     for (const video of [ios!, android!]) {
-      if (next && videos().includes(video)) void video.play().catch(() => setPlaying(false));
+      if (next && videos().includes(video)) void playVideo(video, () => setPlaying(false));
       else video.pause();
     }
   }
@@ -70,7 +81,8 @@ export function initPhonePair(root: HTMLElement) {
       if (name) name.textContent = tab.dataset.component ?? '';
     }
     root.classList.add('is-switching');
-    window.setTimeout(() => {
+    window.clearTimeout(swap);
+    swap = window.setTimeout(() => {
       for (const [video, prefix] of [[ios!, 'ios'], [android!, 'android']] as const) {
         const src = tab.dataset[`${prefix}Src`];
         if (!src) continue;

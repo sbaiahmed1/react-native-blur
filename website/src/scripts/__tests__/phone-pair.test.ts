@@ -1,6 +1,6 @@
-import { expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 
-import { pauseWhenReduced, resyncTarget } from '../phone-pair';
+import { pauseWhenReduced, playVideo, resyncTarget } from '../phone-pair';
 
 test('a follower within the tolerance stays where it is', () => {
   expect(resyncTarget(3.0, 3.02, 6)).toBeNull();
@@ -42,4 +42,26 @@ test('turning reduced motion off does not pause', () => {
   pauseWhenReduced(query, () => pauses++);
   query.change(false);
   expect(pauses).toBe(0);
+});
+
+describe('playVideo', () => {
+  const video = (result: Promise<void>) => ({ play: () => result });
+
+  test('a refused autoplay calls onBlocked', async () => {
+    const onBlocked = vi.fn();
+    await playVideo(video(Promise.reject(new DOMException('', 'NotAllowedError'))), onBlocked);
+    expect(onBlocked).toHaveBeenCalledOnce();
+  });
+
+  test('a play cut short by a new source or a pause is not blocked autoplay', async () => {
+    const onBlocked = vi.fn();
+    await playVideo(video(Promise.reject(new DOMException('', 'AbortError'))), onBlocked);
+    expect(onBlocked).not.toHaveBeenCalled();
+  });
+
+  test('a play that starts calls nothing', async () => {
+    const onBlocked = vi.fn();
+    await playVideo(video(Promise.resolve()), onBlocked);
+    expect(onBlocked).not.toHaveBeenCalled();
+  });
 });
