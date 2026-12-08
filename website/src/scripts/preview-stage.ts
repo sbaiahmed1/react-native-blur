@@ -1,4 +1,4 @@
-import { resyncTarget } from './phone-pair';
+import { pauseWhenReduced, resyncTarget } from './phone-pair';
 
 export type StageView = 'ios' | 'android' | 'web';
 export type StageTab = StageView | 'native';
@@ -45,9 +45,9 @@ export function initPreviewStage(root: HTMLElement) {
   const pause = root.querySelector<HTMLButtonElement>('[data-pause]');
   if (!ios || !android || !frame) return;
 
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motion = matchMedia('(prefers-reduced-motion: reduce)');
   let state: StageState = { view: 'ios', webLoaded: false };
-  let playing = !reduced;
+  let playing = !motion.matches;
   let visible = false;
 
   const visibleTabs = () => tabs.filter((tab) => tab.offsetParent !== null);
@@ -104,6 +104,11 @@ export function initPreviewStage(root: HTMLElement) {
   ios.addEventListener('timeupdate', () => {
     const target = resyncTarget(ios.currentTime, android.currentTime, ios.duration || 6);
     if (target !== null && !android.paused) android.currentTime = target;
+  });
+
+  pauseWhenReduced(motion, () => {
+    playing = false;
+    sync();
   });
 
   new IntersectionObserver(([entry]) => {
