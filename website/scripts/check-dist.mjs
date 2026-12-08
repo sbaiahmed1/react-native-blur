@@ -72,6 +72,28 @@ const landingChecks = {
     const tabs = (html.match(/<button\b[^>]*role="tab"/g) ?? []).length;
     return list >= 1 && tabs === 5 ? [] : [`tablist ${list}, tabs ${tabs}`];
   },
+  'no glass panels in the landing': (html) =>
+    /class="[^"]*\bglass-panel/.test(main(html)) ? ['found a glass-panel'] : [],
+  'no emoji and no "only" claim in the landing': (html) => {
+    const text = visibleText(main(html));
+    return [
+      ...[...text.matchAll(/\p{Extended_Pictographic}/gu)].map((m) => `emoji ${m[0]}`),
+      ...(/\bthe only\b/i.test(text) ? ['says "the only"'] : []),
+    ];
+  },
+  'links the migration guide': (html) =>
+    main(html).includes('href="/react-native-blur/docs/migration"') ? [] : ['no link to /react-native-blur/docs/migration'],
+  'a how-it-draws table with one row per platform': (html) => {
+    const table = main(html).match(/<table\b[^>]*data-table="how-it-draws"[\s\S]*?<\/table>/)?.[0];
+    if (!table) return ['no how-it-draws table'];
+    const rows = (table.match(/<tbody[\s\S]*<\/tbody>/)?.[0].match(/<tr\b/g) ?? []).length;
+    return rows === 3 ? [] : [`${rows} rows`];
+  },
+  'a comparison table without a TypeScript row': (html) => {
+    const table = main(html).match(/<table\b[^>]*data-table="compare"[\s\S]*?<\/table>/)?.[0];
+    if (!table) return ['no comparison table'];
+    return /TypeScript/.test(table) ? ['has a TypeScript row'] : [];
+  },
   'the iOS-only films have no Android phone': (html) =>
     ['vibrancy', 'container'].filter(
       (id) => !new RegExp(`data-film="${id}"[^>]*data-android="none"`).test(html)
