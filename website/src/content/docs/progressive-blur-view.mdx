@@ -3,13 +3,14 @@ title: ProgressiveBlurView
 description: Smooth, variable/gradient blur transitions on iOS, Android, and Web.
 group: Components
 order: 2
-platforms: [ios, android, web]
+platforms: ['iOS', 'Android', 'Web']
 ---
 
 import PropsTable from '../../components/PropsTable.astro';
 import DemoVideo from '../../components/DemoVideo.astro';
 import { progressiveBlurViewProps } from '../props-data/progressive-blur-view';
 import { progressiveBlurDirectionValues } from '../props-data/enums';
+import EnumTable from '../../components/EnumTable.astro';
 
 `ProgressiveBlurView` renders a variable/gradient blur that transitions smoothly instead of applying a uniform blur intensity. It works on **iOS, Android, and Web**, though the underlying implementations differ:
 
@@ -122,22 +123,7 @@ On Android 12 and later, the blur reads the views drawn behind it and blurs them
 
 ## Direction values
 
-<table class="glass-panel-subtle my-6 w-full border-collapse text-left text-sm">
-  <thead>
-    <tr class="text-white/50">
-      <th class="p-3 font-medium">Value</th>
-      <th class="p-3 font-medium">Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    {progressiveBlurDirectionValues.map((d) => (
-      <tr class="border-t border-white/10">
-        <td class="p-3 font-mono text-white">{d.value}</td>
-        <td class="p-3 text-white/70">{d.description}</td>
-      </tr>
-    ))}
-  </tbody>
-</table>
+<EnumTable rows={progressiveBlurDirectionValues} />
 
 ## Props
 

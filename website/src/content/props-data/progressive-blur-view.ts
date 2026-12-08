@@ -19,7 +19,7 @@ export const progressiveBlurViewProps: PropRow[] = [
     name: 'downsampleFactor',
     type: 'number',
     default: '8',
-    platform: 'Android',
+    platform: ['Android'],
     description: 'Sets how much the backdrop is scaled down before it is blurred on Android 11 and earlier (1-16). Lower values keep edges behind the blur from stepping, at a CPU and memory cost that grows with the square of the reduction. Set it once and do not animate it, since each new value allocates the blur memory again. Android 12 and later ignore it.',
   },
   {
@@ -39,7 +39,7 @@ export const progressiveBlurViewProps: PropRow[] = [
     name: 'reducedTransparencyFallbackColor',
     type: 'string',
     default: "'#FFFFFF'",
-    platform: 'iOS',
+    platform: ['iOS'],
     description: 'Sets the color shown in place of the blur when the "Reduce Transparency" accessibility setting is on. It is not shown when `blurAmount` is 0.',
   },
   {

@@ -1,0 +1,48 @@
+---
+import type { PlatformTag } from '../content/props-data/types';
+
+interface Props {
+  tags: PlatformTag[];
+  size?: 'md' | 'sm';
+}
+
+const { tags, size = 'md' } = Astro.props;
+
+const TINT: Record<PlatformTag, string> = {
+  iOS: 'var(--color-tint-sky)',
+  'iOS 26+': 'var(--color-tint-sky)',
+  Android: 'var(--color-tint-pink)',
+  'Android 13+': 'var(--color-tint-pink)',
+  Web: 'var(--color-tint-violet)',
+};
+---
+
+<ul class:list={['pills', size]} aria-label="Platforms">
+  {tags.map((tag) => <li data-pill={tag} style={`background: ${TINT[tag]}`}>{tag}</li>)}
+</ul>
+
+<style>
+  .pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .pills li {
+    margin: 0;
+    border-radius: 999px;
+    color: #121316;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .md li {
+    padding: 4px 12px;
+    font-size: 13px;
+  }
+  .sm li {
+    padding: 1px 8px;
+    font-size: 12px;
+  }
+</style>

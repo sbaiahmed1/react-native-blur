@@ -100,17 +100,23 @@ const landingChecks = {
     ).map((id) => `${id} lacks data-android="none"`),
 };
 
+const COMPONENT_PAGES = ['blur-view', 'progressive-blur-view', 'vibrancy-view', 'liquid-glass-view', 'liquid-glass-container', 'blur-switch'];
+
 function article(html) {
   return html.match(/<article\b[\s\S]*<\/article>/)?.[0] ?? '';
 }
 
 const docsChecks = {
+  'platform pills on component pages': (html, slug) =>
+    !COMPONENT_PAGES.includes(slug) || /data-pill=/.test(html) ? [] : ['no platform pills'],
   'every code block has a copy button': (html) => {
     const body = article(html);
     const blocks = (body.match(/<pre\b/g) ?? []).length;
     const buttons = (body.match(/data-copy-code/g) ?? []).length;
     return blocks === buttons ? [] : [`${blocks} code blocks, ${buttons} copy buttons`];
   },
+  'every table in the article comes from a table component': (html) =>
+    (article(html).match(/<table\b(?![^>]*data-table=)[^>]*>/g) ?? []).map((t) => `raw ${t.slice(0, 60)}`),
   'the sidebar groups guides before components': (html) => {
     const nav = html.match(/<nav\b[^>]*data-sidebar[\s\S]*?<\/nav>/)?.[0] ?? '';
     const issues = ['Get started', 'Guides', 'Components', 'Reference'].filter((g) => !nav.includes(`>${g}<`)).map((g) => `no ${g} group`);

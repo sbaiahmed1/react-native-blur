@@ -1,0 +1,36 @@
+---
+import type { EnumRow } from '../content/props-data/types';
+
+interface Props {
+  rows: EnumRow[];
+}
+
+const { rows } = Astro.props;
+// Backtick spans in the data render as code.
+const inline = (text: string) => text.split('`').map((part, i) => ({ part, code: i % 2 === 1 }));
+---
+
+<div class="dt-wrap">
+  <table class="dt stack" data-table="enum" role="table">
+    <thead role="rowgroup">
+      <tr role="row">
+        <th scope="col" role="columnheader">Value</th>
+        <th scope="col" role="columnheader">What it does</th>
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {
+        rows.map((row) => (
+          <tr role="row">
+            <th scope="row" role="rowheader">
+              <code>{row.value}</code>
+            </th>
+            <td role="cell" data-label="What it does" class="muted">
+              {inline(row.description).map(({ part, code }) => (code ? <code>{part}</code> : part))}
+            </td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+</div>

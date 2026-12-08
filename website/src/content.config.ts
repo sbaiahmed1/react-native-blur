@@ -2,6 +2,7 @@ import { defineCollection } from 'astro:content';
 import { glob } from 'astro/loaders';
 import { z } from 'astro/zod';
 
+import { PLATFORM_TAGS } from './content/props-data/types';
 import { DOC_GROUPS } from './lib/docs-order';
 
 
@@ -12,7 +13,7 @@ const docs = defineCollection({
     description: z.string(),
     group: z.enum(DOC_GROUPS),
     order: z.number(),
-    platforms: z.array(z.enum(['ios', 'android', 'web'])).optional(),
+    platforms: z.array(z.enum(PLATFORM_TAGS)).optional(),
   }),
 });
 
