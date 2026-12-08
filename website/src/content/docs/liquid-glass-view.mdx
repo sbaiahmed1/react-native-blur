@@ -3,13 +3,14 @@ title: LiquidGlassView
 description: Native liquid glass on iOS 26+ (UIGlassEffect) and Android 13+ (AndroidLiquidGlassView shader), with a tinted-blur fallback elsewhere.
 group: Components
 order: 4
-platforms: [ios, android]
+platforms: ['iOS 26+', 'Android 13+']
 ---
 
 import PropsTable from '../../components/PropsTable.astro';
 import DemoVideo from '../../components/DemoVideo.astro';
 import { liquidGlassViewProps } from '../props-data/liquid-glass-view';
 import { glassTypeValues } from '../props-data/enums';
+import EnumTable from '../../components/EnumTable.astro';
 
 `LiquidGlassView` renders true liquid glass natively on both mobile platforms: Apple's `UIGlassEffect` API on iOS 26+, and the [AndroidLiquidGlassView](https://github.com/QmDeve/AndroidLiquidGlassView) AGSL shader on Android 13+, with customizable tint color, opacity, and touch interactivity.
 
@@ -75,22 +76,7 @@ import { LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 
 ## Glass types
 
-<table class="glass-panel-subtle my-6 w-full border-collapse text-left text-sm">
-  <thead>
-    <tr class="text-white/50">
-      <th class="p-3 font-medium">Value</th>
-      <th class="p-3 font-medium">Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    {glassTypeValues.map((g) => (
-      <tr class="border-t border-white/10">
-        <td class="p-3 font-mono text-white">{g.value}</td>
-        <td class="p-3 text-white/70">{g.description}</td>
-      </tr>
-    ))}
-  </tbody>
-</table>
+<EnumTable rows={glassTypeValues} />
 
 ## Props
 

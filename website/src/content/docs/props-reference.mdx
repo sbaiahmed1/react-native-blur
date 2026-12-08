@@ -13,6 +13,7 @@ import { liquidGlassContainerProps } from '../props-data/liquid-glass-container'
 import { progressiveBlurViewProps } from '../props-data/progressive-blur-view';
 import { blurSwitchProps } from '../props-data/blur-switch';
 import { blurTypeValues, glassTypeValues, progressiveBlurDirectionValues } from '../props-data/enums';
+import EnumTable from '../../components/EnumTable.astro';
 
 A single scannable page listing every component's props side by side. For usage examples and platform-specific notes, see each component's own page.
 
@@ -50,61 +51,16 @@ Every wrapper also accepts standard React Native `ViewProps`, including `testID`
 
 Shared by `BlurView`, `VibrancyView`, and `ProgressiveBlurView`.
 
-<table class="glass-panel-subtle my-6 w-full border-collapse text-left text-sm">
-  <thead>
-    <tr class="text-white/50">
-      <th class="p-3 font-medium">Value</th>
-      <th class="p-3 font-medium">Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    {blurTypeValues.map((b) => (
-      <tr class="border-t border-white/10">
-        <td class="p-3 font-mono text-white">{b.value}</td>
-        <td class="p-3 text-white/70">{b.description}</td>
-      </tr>
-    ))}
-  </tbody>
-</table>
+<EnumTable rows={blurTypeValues} />
 
 ## GlassType values
 
 Used by `LiquidGlassView` on iOS 26+ and Android 13+.
 
-<table class="glass-panel-subtle my-6 w-full border-collapse text-left text-sm">
-  <thead>
-    <tr class="text-white/50">
-      <th class="p-3 font-medium">Value</th>
-      <th class="p-3 font-medium">Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    {glassTypeValues.map((g) => (
-      <tr class="border-t border-white/10">
-        <td class="p-3 font-mono text-white">{g.value}</td>
-        <td class="p-3 text-white/70">{g.description}</td>
-      </tr>
-    ))}
-  </tbody>
-</table>
+<EnumTable rows={glassTypeValues} />
 
 ## ProgressiveBlurDirection values
 
 Used by `ProgressiveBlurView`.
 
-<table class="glass-panel-subtle my-6 w-full border-collapse text-left text-sm">
-  <thead>
-    <tr class="text-white/50">
-      <th class="p-3 font-medium">Value</th>
-      <th class="p-3 font-medium">Description</th>
-    </tr>
-  </thead>
-  <tbody>
-    {progressiveBlurDirectionValues.map((d) => (
-      <tr class="border-t border-white/10">
-        <td class="p-3 font-mono text-white">{d.value}</td>
-        <td class="p-3 text-white/70">{d.description}</td>
-      </tr>
-    ))}
-  </tbody>
-</table>
+<EnumTable rows={progressiveBlurDirectionValues} />

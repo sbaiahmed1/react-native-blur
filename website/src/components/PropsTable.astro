@@ -1,4 +1,5 @@
 ---
+import PlatformPills from './PlatformPills.astro';
 import type { PropRow } from '../content/props-data/types';
 
 interface Props {
@@ -6,32 +7,82 @@ interface Props {
 }
 
 const { rows } = Astro.props;
+// Backtick spans in the data render as code.
+const inline = (text: string) => text.split('`').map((part, i) => ({ part, code: i % 2 === 1 }));
 ---
 
-<div class="glass-panel-subtle my-6 overflow-x-auto p-2">
-  <table class="w-full min-w-[560px] border-collapse text-left text-sm">
-    <thead>
-      <tr class="text-white/50">
-        <th class="p-3 font-medium">Prop</th>
-        <th class="p-3 font-medium">Type</th>
-        <th class="p-3 font-medium">Default</th>
-        <th class="p-3 font-medium">Description</th>
-      </tr>
-    </thead>
-    <tbody>
-      {
-        rows.map((row) => (
-          <tr class="border-t border-white/10 align-top">
-            <td class="p-3 font-mono text-white">{row.name}</td>
-            <td class="p-3 font-mono text-white/70">{row.type}</td>
-            <td class="p-3 font-mono text-white/70">{row.default}</td>
-            <td class="p-3 text-white/70">
-              {row.platform && <span class="mr-2 rounded-full bg-white/10 px-2 py-0.5 text-xs text-accent-soft">{row.platform}</span>}
-              {row.description}
-            </td>
-          </tr>
-        ))
-      }
-    </tbody>
-  </table>
+<div class="props" data-props>
+  {
+    rows.map((row) => (
+      <div class="prop">
+        <h3 class="name">
+          <code>{row.name}</code>
+        </h3>
+        <p class="meta">
+          <span>
+            Type <code>{row.type}</code>
+          </span>
+          <span>
+            Default <code>{row.default}</code>
+          </span>
+        </p>
+        {row.platform && (
+          <div class="tags">
+            <PlatformPills tags={row.platform} size="sm" />
+          </div>
+        )}
+        <p class="text">{inline(row.description).map(({ part, code }) => (code ? <code>{part}</code> : part))}</p>
+      </div>
+    ))
+  }
 </div>
+
+<style>
+  .props {
+    margin: 1.5rem 0;
+    border-radius: 24px;
+    background: var(--surface-1);
+  }
+  .prop {
+    padding: 18px 22px 20px;
+  }
+  .prop + .prop {
+    border-top: 1px solid var(--surface-2);
+  }
+  .name {
+    margin: 0;
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .name code {
+    padding: 0;
+    background: none;
+    font-size: 16px;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 18px;
+    margin: 6px 0 0;
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+  .meta code {
+    background: var(--ground);
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  .tags {
+    margin-top: 10px;
+  }
+  .text {
+    margin: 10px 0 0;
+    font-size: 15px;
+    line-height: 1.6;
+  }
+  .text code {
+    background: var(--ground);
+  }
+</style>

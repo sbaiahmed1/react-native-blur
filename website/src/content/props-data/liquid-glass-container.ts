@@ -5,7 +5,7 @@ export const liquidGlassContainerProps: PropRow[] = [
     name: 'spacing',
     type: 'number',
     default: '0',
-    platform: 'iOS 26+',
+    platform: ['iOS 26+'],
     description: 'The spacing value between glass elements in the container.',
   },
   { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Style object for the glass container.' },
