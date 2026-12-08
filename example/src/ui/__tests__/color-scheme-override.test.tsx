@@ -3,7 +3,10 @@ import { Appearance } from 'react-native';
 
 import { useColorScheme } from '../color-scheme';
 import { useColorScheme as useWebColorScheme } from '../color-scheme.web';
-import { ColorSchemeOverride } from '../color-scheme-override';
+import {
+  ColorSchemeOverride,
+  useNativeColorScheme,
+} from '../color-scheme-override';
 
 type Out = { value: string | null | undefined };
 
@@ -47,4 +50,22 @@ test.each([
     create(<Probe out={out} />);
   });
   expect(out.value).toBe('light');
+});
+
+function NativeSchemeProbe() {
+  useNativeColorScheme('dark');
+  return null;
+}
+
+test('a forced native scheme applies while mounted and goes back to the system after', () => {
+  const set = jest
+    .spyOn(Appearance, 'setColorScheme')
+    .mockImplementation(() => {});
+  let tree: ReturnType<typeof create> | undefined;
+  act(() => {
+    tree = create(<NativeSchemeProbe />);
+  });
+  expect(set).toHaveBeenLastCalledWith('dark');
+  act(() => tree?.unmount());
+  expect(set).toHaveBeenLastCalledWith('auto');
 });
