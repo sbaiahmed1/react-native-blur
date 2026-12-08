@@ -1,4 +1,9 @@
-import { FILM_HOLD_MS, FILM_LOOP_MS, filmPhase } from '../timeline';
+import {
+  advanceFilm,
+  FILM_HOLD_MS,
+  FILM_LOOP_MS,
+  filmPhase,
+} from '../timeline';
 
 test('the loop is six seconds after a one second hold', () => {
   expect(FILM_LOOP_MS).toBe(6000);
@@ -21,4 +26,13 @@ test('runs one loop after the hold and wraps', () => {
 
 test('a custom loop and hold scale the phase', () => {
   expect(filmPhase(300, 400, 100)).toBeCloseTo(0.5);
+});
+
+test('film time moves with each frame and stands still while paused', () => {
+  expect(advanceFilm(1200, 16, true)).toBe(1216);
+  expect(advanceFilm(1200, 16, false)).toBe(1200);
+});
+
+test('the first frame adds no time', () => {
+  expect(advanceFilm(0, null, true)).toBe(0);
 });
