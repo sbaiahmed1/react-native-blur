@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig, fontProviders } from 'astro/config';
 
+import { unified } from '@astrojs/markdown-remark';
 import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import pagefind from 'astro-pagefind';
@@ -33,7 +34,7 @@ export default defineConfig({
     },
   ],
   markdown: {
-    rehypePlugins: [rehypeDocs],
+    processor: unified({ rehypePlugins: [rehypeDocs], smartypants: false }),
     shikiConfig: {
       themes: { light: 'github-light-default', dark: 'github-dark-default' },
       defaultColor: false,
