@@ -2,6 +2,7 @@
 import { getCollection } from 'astro:content';
 import BaseLayout from './BaseLayout.astro';
 import DocsSidebar from '../components/DocsSidebar.astro';
+import { neighbours } from '../lib/docs-order';
 import { withBase } from '../lib/paths';
 
 interface Props {
@@ -14,10 +15,7 @@ const EDIT_BASE = 'https://github.com/sbaiahmed1/react-native-blur/edit/main/web
 
 const { title, description, currentId } = Astro.props;
 const entries = await getCollection('docs');
-const sorted = [...entries].sort((a, b) => a.data.order - b.data.order);
-const currentIndex = sorted.findIndex((entry) => entry.id === currentId);
-const prev = currentIndex > 0 ? sorted[currentIndex - 1] : undefined;
-const next = currentIndex >= 0 && currentIndex < sorted.length - 1 ? sorted[currentIndex + 1] : undefined;
+const { prev, next } = currentId ? neighbours(entries, currentId) : { prev: undefined, next: undefined };
 ---
 
 <BaseLayout title={title} description={description}>

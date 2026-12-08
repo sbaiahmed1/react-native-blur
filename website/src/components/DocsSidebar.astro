@@ -1,5 +1,6 @@
 ---
 import type { CollectionEntry } from 'astro:content';
+import { groupDocs } from '../lib/docs-order';
 import { withBase } from '../lib/paths';
 
 interface Props {
@@ -8,29 +9,140 @@ interface Props {
 }
 
 const { entries, currentId } = Astro.props;
-const sorted = [...entries].sort((a, b) => a.data.order - b.data.order);
+const groups = groupDocs(entries);
+const current = entries.find((entry) => entry.id === currentId);
 ---
 
-<nav class="glass-panel-subtle sticky top-24 hidden h-fit w-56 shrink-0 p-4 lg:block">
-  <p class="px-2 pb-2 text-xs font-medium tracking-wide text-white/40 uppercase">Documentation</p>
-  <ul class="space-y-0.5">
+<details class="mobile-nav lg:hidden">
+  <summary>
+    <span class="summary-label">Docs</span>
+    <span class="summary-page">{current ? current.data.title : 'All pages'}</span>
+    <svg class="chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"></path></svg>
+  </summary>
+  <nav aria-label="Docs, small screens">
     {
-      sorted.map((entry) => {
-        const isActive = entry.id === currentId;
-        return (
-          <li>
-            <a
-              href={withBase(`/docs/${entry.id}`)}
-              class={`flex items-center justify-between rounded-lg px-3 py-1.5 text-sm transition ${
-                isActive ? 'bg-white/10 text-white' : 'text-white/60 hover:bg-white/5 hover:text-white'
-              }`}
-            >
-              <span>{entry.data.title}</span>
-              {entry.data.badge && <span class="text-[10px] text-accent-soft">{entry.data.badge}</span>}
-            </a>
-          </li>
-        );
-      })
+      groups.map(({ group, docs }) => (
+        <div class="group">
+          <p class="group-title">{group}</p>
+          <ul>
+            {docs.map((entry) => (
+              <li>
+                <a href={withBase(`/docs/${entry.id}`)} aria-current={entry.id === currentId ? 'page' : undefined}>
+                  {entry.data.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))
     }
-  </ul>
+  </nav>
+</details>
+
+<nav class="sidebar hidden lg:block" aria-label="Docs" data-sidebar>
+  {
+    groups.map(({ group, docs }) => (
+      <div class="group">
+        <p class="group-title">{group}</p>
+        <ul>
+          {docs.map((entry) => (
+            <li>
+              <a href={withBase(`/docs/${entry.id}`)} aria-current={entry.id === currentId ? 'page' : undefined}>
+                {entry.data.title}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))
+  }
 </nav>
+
+<style>
+  .sidebar {
+    position: sticky;
+    top: 96px;
+    flex: none;
+    align-self: flex-start;
+    width: 220px;
+    max-height: calc(100vh - 120px);
+    overflow-y: auto;
+  }
+  .group + .group {
+    margin-top: 22px;
+  }
+  .group-title {
+    margin: 0 0 6px;
+    padding: 0 12px;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 600;
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  a {
+    display: block;
+    border-radius: 12px;
+    padding: 7px 12px;
+    color: var(--ink-2);
+    font-size: 15px;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  a:hover {
+    color: var(--ink);
+  }
+  a[aria-current='page'] {
+    background: var(--surface-1);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  a:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+  .mobile-nav {
+    margin-bottom: 28px;
+    border-radius: 18px;
+    background: var(--surface-1);
+  }
+  .mobile-nav summary {
+    min-height: 48px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 16px;
+    font-weight: 600;
+    cursor: pointer;
+    list-style: none;
+  }
+  .mobile-nav summary::-webkit-details-marker {
+    display: none;
+  }
+  .summary-label {
+    color: var(--ink-2);
+    font-weight: 500;
+  }
+  .summary-page {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chevron {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    transition: rotate 150ms ease;
+  }
+  .mobile-nav[open] .chevron {
+    rotate: 180deg;
+  }
+  .mobile-nav nav {
+    padding: 4px 4px 14px;
+  }
+</style>
