@@ -100,6 +100,23 @@ const landingChecks = {
     ).map((id) => `${id} lacks data-android="none"`),
 };
 
+function article(html) {
+  return html.match(/<article\b[\s\S]*<\/article>/)?.[0] ?? '';
+}
+
+const docsChecks = {
+  'every code block has a copy button': (html) => {
+    const body = article(html);
+    const blocks = (body.match(/<pre\b/g) ?? []).length;
+    const buttons = (body.match(/data-copy-code/g) ?? []).length;
+    return blocks === buttons ? [] : [`${blocks} code blocks, ${buttons} copy buttons`];
+  },
+  'no arrows in the page links': (html) =>
+    /&larr;|&rarr;|←|→/.test(visibleText(html)) ? ['arrow in a link'] : [],
+  'an edit link to the page source': (html, slug) =>
+    html.includes(`/edit/main/website/src/content/docs/${slug}.mdx"`) ? [] : ['no edit link'],
+};
+
 function filmSizes() {
   const dir = join(DIST, 'media/film');
   return readdirSync(dir)
@@ -113,6 +130,13 @@ for (const [name, check] of Object.entries(landingChecks)) {
   for (const issue of check(landing)) problems.push(`index.html: ${name}: ${issue}`);
 }
 problems.push(...filmSizes());
+const docsDir = join(DIST, 'docs');
+for (const slug of readdirSync(docsDir).filter((name) => statSync(join(docsDir, name)).isDirectory())) {
+  const html = readFileSync(join(docsDir, slug, 'index.html'), 'utf8');
+  for (const [name, check] of Object.entries(docsChecks)) {
+    for (const issue of check(html, slug)) problems.push(`docs/${slug}: ${name}: ${issue}`);
+  }
+}
 for (const file of htmlFiles(DIST)) {
   const html = readFileSync(file, 'utf8');
   for (const [name, check] of Object.entries(pageChecks)) {

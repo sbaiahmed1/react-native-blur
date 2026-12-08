@@ -5,6 +5,8 @@ import mdx from '@astrojs/mdx';
 import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 
+import { rehypeDocs } from './src/lib/rehype-docs.mjs';
+
 // https://astro.build/config
 export default defineConfig({
   site: 'https://sbaiahmed1.github.io',
@@ -30,6 +32,7 @@ export default defineConfig({
     },
   ],
   markdown: {
+    rehypePlugins: [rehypeDocs],
     shikiConfig: {
       themes: { light: 'github-light', dark: 'github-dark' },
       defaultColor: false,

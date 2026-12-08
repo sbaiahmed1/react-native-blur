@@ -10,6 +10,8 @@ interface Props {
   currentId?: string;
 }
 
+const EDIT_BASE = 'https://github.com/sbaiahmed1/react-native-blur/edit/main/website/src/content/docs';
+
 const { title, description, currentId } = Astro.props;
 const entries = await getCollection('docs');
 const sorted = [...entries].sort((a, b) => a.data.order - b.data.order);
@@ -19,27 +21,43 @@ const next = currentIndex >= 0 && currentIndex < sorted.length - 1 ? sorted[curr
 ---
 
 <BaseLayout title={title} description={description}>
-  <div class="mx-auto flex max-w-6xl gap-10 px-6 py-12">
+  <div class="mx-auto flex max-w-6xl flex-col px-5 pt-8 pb-20 sm:px-8 lg:flex-row lg:gap-12 lg:pt-12">
     <DocsSidebar entries={entries} currentId={currentId} />
 
-    <div class="min-w-0 flex-1 pb-16">
-      <article class="prose-docs">
-        <slot />
-      </article>
+    <div class="min-w-0 flex-1">
+      <div class="max-w-[760px]">
+        <article class="prose-docs" data-pagefind-body>
+          <slot />
+        </article>
 
-      <div class="mt-16 flex items-center justify-between gap-4 border-t border-white/10 pt-6 text-sm">
         {
-          prev ? (
-            <a href={withBase(`/docs/${prev.id}`)} class="text-white/60 transition hover:text-white">
-              &larr; {prev.data.title}
-            </a>
-          ) : <span />
+          currentId && (
+            <p class="mt-14 text-[15px]">
+              <a href={`${EDIT_BASE}/${currentId}.mdx`} class="font-medium text-ink-2 underline underline-offset-4 hover:text-ink">
+                Edit this page on GitHub
+              </a>
+            </p>
+          )
         }
+
         {
-          next && (
-            <a href={withBase(`/docs/${next.id}`)} class="text-right text-white/60 transition hover:text-white">
-              {next.data.title} &rarr;
-            </a>
+          (prev || next) && (
+            <nav aria-label="Previous and next pages" class="mt-8 grid gap-3 sm:grid-cols-2">
+              {prev ? (
+                <a href={withBase(`/docs/${prev.id}`)} class="pager">
+                  <span class="block text-[13px] text-ink-2">Previous</span>
+                  <span class="block font-semibold text-ink">{prev.data.title}</span>
+                </a>
+              ) : (
+                <span />
+              )}
+              {next && (
+                <a href={withBase(`/docs/${next.id}`)} class="pager sm:text-right">
+                  <span class="block text-[13px] text-ink-2">Next</span>
+                  <span class="block font-semibold text-ink">{next.data.title}</span>
+                </a>
+              )}
+            </nav>
           )
         }
       </div>
@@ -47,74 +65,37 @@ const next = currentIndex >= 0 && currentIndex < sorted.length - 1 ? sorted[curr
   </div>
 </BaseLayout>
 
-<style is:global>
-  .prose-docs h1 {
-    font-size: 2rem;
-    font-weight: 600;
-    color: white;
-    margin-bottom: 0.5rem;
+<script>
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-code]')) {
+    button.addEventListener('click', async () => {
+      const pre = button.parentElement?.querySelector('pre');
+      if (!pre) return;
+      try {
+        await navigator.clipboard.writeText(pre.innerText);
+        button.textContent = 'Copied';
+      } catch {
+        // Without clipboard access the code is selected so the reader can copy it by hand.
+        getSelection()?.selectAllChildren(pre);
+        button.textContent = 'Selected';
+      }
+      setTimeout(() => (button.textContent = 'Copy'), 1600);
+    });
   }
-  .prose-docs h2 {
-    font-size: 1.4rem;
-    font-weight: 600;
-    color: white;
-    margin-top: 2.5rem;
-    margin-bottom: 0.75rem;
+</script>
+
+<style>
+  .pager {
+    display: block;
+    border-radius: 20px;
+    padding: 14px 18px;
+    background: var(--surface-1);
+    transition: background-color 150ms ease;
   }
-  .prose-docs h3 {
-    font-size: 1.1rem;
-    font-weight: 600;
-    color: white;
-    margin-top: 1.75rem;
-    margin-bottom: 0.5rem;
+  .pager:hover {
+    background: var(--surface-2);
   }
-  .prose-docs p {
-    color: rgba(255, 255, 255, 0.7);
-    line-height: 1.75;
-    margin-bottom: 1rem;
-  }
-  .prose-docs ul,
-  .prose-docs ol {
-    color: rgba(255, 255, 255, 0.7);
-    margin: 1rem 0 1rem 1.25rem;
-    line-height: 1.75;
-  }
-  .prose-docs ul {
-    list-style: disc;
-  }
-  .prose-docs ol {
-    list-style: decimal;
-  }
-  .prose-docs a {
-    color: #7dd3fc;
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
-  .prose-docs code {
-    background: rgba(255, 255, 255, 0.08);
-    border-radius: 0.3rem;
-    padding: 0.1rem 0.4rem;
-    font-size: 0.85em;
-  }
-  .prose-docs pre {
-    background: #0b0d14;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 0.75rem;
-    padding: 1rem 1.25rem;
-    overflow-x: auto;
-    margin: 1.25rem 0;
-  }
-  .prose-docs pre code {
-    background: none;
-    padding: 0;
-  }
-  .prose-docs blockquote {
-    border-left: 3px solid rgba(125, 211, 252, 0.6);
-    padding-left: 1rem;
-    color: rgba(255, 255, 255, 0.6);
-    margin: 1.25rem 0;
-  }
-  .prose-docs table {
-    width: 100%;
+  .pager:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
   }
 </style>
