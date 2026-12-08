@@ -1,0 +1,85 @@
+---
+import type { Clip } from '../lib/films';
+
+interface Props {
+  platform: 'ios' | 'android';
+  clip: Clip;
+  ratio: string;
+  tilt: string;
+  tint: string;
+}
+
+const { platform, clip, ratio, tilt, tint } = Astro.props;
+---
+
+<figure class="phone relative m-0" data-phone={platform}>
+  <div class="phone-body">
+    <div class="phone-screen" style={`aspect-ratio: ${ratio}`}>
+      <video
+        src={clip.src}
+        poster={clip.poster}
+        muted
+        playsinline
+        loop
+        preload="auto"
+        aria-label={`${platform === 'ios' ? 'iOS' : 'Android'} recording`}
+      ></video>
+    </div>
+  </div>
+  <figcaption class="sticker" data-sticker={platform} style={`--tilt: ${tilt}; background: ${tint}`}>
+    <span class="block font-display text-[15px] font-bold tracking-tight">{clip.os}</span>
+    <span class="block text-[13px] text-ink-2" data-technique>{clip.technique}</span>
+  </figcaption>
+</figure>
+
+<style>
+  .phone-body {
+    border-radius: 46px;
+    padding: 9px;
+    background: #121316;
+    box-shadow: 0 30px 60px -28px rgb(18 19 22 / 0.45);
+  }
+  :global([data-theme='dark']) .phone-body {
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1);
+  }
+  .phone-screen {
+    overflow: hidden;
+    border-radius: 38px;
+    background: #000;
+  }
+  .phone-screen video {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition:
+      filter 160ms ease-out,
+      opacity 160ms ease-out;
+  }
+  :global(.is-switching) .phone-screen video {
+    filter: blur(14px);
+    opacity: 0;
+  }
+  .sticker {
+    position: absolute;
+    bottom: -22px;
+    left: 50%;
+    translate: -50% 0;
+    rotate: var(--tilt);
+    border: 3px solid #fff;
+    border-radius: 14px;
+    padding: 7px 12px 8px;
+    color: #121316;
+    text-align: center;
+    white-space: nowrap;
+    box-shadow: 0 8px 18px -10px rgb(18 19 22 / 0.5);
+  }
+  .sticker .text-ink-2 {
+    color: #5c5f66;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.is-switching) .phone-screen video {
+      filter: none;
+    }
+  }
+</style>

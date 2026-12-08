@@ -1,40 +1,31 @@
 ---
-import DemoVideo from './DemoVideo.astro';
 import InstallSnippet from './InstallSnippet.astro';
+import PhonePair from './PhonePair.astro';
 import { withBase } from '../lib/paths';
+
+const REPO_URL = 'https://github.com/sbaiahmed1/react-native-blur';
 ---
 
-<section class="mx-auto max-w-6xl px-6 pb-20 pt-16 sm:pt-24">
-  <div class="grid items-center gap-12 lg:grid-cols-2">
-    <div class="min-w-0">
-      <p class="glass-panel-subtle inline-flex items-center gap-2 px-4 py-1.5 text-xs font-medium tracking-wide text-white/70 uppercase">
-        New Architecture &middot; Fabric ready
-      </p>
-
-      <h1 class="mt-6 text-4xl font-semibold tracking-tight text-white sm:text-5xl">
-        Native blur &amp; <span class="text-gradient">liquid glass</span> for React Native
-      </h1>
-
-      <p class="mt-5 max-w-xl text-lg text-white/70">
-        Five specialized components for native blur and native liquid glass
-        on iOS 26+ <em>and</em> Android 13+: UIKit on iOS, Kotlin on Android, full
-        TypeScript support, and smart fallbacks everywhere else.
-      </p>
-
-      <div class="mt-8">
-        <InstallSnippet />
-      </div>
-
-      <div class="mt-6 flex flex-wrap items-center gap-4 text-sm text-white/60">
-        <a href="https://github.com/sbaiahmed1/react-native-blur" target="_blank" rel="noreferrer" class="glass-panel-subtle rounded-full px-5 py-2 font-medium text-white transition hover:bg-white/10">
-          View on GitHub
-        </a>
-        <a href={withBase('/docs/')} class="font-medium text-accent-soft transition hover:text-white">
-          Read the docs &rarr;
-        </a>
-      </div>
+<section class="mx-auto grid max-w-6xl items-center gap-16 px-5 pt-10 pb-12 sm:px-8 lg:grid-cols-[minmax(0,0.92fr)_minmax(0,1.08fr)] lg:pt-16">
+  <div class="min-w-0">
+    <h1 class="max-w-[13ch] font-display text-[clamp(44px,6vw,84px)] leading-[0.92] font-extrabold tracking-[-0.045em] text-balance text-ink">
+      Blur that looks native on iOS and Android.
+    </h1>
+    <p class="mt-7 max-w-[44ch] text-[17px] leading-[1.5] text-pretty text-ink-2">
+      Blur, progressive blur, vibrancy and Liquid Glass for React Native. UIKit draws it on iOS, our own GPU blur on Android 12 and later, CSS on the web.
+    </p>
+    <div class="mt-9">
+      <InstallSnippet />
     </div>
-
-    <DemoVideo src="ios-liquid-glass-demo.mp4" caption="LiquidGlassView — native on iOS 26+ and Android 13+, enhanced-blur fallback elsewhere" />
+    <div class="mt-5 flex items-center gap-6">
+      <a
+        href={withBase('/docs/')}
+        class="inline-flex min-h-12 items-center rounded-full bg-pill px-6 text-[16px] font-semibold text-pill-ink transition-opacity select-none hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      >
+        Read the docs
+      </a>
+      <a href={REPO_URL} class="text-[16px] font-semibold text-ink underline-offset-4 hover:underline">GitHub</a>
+    </div>
   </div>
+  <PhonePair />
 </section>

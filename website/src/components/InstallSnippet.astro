@@ -6,33 +6,30 @@ interface Props {
 const { command = 'npm install @sbaiahmed1/react-native-blur' } = Astro.props;
 ---
 
-<div class="glass-panel flex max-w-xl items-center justify-between gap-3 px-5 py-3">
-  <code class="block min-w-0 overflow-x-auto whitespace-nowrap font-mono text-sm text-white/90">{command}</code>
+<div class="flex w-full max-w-[34rem] items-center gap-2 rounded-2xl bg-surface-1 py-1.5 pr-1.5 pl-4" data-install>
+  <code class="min-w-0 flex-1 truncate text-[14px] text-ink">{command}</code>
   <button
     type="button"
-    data-copy-command={command}
-    class="shrink-0 rounded-full bg-white/10 px-3 py-1.5 text-xs font-medium text-white/80 transition hover:bg-white/20"
+    class="relative min-h-10 shrink-0 rounded-xl px-3 text-[14px] font-semibold text-ink-2 transition-colors select-none hover:bg-surface-2 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+    data-copy={command}
   >
-    Copy
+    <span data-label>Copy</span>
   </button>
 </div>
 
 <script>
-  document.querySelectorAll<HTMLButtonElement>('button[data-copy-command]').forEach((button) => {
-    const original = button.textContent;
-    let resetTimeout: ReturnType<typeof setTimeout> | undefined;
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
     button.addEventListener('click', async () => {
-      const text = button.dataset.copyCommand ?? '';
+      const label = button.querySelector('[data-label]');
       try {
-        await navigator.clipboard.writeText(text);
-        if (resetTimeout !== undefined) clearTimeout(resetTimeout);
-        button.textContent = 'Copied!';
-        resetTimeout = setTimeout(() => {
-          button.textContent = original;
-        }, 1500);
+        await navigator.clipboard.writeText(button.dataset.copy ?? '');
+        if (label) label.textContent = 'Copied';
       } catch {
-        /* clipboard API unavailable, silently ignore */
+        if (label) label.textContent = 'Press Cmd+C';
       }
+      window.setTimeout(() => {
+        if (label) label.textContent = 'Copy';
+      }, 1600);
     });
-  });
+  }
 </script>

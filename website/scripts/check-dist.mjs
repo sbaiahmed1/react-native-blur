@@ -49,7 +49,48 @@ const pageChecks = {
     /class="[^"]*\btext-white\b/.test(chrome(html)) ? ['text-white class'] : [],
 };
 
+// The landing page's <main>, checked once the new hero is in.
+function main(html) {
+  return html.match(/<main\b[\s\S]*<\/main>/)?.[0] ?? '';
+}
+
+const landingChecks = {
+  'one h1': (html) => ((html.match(/<h1\b/g) ?? []).length === 1 ? [] : ['not exactly one h1']),
+  'no dashes, curly quotes or middle dots in the landing': (html) =>
+    [...visibleText(main(html)).matchAll(/[\u2013\u2014\u201C\u201D\u00B7]|&middot;|&mdash;|&ndash;/g)].map(
+      (m) => `found ${JSON.stringify(m[0])}`
+    ),
+  'two muted inline looping videos with posters and no autoplay attribute': (html) => {
+    const videos = html.match(/<video\b[^>]*>/g) ?? [];
+    if (videos.length !== 2) return [`${videos.length} videos`];
+    return videos
+      .filter((v) => !/\bposter=/.test(v) || !/\bmuted\b/.test(v) || !/\bplaysinline\b/.test(v) || !/\bloop\b/.test(v) || /\bautoplay\b/.test(v))
+      .map((v) => `bad video tag ${v.slice(0, 80)}`);
+  },
+  'a picker with five tabs': (html) => {
+    const list = (html.match(/role="tablist"/g) ?? []).length;
+    const tabs = (html.match(/<button\b[^>]*role="tab"/g) ?? []).length;
+    return list >= 1 && tabs === 5 ? [] : [`tablist ${list}, tabs ${tabs}`];
+  },
+  'the iOS-only films have no Android phone': (html) =>
+    ['vibrancy', 'container'].filter(
+      (id) => !new RegExp(`data-film="${id}"[^>]*data-android="none"`).test(html)
+    ).map((id) => `${id} lacks data-android="none"`),
+};
+
+function filmSizes() {
+  const dir = join(DIST, 'media/film');
+  return readdirSync(dir)
+    .filter((name) => statSync(join(dir, name)).size > 716800)
+    .map((name) => `media/film/${name} is over 700 KB`);
+}
+
 const problems = [];
+const landing = readFileSync(join(DIST, 'index.html'), 'utf8');
+for (const [name, check] of Object.entries(landingChecks)) {
+  for (const issue of check(landing)) problems.push(`index.html: ${name}: ${issue}`);
+}
+problems.push(...filmSizes());
 for (const file of htmlFiles(DIST)) {
   const html = readFileSync(file, 'utf8');
   for (const [name, check] of Object.entries(pageChecks)) {
