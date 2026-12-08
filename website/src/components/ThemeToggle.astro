@@ -1,0 +1,65 @@
+---
+---
+
+<button
+  type="button"
+  data-theme-toggle
+  class="relative grid size-10 place-items-center rounded-full text-ink-2 transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+  aria-label="Theme: system"
+>
+  <span class="absolute top-1/2 left-1/2 size-12 -translate-1/2 pointer-fine:hidden" aria-hidden="true"></span>
+  <svg data-icon="system" class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <rect x="3" y="4" width="18" height="13" rx="2"></rect>
+    <path d="M8 21h8M12 17v4"></path>
+  </svg>
+  <svg data-icon="light" class="hidden size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="4"></circle>
+    <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"></path>
+  </svg>
+  <svg data-icon="dark" class="hidden size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"></path>
+  </svg>
+</button>
+
+<script>
+  import { nextChoice, resolveTheme, THEME_KEY, type ThemeChoice } from '../scripts/theme';
+
+  const LABELS: Record<ThemeChoice, string> = {
+    system: 'Theme: system',
+    light: 'Theme: light',
+    dark: 'Theme: dark',
+  };
+  const media = matchMedia('(prefers-color-scheme: dark)');
+
+  function stored(): ThemeChoice {
+    try {
+      const value = localStorage.getItem(THEME_KEY);
+      return value === 'light' || value === 'dark' ? value : 'system';
+    } catch {
+      return 'system';
+    }
+  }
+
+  function apply(choice: ThemeChoice) {
+    document.documentElement.dataset.theme = resolveTheme(choice, media.matches);
+    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]')) {
+      button.setAttribute('aria-label', LABELS[choice]);
+      for (const icon of button.querySelectorAll<SVGElement>('[data-icon]')) {
+        icon.classList.toggle('hidden', icon.dataset.icon !== choice);
+      }
+    }
+  }
+
+  apply(stored());
+  media.addEventListener('change', () => apply(stored()));
+  for (const button of document.querySelectorAll('[data-theme-toggle]')) {
+    button.addEventListener('click', () => {
+      const choice = nextChoice(stored());
+      try {
+        if (choice === 'system') localStorage.removeItem(THEME_KEY);
+        else localStorage.setItem(THEME_KEY, choice);
+      } catch {}
+      apply(choice);
+    });
+  }
+</script>

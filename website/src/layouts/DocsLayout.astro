@@ -22,7 +22,7 @@ const next = currentIndex >= 0 && currentIndex < sorted.length - 1 ? sorted[curr
   <div class="mx-auto flex max-w-6xl gap-10 px-6 py-12">
     <DocsSidebar entries={entries} currentId={currentId} />
 
-    <main class="min-w-0 flex-1 pb-16">
+    <div class="min-w-0 flex-1 pb-16">
       <article class="prose-docs">
         <slot />
       </article>
@@ -43,7 +43,7 @@ const next = currentIndex >= 0 && currentIndex < sorted.length - 1 ? sorted[curr
           )
         }
       </div>
-    </main>
+    </div>
   </div>
 </BaseLayout>
 

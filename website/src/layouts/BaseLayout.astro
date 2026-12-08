@@ -1,6 +1,8 @@
 ---
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
+import { Font } from 'astro:assets';
+
 import { withBase } from '../lib/paths';
 import '../styles/global.css';
 
@@ -10,7 +12,7 @@ interface Props {
 }
 
 const { title, description } = Astro.props;
-const pageTitle = title === 'react-native-blur' ? title : `${title} · react-native-blur`;
+const pageTitle = title === 'react-native-blur' ? title : `${title} | react-native-blur`;
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 ---
 
@@ -19,6 +21,20 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script is:inline>
+      // Mirrors resolveTheme in src/scripts/theme.ts, inline so the first paint has the right theme.
+      (() => {
+        let stored = null;
+        try {
+          stored = localStorage.getItem('rnb-theme');
+        } catch {}
+        const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.dataset.theme =
+          stored === 'light' || stored === 'dark' ? stored : dark ? 'dark' : 'light';
+      })();
+    </script>
+    <Font cssVariable="--font-bricolage" preload />
+    <Font cssVariable="--font-inter" preload />
     <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
     <link rel="canonical" href={canonicalURL} />
     <title>{pageTitle}</title>
@@ -37,7 +53,9 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
   </head>
   <body>
     <Header />
-    <slot />
+    <main>
+      <slot />
+    </main>
     <Footer />
   </body>
 </html>

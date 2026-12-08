@@ -1,29 +1,57 @@
 ---
+import ThemeToggle from './ThemeToggle.astro';
 import { withBase } from '../lib/paths';
 
 const REPO_URL = 'https://github.com/sbaiahmed1/react-native-blur';
 const NPM_URL = 'https://www.npmjs.com/package/@sbaiahmed1/react-native-blur';
 ---
 
-<header class="sticky top-0 z-50 border-b border-white/10 bg-black/30 backdrop-blur-xl">
-  <div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-4">
-    <a href={withBase('/')} class="flex items-center gap-2 text-sm font-semibold tracking-tight text-white">
-      <span class="inline-flex h-7 w-7 items-center justify-center rounded-full glass-panel-subtle text-accent-soft">◐</span>
+<header data-site-header class="site-header sticky top-0 z-50">
+  <div class="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-5 sm:px-8">
+    <a href={withBase('/')} class="flex items-center gap-2.5 font-display text-[17px] font-bold tracking-tight text-ink">
+      <img src={withBase('/favicon.svg')} alt="" class="size-7" width="28" height="28" />
       react-native-blur
     </a>
-
-    <nav class="flex items-center gap-6 text-sm text-white/80">
-      <a href={withBase('/')} class="transition hover:text-white">Home</a>
-      <a href={withBase('/docs/')} class="transition hover:text-white">Docs</a>
-      <a href={NPM_URL} target="_blank" rel="noreferrer" class="transition hover:text-white">npm</a>
-      <a
-        href={REPO_URL}
-        target="_blank"
-        rel="noreferrer"
-        class="glass-panel-subtle rounded-full px-4 py-1.5 font-medium text-white transition hover:bg-white/10"
-      >
-        GitHub
-      </a>
+    <nav aria-label="Main" class="flex items-center gap-1 text-[15px] sm:gap-2">
+      <a href={withBase('/docs/')} class="rounded-full px-3 py-2 text-ink-2 transition-colors hover:text-ink">Docs</a>
+      <a href={REPO_URL} class="rounded-full px-3 py-2 text-ink-2 transition-colors hover:text-ink">GitHub</a>
+      <a href={NPM_URL} class="hidden rounded-full px-3 py-2 text-ink-2 transition-colors hover:text-ink sm:inline">npm</a>
+      <ThemeToggle />
     </nav>
   </div>
 </header>
+
+<style>
+  .site-header {
+    transition:
+      background-color 200ms ease,
+      box-shadow 200ms ease;
+  }
+  .site-header[data-scrolled] {
+    background: color-mix(in srgb, var(--ground) 72%, transparent);
+    backdrop-filter: blur(20px) saturate(1.6);
+    -webkit-backdrop-filter: blur(20px) saturate(1.6);
+    box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 8%, transparent);
+  }
+  @supports not (backdrop-filter: blur(1px)) {
+    .site-header[data-scrolled] {
+      background: var(--ground);
+    }
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .site-header[data-scrolled] {
+      background: var(--ground);
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+  }
+</style>
+
+<script>
+  const header = document.querySelector<HTMLElement>('[data-site-header]');
+  if (header) {
+    const update = () => header.toggleAttribute('data-scrolled', window.scrollY > 8);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+  }
+</script>
