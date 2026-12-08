@@ -21,7 +21,22 @@ export function stepTab(tabs: string[], current: string, key: string): string | 
   return null;
 }
 
-/** Wires a docs preview stage: tabs, the lazy web version, synced playback while in view, and the pause button. */
+/** The message that plays or pauses the film in the Web tab's frame: it runs only while the stage plays, shows Web and is on screen. */
+export function filmMessage(state: StageState, playing: boolean, visible: boolean) {
+  return { type: 'rnb-film', playing: playing && visible && state.view === 'web' } as const;
+}
+
+/** Whether a message is the film telling the stage it listens. */
+export function isFilmReady(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as { type?: unknown }).type === 'rnb-film-ready';
+}
+
+/** The pause button's name for what is on show. */
+export function pauseLabel(view: StageView, playing: boolean): string {
+  return `${playing ? 'Pause' : 'Play'} ${view === 'web' ? 'the web version' : 'the videos'}`;
+}
+
+/** Wires a docs preview stage: tabs, the lazy web version, synced playback while in view, and the pause button for the videos and the web version. */
 export function initPreviewStage(root: HTMLElement) {
   const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
   const ios = root.querySelector<HTMLVideoElement>('[data-phone="ios"] video');
@@ -54,7 +69,8 @@ export function initPreviewStage(root: HTMLElement) {
       if (run) video.play().catch(() => {});
       else video.pause();
     }
-    pause?.setAttribute('aria-label', playing ? 'Pause the videos' : 'Play the videos');
+    if (state.webLoaded) frame!.contentWindow?.postMessage(filmMessage(state, playing, visible), location.origin);
+    pause?.setAttribute('aria-label', pauseLabel(state.view, playing));
     pause?.setAttribute('data-state', playing ? 'playing' : 'paused');
   }
 
@@ -75,6 +91,10 @@ export function initPreviewStage(root: HTMLElement) {
       visibleTabs().find((t) => t.dataset.tab === target)?.focus();
     });
   }
+
+  window.addEventListener('message', (event) => {
+    if (event.source === frame.contentWindow && isFilmReady(event.data)) sync();
+  });
 
   pause?.addEventListener('click', () => {
     playing = !playing;
