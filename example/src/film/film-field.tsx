@@ -10,10 +10,10 @@ import { useTheme } from '@/ui/theme';
 
 import { filmIris } from './iris-geometry';
 
-/** The iris blades repeat every half turn, so a half turn per loop closes seamlessly. */
-const TURN_DEG = 180;
+/** Each blade overlaps the next, the last one the first, so only a full turn brings every overlap back to the same blade on top and closes the loop seamlessly. */
+const TURN_DEG = 360;
 
-/** The iris behind a film, covering the screen and turning a half turn per loop like an aperture. Iris always, whatever the backdrop picked in the app. */
+/** The iris behind a film, covering the screen and turning a full turn per loop like an aperture. Iris always, whatever the backdrop picked in the app. */
 export function FilmField({ phase }: { phase: SharedValue<number> }) {
   const t = useTheme();
   const [size, setSize] = useState<{ width: number; height: number } | null>(
