@@ -31,7 +31,6 @@ const androidFirst = first.android!;
             aria-selected={i === 0 ? 'true' : 'false'}
             aria-controls="phone-stage"
             tabindex={i === 0 ? 0 : -1}
-            aria-label={film.component}
             data-film={film.id}
             data-component={film.component}
             data-docs={withBase(`/docs/${film.docsSlug}/`)}
@@ -45,6 +44,7 @@ const androidFirst = first.android!;
             data-android-technique={film.android?.technique}
           >
             <span>{film.label}</span>
+            <span class="sr-only">, {film.component}</span>
           </button>
         ))
       }
@@ -73,8 +73,11 @@ const androidFirst = first.android!;
     min-width: 0;
   }
   .docs-link {
-    display: inline-block;
-    margin-top: 14px;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3em;
+    min-height: 44px;
+    margin-top: 4px;
     margin-left: 4px;
     color: var(--ink-2);
     font-size: 15px;
@@ -133,6 +136,7 @@ const androidFirst = first.android!;
     background: var(--surface-1);
   }
   .picker button {
+    position: relative;
     display: flex;
     align-items: center;
     gap: 8px;
