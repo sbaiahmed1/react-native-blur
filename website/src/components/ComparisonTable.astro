@@ -1,75 +1,70 @@
 ---
-const rows = [
+// Checked against expo-blur 58.0.6 and @react-native-community/blur 4.4.1 on npm.
+const ROWS = [
   {
-    label: 'Component architecture',
-    thisLib: 'Five dedicated components, each with a focused API',
-    community: 'Single BlurView with a mode-switching prop',
-    expo: 'Single BlurView component',
-  },
-  {
-    label: 'Liquid glass effects (iOS 26+ / Android 13+)',
-    thisLib: true,
-    community: false,
-    expo: false,
-  },
-  {
-    label: 'New Architecture (Fabric) support',
-    thisLib: 'Fabric only, built for the New Architecture',
-    community: 'Fabric and the old architecture',
-    expo: 'Yes, as an Expo module',
+    label: 'Components',
+    thisLib: 'BlurView, ProgressiveBlurView, VibrancyView, LiquidGlassView, LiquidGlassContainer, BlurSwitch',
+    community: 'BlurView, VibrancyView',
+    expo: 'BlurView',
   },
   {
     label: 'Android blur',
-    thisLib: 'View capture blurred on the CPU (QmBlurView)',
-    community: 'Dimezis BlurView 2.0.4, last release August 2024',
+    thisLib: 'Our own GPU blur on Android 12 and later, QmBlurView on Android 7.0 to 11',
+    community: 'Dimezis BlurView 2.0.4',
     expo: 'Off by default. Opt-in Dimezis BlurView 3.1.0 that needs a BlurTargetView',
   },
   {
-    label: 'Requires Expo',
-    thisLib: false,
-    community: false,
-    expo: true,
+    label: 'Progressive blur',
+    thisLib: 'iOS, Android and web',
+    community: 'No',
+    expo: 'No',
   },
   {
-    label: 'Per-component TypeScript prop types',
-    thisLib: true,
-    community: false,
-    expo: false,
+    label: 'Liquid Glass',
+    thisLib: 'iOS 26 and Android 13',
+    community: 'No',
+    expo: 'Not in expo-blur. expo-glass-effect draws it on iOS 26',
+  },
+  {
+    label: 'Web',
+    thisLib: 'CSS backdrop-filter',
+    community: 'No',
+    expo: 'CSS backdrop-filter',
+  },
+  {
+    label: 'Setup',
+    thisLib: 'React Native 0.80 and later, New Architecture',
+    community: 'New and old architecture',
+    expo: 'Needs Expo modules',
   },
 ];
-
-function renderCell(value: string | boolean) {
-  if (value === true) return '✅';
-  if (value === false) return '—';
-  return value;
-}
 ---
 
-<section class="mx-auto max-w-6xl px-6 py-16">
-  <h2 class="text-2xl font-semibold text-white sm:text-3xl">How it compares</h2>
-  <p class="mt-3 max-w-2xl text-white/65">
-    Compared against <code>@react-native-community/blur</code> and <code>expo-blur</code>, the two most
-    commonly used alternatives.
+<section aria-labelledby="how-it-compares" class="mx-auto max-w-6xl px-5 pt-4 pb-24 sm:px-8">
+  <h2 id="how-it-compares" class="font-display text-[clamp(32px,4vw,48px)] leading-none font-extrabold tracking-[-0.035em] text-ink">
+    How it compares
+  </h2>
+  <p class="mt-4 max-w-[60ch] text-[17px] leading-[1.5] text-pretty text-ink-2">
+    Next to <code>@react-native-community/blur</code> and <code>expo-blur</code>, the two blur libraries most apps use.
   </p>
-
-  <div class="glass-panel mt-8 overflow-x-auto p-2">
-    <table class="w-full min-w-[640px] border-collapse text-left text-sm">
-      <thead>
-        <tr class="text-white/50">
-          <th class="p-4 font-medium">&nbsp;</th>
-          <th class="p-4 font-medium text-white">@sbaiahmed1/react-native-blur</th>
-          <th class="p-4 font-medium">@react-native-community/blur</th>
-          <th class="p-4 font-medium">expo-blur</th>
+  <div class="mt-8 overflow-x-auto rounded-[24px] bg-surface-1">
+    <table data-table="compare" role="table" class="w-full border-collapse text-left text-[15px] leading-[1.5] max-sm:block sm:min-w-[720px]">
+      <thead class="max-sm:hidden" role="rowgroup">
+        <tr class="text-ink-2" role="row">
+          <th scope="col" role="columnheader" class="w-[16%] p-5 font-medium"><span class="sr-only">Feature</span></th>
+          <th scope="col" role="columnheader" class="p-5 font-semibold text-ink">@sbaiahmed1/react-native-blur</th>
+          <th scope="col" role="columnheader" class="p-5 font-medium">@react-native-community/blur</th>
+          <th scope="col" role="columnheader" class="p-5 font-medium">expo-blur</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody class="max-sm:block" role="rowgroup">
         {
-          rows.map((row) => (
-            <tr class="border-t border-white/10">
-              <td class="p-4 font-medium text-white/80">{row.label}</td>
-              <td class="p-4 text-white">{renderCell(row.thisLib)}</td>
-              <td class="p-4 text-white/60">{renderCell(row.community)}</td>
-              <td class="p-4 text-white/60">{renderCell(row.expo)}</td>
+          ROWS.map((row) => (
+            <tr role="row" class="border-t border-surface-2 max-sm:block max-sm:px-5 max-sm:py-4 max-sm:first:border-t-0">
+              <th scope="row" role="rowheader" class="p-5 align-top font-semibold text-ink max-sm:block max-sm:p-0">{row.label}</th>
+              <td role="cell" data-label="@sbaiahmed1/react-native-blur" class="p-5 align-top text-ink max-sm:block max-sm:p-0 max-sm:pt-2 max-sm:before:block max-sm:before:text-[13px] max-sm:before:font-medium max-sm:before:text-ink-2 max-sm:before:content-[attr(data-label)]">{row.thisLib}</td>
+              <td role="cell" data-label="@react-native-community/blur" class="p-5 align-top text-ink-2 max-sm:block max-sm:p-0 max-sm:pt-2 max-sm:before:block max-sm:before:text-[13px] max-sm:before:font-medium max-sm:before:text-ink-2 max-sm:before:content-[attr(data-label)]">{row.community}</td>
+              <td role="cell" data-label="expo-blur" class="p-5 align-top text-ink-2 max-sm:block max-sm:p-0 max-sm:pt-2 max-sm:before:block max-sm:before:text-[13px] max-sm:before:font-medium max-sm:before:text-ink-2 max-sm:before:content-[attr(data-label)]">{row.expo}</td>
             </tr>
           ))
         }
