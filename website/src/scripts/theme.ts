@@ -16,3 +16,20 @@ export function nextChoice(choice: ThemeChoice): ThemeChoice {
   if (choice === 'light') return 'dark';
   return 'system';
 }
+
+/** The theme switch's choice, kept in memory so the switch keeps cycling when storage is blocked. `save` stores each new choice and may throw. */
+export function themeSwitch(initial: ThemeChoice, save: (choice: ThemeChoice) => void) {
+  let current = initial;
+  return {
+    choice: () => current,
+    press(): ThemeChoice {
+      current = nextChoice(current);
+      try {
+        save(current);
+      } catch {
+        // The choice still applies to this page when storage is blocked.
+      }
+      return current;
+    },
+  };
+}

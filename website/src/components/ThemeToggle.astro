@@ -22,7 +22,7 @@
 </button>
 
 <script>
-  import { nextChoice, resolveTheme, THEME_KEY, type ThemeChoice } from '../scripts/theme';
+  import { resolveTheme, THEME_KEY, themeSwitch, type ThemeChoice } from '../scripts/theme';
 
   const LABELS: Record<ThemeChoice, string> = {
     system: 'Theme: system',
@@ -50,16 +50,13 @@
     }
   }
 
-  apply(stored());
-  media.addEventListener('change', () => apply(stored()));
+  const theme = themeSwitch(stored(), (choice) => {
+    if (choice === 'system') localStorage.removeItem(THEME_KEY);
+    else localStorage.setItem(THEME_KEY, choice);
+  });
+  apply(theme.choice());
+  media.addEventListener('change', () => apply(theme.choice()));
   for (const button of document.querySelectorAll('[data-theme-toggle]')) {
-    button.addEventListener('click', () => {
-      const choice = nextChoice(stored());
-      try {
-        if (choice === 'system') localStorage.removeItem(THEME_KEY);
-        else localStorage.setItem(THEME_KEY, choice);
-      } catch {}
-      apply(choice);
-    });
+    button.addEventListener('click', () => apply(theme.press()));
   }
 </script>
