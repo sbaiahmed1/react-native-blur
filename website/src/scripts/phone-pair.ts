@@ -11,6 +11,15 @@ export function resyncTarget(
   return Math.abs(drift) <= tolerance ? null : leader;
 }
 
+type MotionQuery = { readonly matches: boolean; addEventListener(type: 'change', listener: () => void): void };
+
+/** Calls pause when the visitor turns on reduced motion while the page is open. */
+export function pauseWhenReduced(query: MotionQuery, pause: () => void) {
+  query.addEventListener('change', () => {
+    if (query.matches) pause();
+  });
+}
+
 const SWAP_MS = 160;
 const LOOPS_PER_FILM = 2;
 
@@ -115,6 +124,8 @@ export function initPhonePair(root: HTMLElement) {
       }
     });
   }
+
+  pauseWhenReduced(reduced, () => setPlaying(false));
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
