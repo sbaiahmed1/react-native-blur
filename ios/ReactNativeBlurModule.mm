@@ -17,7 +17,8 @@ RCT_EXPORT_MODULE(ReactNativeBlur)
 
 - (facebook::react::ModuleConstants<JS::NativeReactNativeBlur::Constants>)constantsToExport
 {
-  return [self getConstants];
+  // Before React Native 0.84 the spec declares another type for getConstants.
+  return (facebook::react::ModuleConstants<JS::NativeReactNativeBlur::Constants>)[self getConstants];
 }
 
 - (facebook::react::ModuleConstants<JS::NativeReactNativeBlur::Constants>)getConstants
