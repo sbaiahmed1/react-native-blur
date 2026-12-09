@@ -85,7 +85,7 @@ export function initPhonePair(root: HTMLElement) {
       loops = 0;
       last = 0;
       root.classList.remove('is-switching');
-      if (playing) setPlaying(true);
+      if (playing && !document.hidden) setPlaying(true);
     }, SWAP_MS);
   }
 
