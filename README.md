@@ -32,10 +32,9 @@ Full documentation, guides, and the complete API reference live on the docs site
 ## Demo
 
 <div align="center">
-  <img src="ios-blur-glass-demo.gif" alt="iOS Demo" width="300" />
-  <img src="android-blur-glass-demo.gif" alt="Android Demo" width="300" />
+  <img src=".github/assets/demo.webp" alt="BlurView, ProgressiveBlurView and LiquidGlassView on iOS and Android" width="590" />
   <br>
-  <em>iOS (left) and Android (right) blur effects in action</em>
+  <em>iOS (left) and Android (right)</em>
 </div>
 
 ## Features
@@ -50,9 +49,9 @@ Full documentation, guides, and the complete API reference live on the docs site
 
 | Platform | Minimum version |
 | --- | --- |
-| iOS | 13.0+ (Xcode 16, and 26.0+ for liquid glass) |
 | React Native | 0.80+ (New Architecture required) |
-| Android | API 24+, AGP 8.9.1+ (API 33+ for liquid glass) |
+| iOS | 15.1+ (iOS 26+ and Xcode 26+ for liquid glass) |
+| Android | API 24+ (API 33+ for liquid glass) |
 | Web | react-native-web (blur needs [`backdrop-filter`](https://caniuse.com/css-backdrop-filter)) |
 
 ## Installation
