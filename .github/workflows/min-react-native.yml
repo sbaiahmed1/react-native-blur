@@ -62,7 +62,8 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=x86_64
 
   ios:
-    runs-on: macos-latest
+    # React Native 0.80's pod install fails on macOS 26 and later.
+    runs-on: macos-15
     env:
       XCODE_VERSION: 26
       RCT_USE_RN_DEP: 1
