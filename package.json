@@ -190,7 +190,10 @@
           ]
         },
         "infile": "CHANGELOG.md",
-        "header": "# Changelog"
+        "header": "# Changelog",
+        "writerOpts": {
+          "generateOn": "neverSplitAtTags"
+        }
       }
     }
   },

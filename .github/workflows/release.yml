@@ -147,6 +147,15 @@ jobs:
               exit 1
             fi
             args=("${bump[@]}" --ci --npm.publish=false --npm.skipChecks)
+            # A stable version's notes start at the last stable tag, so 7.0.0
+            # lists everything since 6.0.3, not only what changed since its last
+            # beta. package.json keeps those commits in one section: its
+            # writerOpts.generateOn names a field no commit has, so the notes
+            # are not split at each beta tag. A beta's notes start at the
+            # previous tag, beta or not.
+            if [[ "$next" != *-* ]]; then
+              args+=("--git.tagExclude=*[-]*")
+            fi
             if [ "$DRY_RUN" = "true" ]; then
               args+=(--dry-run)
             fi
