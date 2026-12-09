@@ -194,7 +194,7 @@ export function llmsIssues(/** @type {string} */ text, /** @type {string[]} */ s
 
 /** Problems in the Markdown copy of a docs page. */
 export function markdownIssues(/** @type {string} */ text) {
-  const prose = text.replace(/^(`{3,})[^\n]*\n[\s\S]*?^\1`*$/gm, '').replace(/`[^`\n]*`/g, '');
+  const prose = text.replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?^[ \t]*\1[`~]*[ \t]*$/gm, '').replace(/`[^`\n]*`/g, '');
   return [
     ...(text.split('\n')[0]?.includes(`${SITE}llms.txt`) ? [] : ['the first line has no link to llms.txt']),
     ...[...prose.matchAll(/^import\s.*|<[A-Za-z][^>\n]*|\]\(\/[^)]*/gm)].map((m) => `left over: ${m[0]}`),
