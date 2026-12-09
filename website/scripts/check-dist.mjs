@@ -1,8 +1,9 @@
 // Checks the built site in dist/ for the rules a reader would notice. Exits 1 on any problem.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const DIST = new URL('../dist/', import.meta.url).pathname;
+const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 const BASE = '/react-native-blur/';
 const SKIP = ['example/', 'pagefind/'];
 
