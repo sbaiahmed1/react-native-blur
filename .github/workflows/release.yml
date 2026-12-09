@@ -50,6 +50,47 @@ jobs:
           ref: main
           fetch-depth: 0 # release-it needs the tags and history
 
+      # Decides the run before anything is built. An exact version equal to
+      # the version on main, already tagged, is a retry: an earlier run pushed
+      # and tagged it, then failed to publish. A retry checks out that tag, so
+      # it checks, builds and publishes the tagged code, not commits merged
+      # since. The version is free text, so it reaches the shell through an
+      # env var and must be a plain semver before anything uses it.
+      - name: Plan the release
+        id: plan
+        env:
+          INCREMENT: ${{ inputs.increment }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          # Strict SemVer, matched against the whole string (no extra lines):
+          # no leading zeros, no empty prerelease identifiers.
+          num='(0|[1-9][0-9]*)'
+          id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          semver="^$num\\.$num\\.$num(-$id(\\.$id)*)?$"
+          target="$INCREMENT"
+          publish_only=false
+          if [ -n "$VERSION" ]; then
+            target="${VERSION#v}"
+            if ! [[ "$target" =~ $semver ]]; then
+              echo "::error::'$VERSION' is not a version like 1.2.3 or 1.2.3-beta.0."
+              exit 1
+            fi
+            if [ "$target" = "$(jq -r .version package.json)" ]; then
+              if ! git rev-parse -q --verify "refs/tags/v$target" >/dev/null; then
+                echo "::error::$target is the current version, but v$target is not tagged. Pick a bump or a newer version."
+                exit 1
+              fi
+              git checkout --quiet --detach "v$target"
+              publish_only=true
+              echo "v$target is already released on main; this run builds that tag and only publishes it to npm."
+            elif git rev-parse -q --verify "refs/tags/v$target" >/dev/null; then
+              echo "::error::v$target was released before and is not the current version. Pick a bump or a newer version."
+              exit 1
+            fi
+          fi
+          echo "target=$target" >> "$GITHUB_OUTPUT"
+          echo "publish-only=$publish_only" >> "$GITHUB_OUTPUT"
+
       - name: Setup
         uses: ./.github/actions/setup
 
@@ -79,50 +120,29 @@ jobs:
       # release. The next step publishes only after that push succeeded, so a
       # push rejected because main moved leaves nothing on npm.
       # --npm.skipChecks: `npm whoami` cannot authenticate with trusted
-      # publishing. The version is free text, so it reaches the shell through
-      # an env var and must be a plain semver before release-it sees it.
+      # publishing.
       - name: Release
         id: release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INCREMENT: ${{ inputs.increment }}
-          VERSION: ${{ inputs.version }}
+          TARGET: ${{ steps.plan.outputs.target }}
+          PUBLISH_ONLY: ${{ steps.plan.outputs.publish-only }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
-          # Strict SemVer, matched against the whole string (no extra lines):
-          # no leading zeros, no empty prerelease identifiers.
-          num='(0|[1-9][0-9]*)'
-          id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
-          semver="^$num\\.$num\\.$num(-$id(\\.$id)*)?$"
-          target="$INCREMENT"
-          if [ -n "$VERSION" ]; then
-            target="${VERSION#v}"
-            if ! [[ "$target" =~ $semver ]]; then
-              echo "::error::'$VERSION' is not a version like 1.2.3 or 1.2.3-beta.0."
-              exit 1
-            fi
-          fi
-          current="$(node -p "require('./package.json').version")"
-          # The prerelease bump goes through --preRelease=beta: a beta stays a
-          # beta (7.0.0-beta.6 to 7.0.0-beta.7), and a stable version starts
-          # the next beta (7.0.0 to 7.1.0-beta.0) instead of 7.0.1-0.
-          if [ "$target" = prerelease ]; then
-            bump=(--preRelease=beta)
+          if [ "$PUBLISH_ONLY" = "true" ]; then
+            next="$TARGET"
           else
-            bump=("$target")
-          fi
-          if [ "$target" = "$current" ]; then
-            # Publish only: an earlier run pushed and tagged this version, then
-            # failed to publish it.
-            if ! git rev-parse -q --verify "refs/tags/v$current" >/dev/null; then
-              echo "::error::$current is the current version, but v$current is not tagged. Pick a bump or a newer version."
-              exit 1
+            # The prerelease bump goes through --preRelease=beta: a beta stays a
+            # beta (7.0.0-beta.6 to 7.0.0-beta.7), and a stable version starts
+            # the next beta (7.0.0 to 7.1.0-beta.0) instead of 7.0.1-0.
+            if [ "$TARGET" = prerelease ]; then
+              bump=(--preRelease=beta)
+            else
+              bump=("$TARGET")
             fi
-            next="$current"
-            echo "v$next is already on main; this run only publishes it to npm."
-          else
             next="$(yarn release "${bump[@]}" --ci --release-version --npm.skipChecks | tail -n 1)"
-            if ! [[ "$next" =~ $semver ]]; then
+            version_like='^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
+            if ! [[ "$next" =~ $version_like ]]; then
               echo "::error::release-it did not give a next version (got '$next')."
               exit 1
             fi
