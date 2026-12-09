@@ -102,13 +102,13 @@ Run `cd website && yarn build` to confirm the site still builds (the website is 
 
 ### Publishing to npm
 
-We use [release-it](https://github.com/release-it/release-it) to make it easier to publish new versions. It handles common tasks like bumping version based on semver, creating tags and releases etc.
+Releases are a manual step that runs in GitHub Actions. Pushing to `main` does not release anything.
 
-To publish new versions, run the following:
+1. Make sure the commits on `main` follow [Conventional Commits](https://www.conventionalcommits.org/en). They become the changelog: `feat:` under Features, `fix:` under Bug Fixes, `perf:`, `revert:` and `docs:` in their own sections, and `BREAKING CHANGE` footers at the top. `chore:`, `ci:`, `test:`, `build:`, `refactor:` and `style:` commits are left out.
+2. On GitHub, open **Actions > Release > Run workflow** on `main` and pick the version bump. `prerelease` releases the next beta (for example `7.0.0-beta.6` to `7.0.0-beta.7`), published under the npm tag `beta`. From a beta, `patch` and `minor` both release the stable version (`7.0.0`) under the npm tag `latest`. To release a specific version instead, type it in **Exact version** (for example `7.0.0` or `7.0.0-beta.7`); it overrides the bump. Tick **Dry run** first to see the version and changelog without changing anything.
+3. The workflow runs lint, typecheck and tests, builds the package, then runs `yarn release` ([release-it](https://github.com/release-it/release-it)). That bumps `package.json`, updates `CHANGELOG.md`, commits and tags `vx.y.z` on `main`, creates the GitHub release with the changelog as its notes, and publishes to npm. It then starts the **Release APK** workflow, which attaches the example app's APK to the GitHub release.
 
-```sh
-yarn release
-```
+Publishing uses npm [trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is stored in the repository and no one-time password is needed.
 
 ### Scripts
 

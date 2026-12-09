@@ -1,0 +1,126 @@
+name: Release
+
+# Manual release: Actions > Release > Run workflow, then pick the version bump,
+# or type an exact version to override it.
+# Runs the repo's `yarn release` (release-it): bumps package.json, updates
+# CHANGELOG.md, commits, tags, pushes to main, creates the GitHub release, and
+# publishes to npm through trusted publishing (OIDC, no npm token).
+on:
+  workflow_dispatch:
+    inputs:
+      increment:
+        description: Version bump (prerelease goes from 7.0.0-beta.6 to 7.0.0-beta.7; patch or minor from a beta release the stable version)
+        required: true
+        type: choice
+        options:
+          - prerelease
+          - patch
+          - minor
+          - major
+      version:
+        description: Exact version, e.g. 7.0.0 or 7.0.0-beta.7 (overrides the bump)
+        required: false
+        type: string
+      dry-run:
+        description: Dry run (show the version and changelog, change nothing)
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # release commit, tag and GitHub release
+      id-token: write # npm trusted publishing
+      actions: write # start the Release APK workflow
+    env:
+      LEFTHOOK: 0 # skip local git hooks for the release commit
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          # The tip of main when the run starts, not when it was queued: a run
+          # waiting behind another release must include that release's commit.
+          ref: main
+          fetch-depth: 0 # release-it needs the tags and history
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Lint files
+        run: yarn lint
+
+      - name: Typecheck files
+        run: yarn typecheck
+
+      - name: Run unit tests
+        run: yarn test --maxWorkers=2
+
+      - name: Build package
+        run: yarn prepare
+
+      # Trusted publishing needs Node 22.14+ (.nvmrc pins 24) and npm 11.5.1+.
+      - name: Update npm
+        run: npm install -g npm@^11.5.1
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      # release-it publishes to npm before it pushes the release commit and
+      # tag, so stop here if main moved during the run: publishing from a
+      # stale checkout would leave npm ahead of git.
+      - name: Check main is up to date
+        run: |
+          git fetch --quiet origin main
+          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
+            echo "::error::main moved to $(git rev-parse --short origin/main) after this run checked out $(git rev-parse --short HEAD). Run the release again."
+            exit 1
+          fi
+
+      # --npm.skipChecks: `npm whoami` cannot authenticate with trusted
+      # publishing. --ignore-scripts: the package is already built above.
+      # The version is free text, so it reaches the shell through an env var
+      # and must be a plain semver before release-it sees it.
+      - name: Release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INCREMENT: ${{ inputs.increment }}
+          VERSION: ${{ inputs.version }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
+          target="$INCREMENT"
+          if [ -n "$VERSION" ]; then
+            version="${VERSION#v}"
+            # Strict SemVer, matched against the whole string (no extra lines):
+            # no leading zeros, no empty prerelease identifiers.
+            num='(0|[1-9][0-9]*)'
+            id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+            semver="^$num\\.$num\\.$num(-$id(\\.$id)*)?$"
+            if ! [[ "$version" =~ $semver ]]; then
+              echo "::error::'$VERSION' is not a version like 1.2.3 or 1.2.3-beta.0."
+              exit 1
+            fi
+            target="$version"
+          fi
+          args=("$target" --ci --npm.skipChecks --npm.publishArgs=--ignore-scripts)
+          if [ "$DRY_RUN" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          yarn release "${args[@]}"
+
+      # A release created with GITHUB_TOKEN does not trigger other workflows,
+      # so the `release: published` trigger of Release APK never fires for it.
+      # Starting it by hand is allowed with the same token.
+      - name: Build the example APK
+        if: ${{ !inputs.dry-run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run release-apk.yml --ref main -f tag="v$(node -p "require('./package.json').version")"
