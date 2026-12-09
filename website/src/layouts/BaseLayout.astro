@@ -4,6 +4,7 @@ import Footer from '../components/Footer.astro';
 import { Font } from 'astro:assets';
 
 import { withBase } from '../lib/paths';
+import { LIGHT_THEME_READY } from '../scripts/theme';
 import '../styles/global.css';
 
 interface Props {
@@ -21,9 +22,13 @@ const canonicalURL = new URL(Astro.url.pathname, Astro.site);
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script is:inline>
+    <script is:inline define:vars={{ lightReady: LIGHT_THEME_READY }}>
       // Mirrors resolveTheme in src/scripts/theme.ts, inline so the first paint has the right theme.
       (() => {
+        if (!lightReady) {
+          document.documentElement.dataset.theme = 'dark';
+          return;
+        }
         let stored = null;
         try {
           stored = localStorage.getItem('rnb-theme');
