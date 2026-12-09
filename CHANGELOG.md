@@ -1,5 +1,7 @@
 # Changelog
 
+## [7.0.0-beta.8](https://github.com/sbaiahmed1/react-native-blur/compare/v7.0.0-beta.7...v7.0.0-beta.8) (2026-12-09)
+
 ## [7.0.0-beta.7](https://github.com/sbaiahmed1/react-native-blur/compare/v7.0.0-beta.6...v7.0.0-beta.7) (2026-12-09)
 
 ### Features
