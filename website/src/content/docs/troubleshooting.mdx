@@ -1,0 +1,101 @@
+---
+title: Troubleshooting
+description: Fixes for common problems with blur and glass views on iOS and Android.
+group: Guides
+order: 3
+---
+
+Find the problem you see below. If it isn't here, [open an issue](https://github.com/sbaiahmed1/react-native-blur/issues/new/choose) with the versions of the library, React Native and the operating system.
+
+## Builds
+
+### The app can't find a native view or module
+
+An error that names `ReactNativeBlurView`, or a warning that the native module is missing, means the app was built without the current version of the library. After you install or upgrade the package, run `pod install` for iOS and rebuild the app. Reloading the JavaScript isn't enough.
+
+In Expo, use a [development build](/react-native-blur/docs/installation#expo). The library doesn't work in Expo Go.
+
+### The Android build fails on React Native 0.80
+
+On React Native 0.80.0, 0.80.1 and 0.80.2, a clean build can stop with an `add_subdirectory` error in `Android-autolinking.cmake`. Upgrade to React Native 0.80.3 or later.
+
+## Blur
+
+### The view doesn't blur anything
+
+A blur view blurs the content drawn behind it, so render it after that content:
+
+```tsx
+import { Image, StyleSheet, View } from 'react-native';
+import { BlurView } from '@sbaiahmed1/react-native-blur';
+
+export function BlurredPhoto() {
+  return (
+    <View style={{ height: 300 }}>
+      <Image source={{ uri: 'https://picsum.photos/600' }} style={StyleSheet.absoluteFill} />
+      <BlurView blurAmount={40} style={StyleSheet.absoluteFill} />
+    </View>
+  );
+}
+```
+
+### Android shows a tint without a blur
+
+On Android 12 and later, a very light blur draws only its tint. Set `blurAmount` to 25 or more.
+
+### iOS shows a solid color
+
+Reduce Transparency is on in **Settings > Accessibility > Display & Text Size**. The view then shows `reducedTransparencyFallbackColor`, which is white by default. Set it to a color that fits your design.
+
+### A screenshot has no blur
+
+On Android 12 and later, a screenshot that your app takes of its own views shows the tint without the blur. A system screenshot shows the blur.
+
+### Content on top of the blur has a halo
+
+Android 11 and earlier blur a copy of the whole screen, including the content on top of the blur view. To remove the halo, render that content outside the screen, such as in a portal above the navigator.
+
+### The blur doesn't follow the app's theme
+
+`regular`, `prominent` and the `system*Material` types without a `Light` or `Dark` suffix follow Dark Mode. If your app has its own theme setting, choose the type from that setting:
+
+```tsx
+<BlurView blurType={isDark ? 'systemMaterialDark' : 'systemMaterialLight'} />
+```
+
+## Glass
+
+### The glass looks like a blur
+
+Liquid Glass needs iOS 26 or Android 13, and `LiquidGlassView` draws a blur on earlier versions. If you see the blur on iOS 26, check how the app is built:
+
+- Build the app with Xcode 26 or later.
+- Remove `UIDesignRequiresCompatibility` from `Info.plist`.
+
+### A screen with many glass views is slow
+
+On Android, the cost grows with every glass view on the screen. Use one glass view behind a group of items instead of one behind each item.
+
+## Layout and touches
+
+### The shadow is cut off
+
+A blur view can clip its own shadow. Put the shadow on a parent `View` with the same `borderRadius`:
+
+```tsx
+<View style={{ borderRadius: 20, boxShadow: '0 8px 24px rgba(0, 0, 0, 0.3)' }}>
+  <BlurView blurType="light" blurAmount={40} style={{ borderRadius: 20, padding: 20 }}>
+    <Text>A blur with a shadow</Text>
+  </BlurView>
+</View>
+```
+
+### Taps don't reach the view behind
+
+A blur view takes the taps on its empty area. Set `pointerEvents` to `box-none` so those taps reach the view behind. The children still take their own taps:
+
+```tsx
+<BlurView pointerEvents="box-none" style={StyleSheet.absoluteFill} />
+```
+
+On iOS, `VibrancyView` and native glass need `none` instead, which also turns off taps on their children. See the [props reference](/react-native-blur/docs/props-reference).
