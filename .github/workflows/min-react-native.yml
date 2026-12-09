@@ -1,0 +1,95 @@
+name: Minimum React Native
+
+# Builds a bare app on the oldest React Native that package.json's peer range allows.
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/min-react-native.yml'
+      - 'scripts/min-react-native/**'
+      - 'android/**'
+      - 'ios/**'
+      - 'src/**'
+      - 'package.json'
+      - 'ReactNativeBlur.podspec'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  APP_DIR: ${{ github.workspace }}/../MinApp
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Create the app
+        run: scripts/min-react-native/create-app.sh "$APP_DIR"
+
+      - name: Typecheck the app
+        working-directory: ${{ env.APP_DIR }}
+        run: npx tsc --noEmit
+
+      - name: Install JDK
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Finalize Android SDK
+        run: |
+          /bin/bash -c "yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null"
+
+      # A release build also bundles the JavaScript.
+      - name: Build the app for Android
+        working-directory: ${{ env.APP_DIR }}/android
+        env:
+          JAVA_OPTS: '-XX:MaxHeapSize=6g'
+        run: ./gradlew assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=x86_64
+
+  ios:
+    runs-on: macos-latest
+    env:
+      XCODE_VERSION: 26
+      RCT_USE_RN_DEP: 1
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Use appropriate Xcode version
+        uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        with:
+          xcode-version: ${{ env.XCODE_VERSION }}
+
+      - name: Create the app
+        run: scripts/min-react-native/create-app.sh "$APP_DIR"
+
+      - name: Install the pods
+        working-directory: ${{ env.APP_DIR }}/ios
+        run: pod install
+
+      - name: Build the app for iOS
+        working-directory: ${{ env.APP_DIR }}/ios
+        run: |
+          xcodebuild -quiet -workspace MinApp.xcworkspace -scheme MinApp -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
