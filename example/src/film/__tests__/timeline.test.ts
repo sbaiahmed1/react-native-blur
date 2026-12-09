@@ -2,6 +2,7 @@ import {
   advanceFilm,
   FILM_HOLD_MS,
   FILM_LOOP_MS,
+  FILM_MAX_FRAME_MS,
   filmPhase,
 } from '../timeline';
 
@@ -29,10 +30,16 @@ test('a custom loop and hold scale the phase', () => {
 });
 
 test('film time moves with each frame and stands still while paused', () => {
-  expect(advanceFilm(1200, 16, true)).toBe(1216);
-  expect(advanceFilm(1200, 16, false)).toBe(1200);
+  expect(advanceFilm(1200, 16, true, FILM_MAX_FRAME_MS)).toBe(1216);
+  expect(advanceFilm(1200, 16, false, FILM_MAX_FRAME_MS)).toBe(1200);
 });
 
 test('the first frame adds no time', () => {
-  expect(advanceFilm(0, null, true)).toBe(0);
+  expect(advanceFilm(0, null, true, FILM_MAX_FRAME_MS)).toBe(0);
+});
+
+test('a frame after the page was hidden counts as one short frame', () => {
+  expect(advanceFilm(1200, 30_000, true, FILM_MAX_FRAME_MS)).toBe(
+    1200 + FILM_MAX_FRAME_MS
+  );
 });
