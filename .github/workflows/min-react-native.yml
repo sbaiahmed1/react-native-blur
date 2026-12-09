@@ -26,7 +26,26 @@ env:
   APP_DIR: ${{ github.workspace }}/../MinApp
 
 jobs:
+  # Lists the files a pull request changes, so the slow native builds run only
+  # when they can be affected. A manual run builds both.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      android: ${{ steps.changes.outputs.android }}
+      ios: ${{ steps.changes.outputs.ios }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+
+      - name: Find what the change touches
+        id: changes
+        uses: ./.github/actions/changes
+
   android:
+    needs: changes
+    if: needs.changes.outputs.android == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -62,6 +81,8 @@ jobs:
         run: ./gradlew assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=x86_64
 
   ios:
+    needs: changes
+    if: needs.changes.outputs.ios == 'true'
     # React Native 0.80's pod install fails on macOS 26 and later.
     runs-on: macos-15
     env:

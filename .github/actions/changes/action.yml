@@ -1,0 +1,66 @@
+name: Changes
+description: Says which builds a pull request can affect, from the files it changes. Outside a pull request, or when the files cannot be listed, every build runs.
+
+outputs:
+  android:
+    description: "'true' when the Android builds should run"
+    value: ${{ steps.filter.outputs.android }}
+  ios:
+    description: "'true' when the iOS builds should run"
+    value: ${{ steps.filter.outputs.ios }}
+  website:
+    description: "'true' when the website build should run"
+    value: ${{ steps.filter.outputs.website }}
+
+runs:
+  using: composite
+  steps:
+    # A file the list does not name counts as shared code, so it runs every
+    # native build: a new kind of file can only cost a build, never skip one.
+    - name: Find what the change touches
+      id: filter
+      shell: bash
+      env:
+        EVENT: ${{ github.event_name }}
+        BASE: ${{ github.event.pull_request.base.sha }}
+      run: |
+        everything() {
+          { echo android=true; echo ios=true; echo website=true; } >> "$GITHUB_OUTPUT"
+        }
+        if [ "$EVENT" != pull_request ] || [ -z "$BASE" ]; then
+          echo "Not a pull request: every build runs."
+          everything
+          exit 0
+        fi
+        # HEAD is the pull request merged into its base, so this diff is what the
+        # pull request would change on main.
+        if ! git fetch --quiet --no-tags --depth=1 origin "$BASE" ||
+          ! files="$(git diff --name-only "$BASE" HEAD)"; then
+          echo "::warning::Could not list the changed files, so every build runs."
+          everything
+          exit 0
+        fi
+        android=false
+        ios=false
+        website=false
+        while IFS= read -r file; do
+          case "$file" in
+            '') ;;
+            .github/workflows/ci.yml | .github/actions/*)
+              android=true; ios=true; website=true ;;
+            website/* | .github/workflows/deploy-website.yml)
+              website=true ;;
+            android/*)
+              android=true ;;
+            ios/* | *.podspec | Package.swift | spm-headers/* | spm-support/*)
+              ios=true ;;
+            *.md | LICENSE | *.gif | demos/* | .github/ISSUE_TEMPLATE/* | .github/assets/* | \
+              .github/labeler.yml | .github/workflows/pr-checks.yml | .github/workflows/pr-labels.yml | \
+              .github/workflows/release.yml | .github/workflows/release-apk.yml)
+              ;;
+            *)
+              android=true; ios=true ;;
+          esac
+        done <<< "$files"
+        echo "Changed files: $(wc -l <<< "$files" | tr -d ' '). Android builds: $android. iOS builds: $ios. Website build: $website."
+        { echo "android=$android"; echo "ios=$ios"; echo "website=$website"; } >> "$GITHUB_OUTPUT"
