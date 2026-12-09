@@ -96,6 +96,11 @@ describe('files for AI agents', () => {
     expect(markdownIssues(good)).toEqual([]);
   });
 
+  test.each(['```', '~~~', '    ```'])('code after a %s fence is fine in a Markdown copy', (fence) => {
+    const good = `> [llms.txt](${site}/llms.txt)\n\n${fence}tsx\nimport A from 'a';\n<A />\n${fence}\n`;
+    expect(markdownIssues(good)).toEqual([]);
+  });
+
   test('a docs page needs the button that copies its own Markdown', () => {
     const issues = (button: string) => run(docsChecks, docs(button), 'blur-view').filter((i) => i.includes('Copy page'));
     expect(issues('<button data-copy-page="/react-native-blur/docs/blur-view.md">Copy page</button>')).toEqual([]);
