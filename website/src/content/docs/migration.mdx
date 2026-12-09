@@ -61,7 +61,7 @@ On Android, a blur or glass view with the default `auto` now takes the taps on i
 
 ### Liquid glass support on iOS
 
-`LiquidGlassView` and `isLiquidGlassAvailable()` now read Liquid Glass support from your app's build, through a new native module, instead of from the iOS version. Rebuild the app after you upgrade. Until you do, the library logs a warning in development and falls back to the iOS version.
+`LiquidGlassView` now reads Liquid Glass support from your app's build, through a new native module, instead of from the iOS version. The new `isLiquidGlassAvailable()` returns the same answer. Rebuild the app after you upgrade. Until you do, the library logs a warning in development and falls back to the iOS version.
 
 An app built with an Xcode older than 26, or one that sets `UIDesignRequiresCompatibility` to `YES` on iOS 26, now gets the `BlurView` fallback of `LiquidGlassView`. Before 7.0 it got a native glass view that can't draw glass in that app.
 
