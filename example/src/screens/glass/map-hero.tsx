@@ -12,6 +12,8 @@ import { chipFill, NATIVE_GLASS } from '@/ui/glass-support';
 import { useTheme } from '@/ui/theme';
 import { useReduceTransparency } from '@/ui/use-reduce-transparency';
 
+import { panReach, ZOOM } from './map-zoom';
+
 const FILTERS = [
   {
     label: 'Coffee',
@@ -36,8 +38,6 @@ const FILTERS = [
   },
 ] as const;
 
-const ZOOM = { min: 1, max: 1.75, step: 0.25 };
-
 const LIGHT_MAP = {
   land: '#ECE8DF',
   park: '#B7DDB0',
@@ -51,8 +51,6 @@ const DARK_MAP = {
   road: '#3A3F48',
 };
 
-const PAN = 48;
-
 /** A city map drawn in views, tilted like a real map, panning on a closed path when given a clock. */
 export function MapLayer({
   zoom,
@@ -63,17 +61,18 @@ export function MapLayer({
 }) {
   const t = useTheme();
   const c = t.dark ? DARK_MAP : LIGHT_MAP;
+  const reach = panReach(zoom);
   const move = useAnimatedStyle(() => {
     const a = (pan?.get() ?? 0) * 2 * Math.PI;
     return {
       transform: [
-        { translateX: PAN * Math.sin(a) },
-        { translateY: PAN * (1 - Math.cos(a)) },
+        { translateX: reach * Math.sin(a) },
+        { translateY: reach * (1 - Math.cos(a)) },
         { rotate: '-14deg' },
         { scale: zoom },
       ],
     };
-  }, [zoom]);
+  }, [zoom, reach]);
   return (
     <Animated.View
       style={[styles.layer, { backgroundColor: c.land }, move]}
