@@ -15,12 +15,17 @@ export function filmPhase(
   return ((elapsedMs - holdMs) % loopMs) / loopMs;
 }
 
-/** The film time after one frame: it moves by the frame's length and stands still while the film is paused. */
+/** The longest frame the film counts. A longer gap means the page or app was hidden, and that time is not film time. */
+export const FILM_MAX_FRAME_MS = 100;
+
+/** The film time after one frame: it moves by the frame's length, at most `maxFrameMs`, and stands still while the film is paused. */
 export function advanceFilm(
   elapsedMs: number,
   frameMs: number | null,
-  running: boolean
+  running: boolean,
+  maxFrameMs: number
 ): number {
   'worklet';
-  return running ? elapsedMs + (frameMs ?? 0) : elapsedMs;
+  if (!running) return elapsedMs;
+  return elapsedMs + Math.min(frameMs ?? 0, maxFrameMs);
 }
