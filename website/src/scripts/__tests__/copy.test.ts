@@ -59,3 +59,18 @@ test('selects the page when its text fails to load', async () => {
   expect(await copyOrSelect(Promise.reject(new Error('HTTP 404')), node, clipboard, selection)).toBe('Selected');
   expect(selected).toEqual([node]);
 });
+
+test('selects the page with no error when there is no clipboard and its text fails to load', async () => {
+  const selected: Node[] = [];
+  const selection = { selectAllChildren: (n: Node) => void selected.push(n) };
+  expect(await copyOrSelect(Promise.reject(new Error('HTTP 404')), node, undefined, selection)).toBe('Selected');
+  expect(selected).toEqual([node]);
+});
+
+test('selects the page with no error when the clipboard refuses and its text fails to load', async () => {
+  vi.stubGlobal('ClipboardItem', class {});
+  const refuse = async () => Promise.reject(new Error('denied'));
+  const selection = { selectAllChildren: () => {} };
+  const text = Promise.reject(new Error('HTTP 404'));
+  expect(await copyOrSelect(text, node, { writeText: refuse, write: refuse }, selection)).toBe('Selected');
+});

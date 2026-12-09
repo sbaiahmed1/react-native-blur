@@ -7,6 +7,7 @@ async function copy(text: string | Promise<string>, clipboard: Clipboard): Promi
     return clipboard.writeText(await text);
   }
   const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
+  blob.catch(() => {});
   return clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
 }
 
@@ -17,6 +18,8 @@ export async function copyOrSelect(
   clipboard: Clipboard | undefined,
   selection: Selection | null,
 ): Promise<'Copied' | 'Selected'> {
+  // A failed load already shows as Selected, also when the copy stops before reading it.
+  if (typeof text !== 'string') text.catch(() => {});
   try {
     if (!clipboard) throw new Error('No clipboard');
     await copy(text, clipboard);
