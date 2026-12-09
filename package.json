@@ -139,6 +139,7 @@
       "release": true
     },
     "plugins": {
+      "./scripts/release-notes.mjs": {},
       "@release-it/conventional-changelog": {
         "preset": {
           "name": "conventionalcommits",
