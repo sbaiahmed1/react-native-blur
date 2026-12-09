@@ -51,7 +51,8 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   private var recordedHeight = 0
   private var effectDirty = true
   private var nodeDrawn = false
-  private var lastDrawSoftware = false
+  private var drawnInSoftware = false
+  private var drawnInHardware = false
 
   private var borderRadiusDp = 0f
   private var borderTopLeftRadiusDp = -1f
@@ -110,6 +111,8 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     source = null
     recordedKey = null
     nodeDrawn = false
+    drawnInSoftware = false
+    drawnInHardware = false
     if (engineEnabled) node?.discardDisplayList()
     // A host attached again may land on another source, which must not inherit this node's effect.
     node = null
@@ -160,8 +163,8 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
       if (!currentSource.applyEffect(backdropNode, effect.create(this))) return
       effectDirty = false
     }
-    // A software canvas never draws the node, so asking it for one more frame would loop on every vsync.
-    if (!nodeDrawn && !lastDrawSoftware) invalidate()
+    // A view that only ever draws on a software canvas never draws the node, so asking for one more frame would loop on every vsync.
+    if (!nodeDrawn && (drawnInHardware || !drawnInSoftware)) invalidate()
   }
 
   /** Draws this host's own backdrop layer into a nested host's backdrop. False before the node has content. */
@@ -223,7 +226,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   }
 
   private fun drawContent(canvas: Canvas) {
-    lastDrawSoftware = !canvas.isHardwareAccelerated
+    if (canvas.isHardwareAccelerated) drawnInHardware = true else drawnInSoftware = true
     val backdropNode = node
     if (
       engineEnabled && canvas.isHardwareAccelerated && backdropNode != null && recordedKey != null &&
