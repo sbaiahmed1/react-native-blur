@@ -1,10 +1,9 @@
 export type ThemeChoice = 'system' | 'light' | 'dark';
 export type Theme = 'light' | 'dark';
 
-/** Whether the light theme is offered. Until every component draws in theme colors, light mode
- * would paint white text on white, so the site stays dark and hides the theme switch. Set to
- * true once no component hardcodes white (#246). */
-export const LIGHT_THEME_READY = false;
+/** Whether the light theme is offered. False keeps the site dark and hides the theme switch, for
+ * a time when a component hardcodes white and light mode would paint white text on white. */
+export const LIGHT_THEME_READY = true;
 
 /** The localStorage key holding the visitor's theme choice. */
 export const THEME_KEY = 'rnb-theme';
