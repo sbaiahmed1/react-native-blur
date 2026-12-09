@@ -74,47 +74,89 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
-      # release-it publishes to npm before it pushes the release commit and
-      # tag, so stop here if main moved during the run: publishing from a
-      # stale checkout would leave npm ahead of git.
-      - name: Check main is up to date
-        run: |
-          git fetch --quiet origin main
-          if [ "$(git rev-parse HEAD)" != "$(git rev-parse origin/main)" ]; then
-            echo "::error::main moved to $(git rev-parse --short origin/main) after this run checked out $(git rev-parse --short HEAD). Run the release again."
-            exit 1
-          fi
-
+      # release-it runs with npm publishing off: it bumps package.json, updates
+      # CHANGELOG.md, commits, tags, pushes to main and creates the GitHub
+      # release. The next step publishes only after that push succeeded, so a
+      # push rejected because main moved leaves nothing on npm.
       # --npm.skipChecks: `npm whoami` cannot authenticate with trusted
-      # publishing. --ignore-scripts: the package is already built above.
-      # The version is free text, so it reaches the shell through an env var
-      # and must be a plain semver before release-it sees it.
+      # publishing. The version is free text, so it reaches the shell through
+      # an env var and must be a plain semver before release-it sees it.
       - name: Release
+        id: release
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INCREMENT: ${{ inputs.increment }}
           VERSION: ${{ inputs.version }}
           DRY_RUN: ${{ inputs.dry-run }}
         run: |
+          # Strict SemVer, matched against the whole string (no extra lines):
+          # no leading zeros, no empty prerelease identifiers.
+          num='(0|[1-9][0-9]*)'
+          id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          semver="^$num\\.$num\\.$num(-$id(\\.$id)*)?$"
           target="$INCREMENT"
           if [ -n "$VERSION" ]; then
-            version="${VERSION#v}"
-            # Strict SemVer, matched against the whole string (no extra lines):
-            # no leading zeros, no empty prerelease identifiers.
-            num='(0|[1-9][0-9]*)'
-            id='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
-            semver="^$num\\.$num\\.$num(-$id(\\.$id)*)?$"
-            if ! [[ "$version" =~ $semver ]]; then
+            target="${VERSION#v}"
+            if ! [[ "$target" =~ $semver ]]; then
               echo "::error::'$VERSION' is not a version like 1.2.3 or 1.2.3-beta.0."
               exit 1
             fi
-            target="$version"
           fi
-          args=("$target" --ci --npm.skipChecks --npm.publishArgs=--ignore-scripts)
+          current="$(node -p "require('./package.json').version")"
+          if [ "$target" = "$current" ]; then
+            # Publish only: an earlier run pushed and tagged this version, then
+            # failed to publish it.
+            if ! git rev-parse -q --verify "refs/tags/v$current" >/dev/null; then
+              echo "::error::$current is the current version, but v$current is not tagged. Pick a bump or a newer version."
+              exit 1
+            fi
+            next="$current"
+            echo "v$next is already on main; this run only publishes it to npm."
+          else
+            next="$(yarn release "$target" --ci --release-version --npm.skipChecks | tail -n 1)"
+            if ! [[ "$next" =~ $semver ]]; then
+              echo "::error::release-it did not give a next version (got '$next')."
+              exit 1
+            fi
+            args=("$target" --ci --npm.publish=false --npm.skipChecks)
+            if [ "$DRY_RUN" = "true" ]; then
+              args+=(--dry-run)
+            fi
+            yarn release "${args[@]}"
+          fi
+          # The npm dist-tag release-it would pick: latest for a stable version,
+          # else the first prerelease identifier (beta for 7.0.0-beta.7), or
+          # next when that identifier is a number.
+          tag=latest
+          if [[ "$next" == *-* ]]; then
+            pre="${next#*-}"
+            pre="${pre%%.*}"
+            if [[ "$pre" =~ ^[0-9]+$ ]]; then tag=next; else tag="$pre"; fi
+          fi
+          echo "version=$next" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # --ignore-scripts: the package is already built above.
+      - name: Publish to npm
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          TAG: ${{ steps.release.outputs.tag }}
+          DRY_RUN: ${{ inputs.dry-run }}
+        run: |
           if [ "$DRY_RUN" = "true" ]; then
-            args+=(--dry-run)
+            echo "Dry run: would publish $VERSION to npm under the tag $TAG."
+            exit 0
           fi
-          yarn release "${args[@]}"
+          name="$(node -p "require('./package.json').name")"
+          if [ "$(node -p "require('./package.json').version")" != "$VERSION" ]; then
+            echo "::error::package.json is not at $VERSION."
+            exit 1
+          fi
+          if npm view "$name@$VERSION" version >/dev/null 2>&1; then
+            echo "::error::$name@$VERSION is already on npm."
+            exit 1
+          fi
+          npm publish --tag "$TAG" --ignore-scripts
 
       # A release created with GITHUB_TOKEN does not trigger other workflows,
       # so the `release: published` trigger of Release APK never fires for it.
