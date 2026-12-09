@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       increment:
-        description: Version bump (prerelease goes from 7.0.0-beta.6 to 7.0.0-beta.7; patch or minor from a beta release the stable version)
+        description: Version bump (prerelease gives the next beta, 7.0.0-beta.6 to 7.0.0-beta.7; patch or minor from a beta release the stable version)
         required: true
         type: choice
         options:
@@ -103,6 +103,14 @@ jobs:
             fi
           fi
           current="$(node -p "require('./package.json').version")"
+          # The prerelease bump goes through --preRelease=beta: a beta stays a
+          # beta (7.0.0-beta.6 to 7.0.0-beta.7), and a stable version starts
+          # the next beta (7.0.0 to 7.1.0-beta.0) instead of 7.0.1-0.
+          if [ "$target" = prerelease ]; then
+            bump=(--preRelease=beta)
+          else
+            bump=("$target")
+          fi
           if [ "$target" = "$current" ]; then
             # Publish only: an earlier run pushed and tagged this version, then
             # failed to publish it.
@@ -113,12 +121,12 @@ jobs:
             next="$current"
             echo "v$next is already on main; this run only publishes it to npm."
           else
-            next="$(yarn release "$target" --ci --release-version --npm.skipChecks | tail -n 1)"
+            next="$(yarn release "${bump[@]}" --ci --release-version --npm.skipChecks | tail -n 1)"
             if ! [[ "$next" =~ $semver ]]; then
               echo "::error::release-it did not give a next version (got '$next')."
               exit 1
             fi
-            args=("$target" --ci --npm.publish=false --npm.skipChecks)
+            args=("${bump[@]}" --ci --npm.publish=false --npm.skipChecks)
             if [ "$DRY_RUN" = "true" ]; then
               args+=(--dry-run)
             fi
