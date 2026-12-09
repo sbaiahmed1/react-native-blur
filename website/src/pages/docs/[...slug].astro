@@ -1,6 +1,7 @@
 ---
 import { getCollection, render } from 'astro:content';
 import DocsLayout from '../../layouts/DocsLayout.astro';
+import PageActions from '../../components/PageActions.astro';
 import PlatformPills from '../../components/PlatformPills.astro';
 import PreviewStage from '../../components/PreviewStage.astro';
 import { FILMS } from '../../lib/films';
@@ -27,6 +28,7 @@ const film = FILMS.find((f) => f.id === entry.data.film);
       </div>
     )
   }
+  <PageActions id={entry.id} />
   {film && <PreviewStage film={film} />}
   <Content />
 </DocsLayout>

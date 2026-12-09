@@ -1,16 +1,25 @@
-type Clipboard = { writeText(text: string): Promise<void> };
+type Clipboard = { writeText(text: string): Promise<void>; write?(items: ClipboardItem[]): Promise<void> };
 type Selection = { selectAllChildren(node: Node): void };
+
+/** Safari copies only during the tap, so text that is still loading goes to the clipboard as a promise. */
+async function copy(text: string | Promise<string>, clipboard: Clipboard): Promise<void> {
+  if (typeof text === 'string' || !clipboard.write || typeof ClipboardItem === 'undefined') {
+    return clipboard.writeText(await text);
+  }
+  const blob = text.then((value) => new Blob([value], { type: 'text/plain' }));
+  return clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+}
 
 /** Copies `text`, or selects `node` when the clipboard is blocked so the reader's own copy shortcut takes all of it. Returns the button's new label. */
 export async function copyOrSelect(
-  text: string,
+  text: string | Promise<string>,
   node: Node,
   clipboard: Clipboard | undefined,
   selection: Selection | null,
 ): Promise<'Copied' | 'Selected'> {
   try {
     if (!clipboard) throw new Error('No clipboard');
-    await clipboard.writeText(text);
+    await copy(text, clipboard);
     return 'Copied';
   } catch {
     selection?.selectAllChildren(node);

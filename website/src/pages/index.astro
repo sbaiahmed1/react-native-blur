@@ -3,11 +3,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import ComparisonTable from '../components/ComparisonTable.astro';
 import Hero from '../components/Hero.astro';
 import HowItDraws from '../components/HowItDraws.astro';
+import { SITE_DESCRIPTION } from '../lib/llms';
 ---
 
 <BaseLayout
   title="react-native-blur"
-  description="Native blur, progressive blur, vibrancy and Liquid Glass for React Native, on iOS, Android and the web."
+  description={SITE_DESCRIPTION}
 >
   <div data-pagefind-body>
     <Hero />

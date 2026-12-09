@@ -1,5 +1,6 @@
 // The checks check-dist.mjs runs on each built page. Each check returns a list of problems, empty when the page passes.
 export const BASE = '/react-native-blur/';
+const SITE = `https://sbaiahmed1.github.io${BASE}`;
 
 const BANNED = /[\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u00B7]|&(?:middot|mdash|ndash|lsquo|rsquo|ldquo|rdquo|hellip);/g;
 
@@ -64,6 +65,12 @@ export const pageChecks = {
     /<pagefind-config\b[^>]*bundle-path="\/react-native-blur\/pagefind\/"[^>]*base-url="\/react-native-blur\/"/.test(html)
       ? []
       : ['no pagefind-config with the base path'],
+  'a social image at a full address': (html) => {
+    const metas = tags(html, 'meta').map((t) => t.attrs);
+    return ['og:image', 'twitter:image']
+      .filter((name) => !metas.some((m) => (m.property ?? m.name) === name && m.content === `${SITE}og.png`))
+      .map((name) => `no ${name}`);
+  },
   'no dark-only text classes in the page chrome': (html) =>
     /class="[^"]*\btext-white\b/.test(chrome(html)) ? ['text-white class'] : [],
 };
@@ -164,6 +171,8 @@ export const docsChecks = {
   'no dashes, curly quotes, ellipses or middle dots in the article': (html) => bannedCharacters(visibleText(article(html))),
   'no dark-only classes in the article': (html) =>
     /class="[^"]*\b(text-white|glass-panel|text-amber)/.test(article(html)) ? ['dark-only class'] : [],
+  'a button that copies the Markdown of the page': (html, slug) =>
+    tags(html, 'button').some((t) => t.attrs['data-copy-page'] === `${BASE}docs/${slug}.md`) ? [] : ['no Copy page button'],
   'an edit link to the page source': (html, slug) =>
     html.includes(`/edit/main/website/src/content/docs/${slug}.mdx"`) ? [] : ['no edit link'],
 };
@@ -172,6 +181,24 @@ export const docsChecks = {
 export function searchUrlIssues(/** @type {string} */ url) {
   if (url.startsWith(BASE)) return [`result ${url} already has the base, so the search UI would add it twice`];
   return url.startsWith('/docs/') ? [] : [`result ${url} is not under /docs/`];
+}
+
+/** Problems in llms.txt: a docs page it leaves out, or a link to a file the build doesn't have. */
+export function llmsIssues(/** @type {string} */ text, /** @type {string[]} */ slugs, /** @type {(path: string) => boolean} */ exists) {
+  const links = [...text.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1] ?? '').filter((url) => url.startsWith(SITE));
+  return [
+    ...slugs.filter((slug) => !links.includes(`${SITE}docs/${slug}.md`)).map((slug) => `no link to docs/${slug}.md`),
+    ...links.filter((url) => !exists(url.slice(SITE.length))).map((url) => `broken link ${url}`),
+  ];
+}
+
+/** Problems in the Markdown copy of a docs page. */
+export function markdownIssues(/** @type {string} */ text) {
+  const prose = text.replace(/^(`{3,})[^\n]*\n[\s\S]*?^\1`*$/gm, '').replace(/`[^`\n]*`/g, '');
+  return [
+    ...(text.split('\n')[0]?.includes(`${SITE}llms.txt`) ? [] : ['the first line has no link to llms.txt']),
+    ...[...prose.matchAll(/^import\s.*|<[A-Za-z][^>\n]*|\]\(\/[^)]*/gm)].map((m) => `left over: ${m[0]}`),
+  ];
 }
 
 /**
