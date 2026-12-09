@@ -19,6 +19,7 @@ const { prev, next } = currentId ? neighbours(entries, currentId) : { prev: unde
 ---
 
 <BaseLayout title={title} description={description}>
+  {currentId && <link slot="head" rel="alternate" type="text/markdown" href={withBase(`/docs/${currentId}.md`)} />}
   <div class="mx-auto flex max-w-6xl flex-col px-5 pt-8 pb-20 sm:px-8 lg:flex-row lg:gap-12 lg:pt-12">
     <DocsSidebar entries={entries} currentId={currentId} />
 

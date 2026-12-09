@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 
-import { docsChecks, landingChecks, pageChecks, run, searchUrlIssues } from '../dist-checks.mjs';
+import { docsChecks, landingChecks, llmsIssues, markdownIssues, pageChecks, run, searchUrlIssues } from '../dist-checks.mjs';
 
 const page = (head: string, body: string) => `<html><head>${head}</head><body>${body}</body></html>`;
 const docs = (articleHtml: string) => page('', `<main><article>${articleHtml}</article></main>`);
@@ -73,4 +73,41 @@ describe('searchUrlIssues', () => {
     expect(searchUrlIssues('docs/progressive-blur-view/')).not.toEqual([]);
     expect(searchUrlIssues('/react-native-blur/docs/progressive-blur-view/')).not.toEqual([]);
   });
+});
+
+describe('files for AI agents', () => {
+  const site = 'https://sbaiahmed1.github.io/react-native-blur';
+
+  test('llms.txt links every page, and only files that exist', () => {
+    const text = `- [A](${site}/docs/a.md): x\n- [Old](${site}/docs/old.md): y\n- [Code](https://github.com/x)`;
+    expect(llmsIssues(text, ['a', 'b'], (path) => path === 'docs/a.md')).toEqual([
+      'no link to docs/b.md',
+      `broken link ${site}/docs/old.md`,
+    ]);
+  });
+
+  test('a Markdown copy links llms.txt first and has no JSX, import or relative link', () => {
+    const bad = "# A\n\nimport B from 'b';\n\n<PropsTable rows={rows} />\n\n[x](/react-native-blur/docs/b)";
+    expect(markdownIssues(bad)).toHaveLength(4);
+  });
+
+  test('JSX in code is fine in a Markdown copy', () => {
+    const good = `> [llms.txt](${site}/llms.txt)\n\nUse \`<View>\`.\n\n\`\`\`tsx\nimport A from 'a';\n<A />\n\`\`\`\n`;
+    expect(markdownIssues(good)).toEqual([]);
+  });
+
+  test('a docs page needs the button that copies its own Markdown', () => {
+    const issues = (button: string) => run(docsChecks, docs(button), 'blur-view').filter((i) => i.includes('Copy page'));
+    expect(issues('<button data-copy-page="/react-native-blur/docs/blur-view.md">Copy page</button>')).toEqual([]);
+    expect(issues('<button data-copy-page="/react-native-blur/docs/other.md">Copy page</button>')).toHaveLength(1);
+  });
+});
+
+test('a page without a full address for its social image is a problem', () => {
+  const issues = (content: string) =>
+    run(pageChecks, page(`<meta property="og:image" content="${content}"><meta name="twitter:image" content="${content}">`, '')).filter((i) =>
+      i.includes(':image')
+    );
+  expect(issues('https://sbaiahmed1.github.io/react-native-blur/og.png')).toEqual([]);
+  expect(issues('/react-native-blur/og.png')).toHaveLength(2);
 });

@@ -4,7 +4,7 @@ import { gunzipSync } from 'node:zlib';
 import { join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { docsChecks, landingChecks, pageChecks, run, searchUrlIssues } from './dist-checks.mjs';
+import { docsChecks, landingChecks, llmsIssues, markdownIssues, pageChecks, run, searchUrlIssues } from './dist-checks.mjs';
 
 const DIST = fileURLToPath(new URL('../dist/', import.meta.url));
 const SKIP = ['example/', 'pagefind/'];
@@ -55,8 +55,16 @@ problems.push(...searchChecks().map((issue) => `search: ${issue}`));
 const landing = readFileSync(join(DIST, 'index.html'), 'utf8');
 problems.push(...run(landingChecks, landing).map((issue) => `index.html: ${issue}`));
 problems.push(...filmSizes());
+for (const file of ['404.html', 'og.png', 'llms-full.txt']) {
+  if (!existsSync(join(DIST, file))) problems.push(`no ${file}`);
+}
 const docsDir = join(DIST, 'docs');
-for (const slug of readdirSync(docsDir).filter((name) => statSync(join(docsDir, name)).isDirectory())) {
+const slugs = readdirSync(docsDir).filter((name) => statSync(join(docsDir, name)).isDirectory());
+const llms = readFileSync(join(DIST, 'llms.txt'), 'utf8');
+problems.push(...llmsIssues(llms, slugs, (path) => existsSync(join(DIST, path))).map((issue) => `llms.txt: ${issue}`));
+for (const slug of slugs) {
+  const copy = readFileSync(join(docsDir, `${slug}.md`), 'utf8');
+  problems.push(...markdownIssues(copy).map((issue) => `docs/${slug}.md: ${issue}`));
   const html = readFileSync(join(docsDir, slug, 'index.html'), 'utf8');
   problems.push(...run(docsChecks, html, slug).map((issue) => `docs/${slug}: ${issue}`));
 }

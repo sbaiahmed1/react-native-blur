@@ -1,0 +1,87 @@
+---
+import { withBase } from '../lib/paths';
+
+interface Props {
+  id: string;
+}
+
+const markdown = withBase(`/docs/${Astro.props.id}.md`);
+---
+
+<div class="page-actions" data-pagefind-ignore>
+  <button type="button" data-copy-page={markdown}>
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="9" y="9" width="11" height="11" rx="3"></rect>
+      <path d="M5 15a2 2 0 0 1-1-1.7V7a3 3 0 0 1 3-3h6.3A2 2 0 0 1 15 5"></path>
+    </svg>
+    <span data-label>Copy page</span>
+  </button>
+  <span class="sr-only" role="status" data-copy-status></span>
+  <a href={markdown}>Markdown</a>
+  <a href={withBase('/llms.txt')}>llms.txt</a>
+</div>
+
+<script>
+  import { copyOrSelect } from '../scripts/copy';
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy-page]')) {
+    const label = button.querySelector('[data-label]');
+    const status = button.parentElement?.querySelector('[data-copy-status]');
+    const article = button.closest('article');
+    let reset = 0;
+    button.addEventListener('click', async () => {
+      if (!label || !status || !article) return;
+      const page = fetch(button.dataset.copyPage ?? '').then((response) => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.text();
+      });
+      const result = await copyOrSelect(page, article, navigator.clipboard, getSelection());
+      label.textContent = result;
+      status.textContent = `Page ${result.toLowerCase()}`;
+      window.clearTimeout(reset);
+      reset = window.setTimeout(() => {
+        label.textContent = 'Copy page';
+        status.textContent = '';
+      }, 1600);
+    });
+  }
+</script>
+
+<style>
+  .page-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 20px;
+    font-size: 15px;
+  }
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 44px;
+    min-width: 138px;
+    border-radius: 999px;
+    padding: 0 18px 0 16px;
+    background: var(--surface-1);
+    color: var(--ink);
+    font-weight: 600;
+    transition: background-color 150ms ease;
+  }
+  button:hover {
+    background: var(--surface-2);
+  }
+  a {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    color: var(--ink-2);
+  }
+  a:hover {
+    color: var(--ink);
+  }
+  :is(button, a):focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+</style>
