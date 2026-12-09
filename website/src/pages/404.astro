@@ -1,0 +1,103 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { withBase } from '../lib/paths';
+---
+
+<BaseLayout title="Page not found" description="There is no page at this address." index={false}>
+  <section class="lost mx-auto max-w-6xl px-5 pt-10 sm:px-8 lg:pt-16">
+    <div class="lens-stage" data-lens-stage aria-hidden="true">
+      <span class="digits blurred">404</span>
+      <span class="digits sharp">404</span>
+      <span class="lens"></span>
+    </div>
+    <h1 class="mt-8 font-display text-[clamp(32px,5vw,56px)] leading-none font-extrabold tracking-[-0.04em] text-balance text-ink">
+      Page not found
+    </h1>
+    <p class="mt-4 max-w-[44ch] text-[17px] leading-[1.5] text-pretty text-ink-2">
+      There is no page at this address. It may have moved, or the link has a typo.
+    </p>
+    <div class="mt-7 flex flex-wrap items-center gap-x-6 gap-y-2">
+      <a
+        href={withBase('/docs/')}
+        class="inline-flex min-h-12 items-center rounded-full bg-pill px-6 text-[16px] font-semibold text-pill-ink transition-opacity select-none hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink"
+      >
+        Read the docs
+      </a>
+      <a href={withBase('/')} class="inline-flex min-h-12 items-center text-[16px] font-semibold text-ink underline-offset-4 hover:underline">Home page</a>
+    </div>
+  </section>
+</BaseLayout>
+
+<script>
+  import { drift, follow } from '../scripts/lens';
+
+  const stage = document.querySelector<HTMLElement>('[data-lens-stage]');
+  if (stage && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let lens = drift(0);
+    let pointer: { x: number; y: number } | null = null;
+    let last = performance.now();
+
+    stage.addEventListener('pointermove', (event) => {
+      const box = stage.getBoundingClientRect();
+      pointer = { x: (event.clientX - box.left) / box.width, y: (event.clientY - box.top) / box.height };
+    });
+    stage.addEventListener('pointerleave', () => (pointer = null));
+
+    const frame = (now: number) => {
+      lens = follow(lens, pointer ?? drift(now), now - last);
+      last = now;
+      stage.style.setProperty('--x', `${lens.x * 100}%`);
+      stage.style.setProperty('--y', `${lens.y * 100}%`);
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }
+</script>
+
+<style>
+  .lens-stage {
+    --x: 50%;
+    --y: 50%;
+    --r: clamp(64px, 11vw, 120px);
+    position: relative;
+    overflow: hidden;
+    border-radius: 32px;
+    background: linear-gradient(120deg, var(--color-tint-sky), var(--color-tint-violet) 50%, var(--color-tint-pink));
+    touch-action: pan-y;
+    user-select: none;
+  }
+  .digits {
+    display: block;
+    padding: 0.16em 0 0.2em;
+    font-family: var(--font-display);
+    font-size: clamp(150px, min(33vw, 34vh), 360px);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.05em;
+    text-align: center;
+    color: transparent;
+    background: linear-gradient(100deg, #0ea5e9 25%, #9333ea 52%, #db2777 78%);
+    background-clip: text;
+  }
+  .blurred {
+    filter: blur(clamp(14px, 2.4vw, 26px));
+  }
+  .sharp {
+    position: absolute;
+    inset: 0;
+    mask: radial-gradient(circle var(--r) at var(--x) var(--y), #000 96%, transparent);
+  }
+  .lens {
+    position: absolute;
+    top: var(--y);
+    left: var(--x);
+    width: calc(var(--r) * 2);
+    height: calc(var(--r) * 2);
+    translate: -50% -50%;
+    border-radius: 50%;
+    box-shadow:
+      inset 0 0 0 1.5px rgb(255 255 255 / 0.85),
+      inset 0 8px 24px rgb(255 255 255 / 0.5),
+      0 16px 40px -12px rgb(60 20 110 / 0.45);
+  }
+</style>

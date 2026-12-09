@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- The social image. Open at 1200 by 630 and save a screenshot as public/og.png. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <style>
+      @font-face {
+        font-family: 'Bricolage';
+        src: url('https://cdn.jsdelivr.net/fontsource/fonts/bricolage-grotesque:vf@latest/latin-wght-normal.woff2');
+        font-weight: 200 800;
+      }
+      @font-face {
+        font-family: 'Inter';
+        src: url('https://cdn.jsdelivr.net/fontsource/fonts/inter:vf@latest/latin-wght-normal.woff2');
+        font-weight: 100 900;
+      }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        position: relative;
+        width: 1200px;
+        height: 630px;
+        overflow: hidden;
+        background:
+          radial-gradient(760px 620px at 100% 100%, #ffc4e3, transparent 70%),
+          radial-gradient(820px 640px at 62% 0%, #dcc6ff, transparent 72%),
+          radial-gradient(760px 640px at 0% 100%, #bfe7ff, transparent 70%), #fff;
+        color: #121316;
+        font-family: 'Inter', sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      .name {
+        position: absolute;
+        top: 64px;
+        left: 72px;
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        font: 700 32px/1 'Bricolage', sans-serif;
+        letter-spacing: -0.02em;
+      }
+      .name img {
+        width: 52px;
+        height: 52px;
+      }
+      h1 {
+        position: absolute;
+        bottom: 128px;
+        left: 72px;
+        width: 580px;
+        font: 800 82px/0.94 'Bricolage', sans-serif;
+        letter-spacing: -0.045em;
+      }
+      p {
+        position: absolute;
+        bottom: 64px;
+        left: 72px;
+        font-size: 27px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        color: #3d4047;
+      }
+      .phone {
+        position: absolute;
+        border-radius: 44px;
+        padding: 8px;
+        background: #121316;
+        box-shadow: 0 40px 70px -24px rgb(40 10 80 / 0.5);
+      }
+      .phone img {
+        display: block;
+        width: 258px;
+        border-radius: 36px;
+      }
+      .ios {
+        top: 62px;
+        left: 700px;
+        rotate: -6deg;
+      }
+      .android {
+        top: 108px;
+        left: 918px;
+        rotate: 5deg;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="name"><img src="../public/favicon.svg" alt="" />react-native-blur</div>
+    <h1>Blur that looks native on iOS and Android.</h1>
+    <p>Progressive blur, vibrancy and Liquid Glass too.</p>
+    <div class="phone android"><img src="../public/media/film/glass-android.jpg" alt="" /></div>
+    <div class="phone ios"><img src="../public/media/film/blur-ios.jpg" alt="" /></div>
+  </body>
+</html>
