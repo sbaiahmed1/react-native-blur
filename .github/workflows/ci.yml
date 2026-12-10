@@ -159,9 +159,16 @@ jobs:
       - name: Record the Android toolchain
         run: |
           jdk="$(java -version 2>&1 | head -n 1)"
-          tools="$(ls "$ANDROID_HOME/build-tools" 2>/dev/null | tr '\n' ' ')"
-          platforms="$(ls "$ANDROID_HOME/platforms" 2>/dev/null | tr '\n' ' ')"
-          ndk="$(ls "$ANDROID_HOME/ndk" 2>/dev/null | tr '\n' ' ')"
+          tools="$(ls "$ANDROID_HOME/build-tools" 2>/dev/null | tr '\n' ' ' || true)"
+          # A platform package can get a new revision in the same android-N folder,
+          # so record each one's Pkg.Revision, not only the folder names.
+          platforms=""
+          for dir in "$ANDROID_HOME"/platforms/*/; do
+            [ -d "$dir" ] || continue
+            revision="$(grep -m1 '^Pkg.Revision=' "$dir/source.properties" 2>/dev/null | cut -d= -f2 || true)"
+            platforms+="$(basename "$dir")@${revision:-unknown} "
+          done
+          ndk="$(ls "$ANDROID_HOME/ndk" 2>/dev/null | tr '\n' ' ' || true)"
           echo "ANDROID_TOOLCHAIN=$jdk; build-tools $tools; platforms $platforms; ndk $ndk" >> "$GITHUB_ENV"
 
       - name: Check turborepo cache for Android
