@@ -33,9 +33,10 @@ runs:
           exit 0
         fi
         # HEAD is the pull request merged into its base, so this diff is what the
-        # pull request would change on main.
+        # pull request would change on main. --no-renames lists a moved file at
+        # both its old and its new path, so the builds that use the old one run.
         if ! git fetch --quiet --no-tags --depth=1 origin "$BASE" ||
-          ! files="$(git diff --name-only "$BASE" HEAD)"; then
+          ! files="$(git diff --no-renames --name-only "$BASE" HEAD)"; then
           echo "::warning::Could not list the changed files, so every build runs."
           everything
           exit 0
@@ -46,7 +47,7 @@ runs:
         while IFS= read -r file; do
           case "$file" in
             '') ;;
-            .github/workflows/ci.yml | .github/actions/*)
+            .github/workflows/ci.yml | .github/actions/* | .nvmrc)
               android=true; ios=true; website=true ;;
             website/* | .github/workflows/deploy-website.yml)
               website=true ;;
