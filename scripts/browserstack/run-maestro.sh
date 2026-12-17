@@ -12,6 +12,8 @@ DEVICES=${2:?usage: run-maestro.sh <app.apk> <devices>}
 API=https://api-cloud.browserstack.com/app-automate/maestro/v2
 PROJECT=${BROWSERSTACK_PROJECT:-react-native-blur}
 TIMEOUT_SEC=${BROWSERSTACK_TIMEOUT_SEC:-2700}
+# Holds the running build's ID, so a cleanup step can stop it if this script is killed.
+BUILD_ID_FILE=${BROWSERSTACK_BUILD_ID_FILE:-}
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 
 jq -e 'type == "array" and length > 0' <<<"$DEVICES" >/dev/null ||
@@ -52,8 +54,10 @@ FINISHED=0
 cleanup() {
   if [ -n "$BUILD_ID" ] && [ "$FINISHED" != 1 ]; then
     echo "Stopping BrowserStack build $BUILD_ID" >&2
-    MAX_TIME=10 api -X POST "https://api-cloud.browserstack.com/app-automate/maestro/builds/$BUILD_ID/stop" \
-      -H "Content-Type: application/json" >/dev/null || true
+    if MAX_TIME=10 api -X POST "https://api-cloud.browserstack.com/app-automate/maestro/builds/$BUILD_ID/stop" \
+      -H "Content-Type: application/json" >/dev/null && [ -n "$BUILD_ID_FILE" ]; then
+      rm -f "$BUILD_ID_FILE"
+    fi
   fi
   rm -rf "$WORK"
 }
@@ -74,6 +78,7 @@ BODY=$(jq -n \
     execute: ["flows"], deviceLogs: "true"}')
 BUILD_ID=$(api -X POST "$API/android/build" -H "Content-Type: application/json" -d "$BODY" | jq -er .build_id)
 DASHBOARD="https://app-automate.browserstack.com/dashboard/v2/builds/$BUILD_ID"
+if [ -n "$BUILD_ID_FILE" ]; then echo "$BUILD_ID" >"$BUILD_ID_FILE"; fi
 echo "Build $BUILD_ID started on $(jq -r 'join(", ")' <<<"$DEVICES")"
 echo "Dashboard: $DASHBOARD"
 
@@ -90,9 +95,12 @@ while :; do
     echo "run-maestro.sh: build still $STATUS after ${TIMEOUT_SEC}s" >&2
     exit 1
   fi
-  sleep 30
+  # In the background, so a signal runs the trap now instead of after the sleep.
+  sleep 30 &
+  wait $!
 done
 FINISHED=1
+if [ -n "$BUILD_ID_FILE" ]; then rm -f "$BUILD_ID_FILE"; fi
 
 # One line per device: name, OS version, session status and test counts.
 REPORT=$(jq -r '.devices[] | . as $d | .sessions[] |
