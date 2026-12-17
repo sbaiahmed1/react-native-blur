@@ -93,17 +93,22 @@ jobs:
             -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
             -X POST "https://api-cloud.browserstack.com/app-live/upload" \
             -F "file=@example/android/app/build/outputs/apk/release/app-release.apk" \
-            --form-string "custom_id=react-native-blur-example")"
+            --form-string 'data={"custom_id": "react-native-blur-example"}')"
           app_url="$(jq -r '.app_url // empty' <<< "$response")"
           if [ -z "$app_url" ]; then
             echo "::error::BrowserStack did not return an app_url: $response"
             exit 1
+          fi
+          # App Live takes the custom ID inside `data`; its response says whether it was set.
+          custom_id="$(jq -r '.custom_id // empty' <<< "$response")"
+          if [ -z "$custom_id" ]; then
+            echo "::warning::BrowserStack did not set the custom ID: $response"
           fi
           {
             echo "### BrowserStack App Live"
             echo
             echo "Uploaded the Android example app built from \`$REF\` ($(git rev-parse --short HEAD))."
             echo
-            echo "- App: \`$app_url\` (custom ID \`react-native-blur-example\`)"
+            echo "- App: \`$app_url\`${custom_id:+ (custom ID \`$custom_id\`)}"
             echo "- Open it on a real device from https://app-live.browserstack.com"
           } >> "$GITHUB_STEP_SUMMARY"
