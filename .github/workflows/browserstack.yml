@@ -5,6 +5,8 @@
 # from https://www.browserstack.com/accounts/settings.
 name: BrowserStack
 on:
+  # Fires for releases published by a person. The Release workflow starts this
+  # one by hand instead, since a release it creates with GITHUB_TOKEN fires nothing.
   release:
     types:
       - published

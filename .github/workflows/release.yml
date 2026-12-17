@@ -203,3 +203,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run release-apk.yml --ref main -f tag="v$(node -p "require('./package.json').version")"
+
+      # Started by hand for the same reason as Release APK. The full tag ref, so a
+      # branch with the same name as the tag cannot be built instead.
+      - name: Upload the example app to BrowserStack
+        if: ${{ !inputs.dry-run }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run browserstack.yml --ref main -f ref="refs/tags/v$(node -p "require('./package.json').version")"
