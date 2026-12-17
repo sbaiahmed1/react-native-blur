@@ -100,6 +100,17 @@ REPORT=$(jq -r '.devices[] | . as $d | .sessions[] |
 echo "Build $STATUS"
 echo "$REPORT"
 
+# The build only counts the flows, so name the ones that didn't pass on each device.
+if [ "$STATUS" != passed ]; then
+  jq -r '.devices[] | . as $d | .sessions[] | "\(.id)\t\($d.device) (Android \($d.os_version))"' <<<"$BUILD" |
+    while IFS=$'\t' read -r SESSION DEVICE; do
+      echo "$DEVICE:"
+      api "$API/builds/$BUILD_ID/sessions/$SESSION" |
+        jq -r '[.. | objects | select(has("name") and has("status") and (.status | type) == "string")]
+          | map("  \(.name): \(.status)") | unique | .[]' || echo "  (no details)"
+    done
+fi
+
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   {
     echo "### BrowserStack Maestro: $STATUS"

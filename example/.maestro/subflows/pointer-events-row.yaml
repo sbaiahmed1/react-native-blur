@@ -6,8 +6,10 @@ appId: com.sbaiahmed1.reactnativeblurexampleapp
     element:
       id: ${ROW}-child
     direction: DOWN
+# One tap only: a repeated tap would count twice and break the expected counts.
 - tapOn:
     id: ${ROW}-child
+    retryTapIfNoChange: false
 - assertVisible:
     id: ${ROW}-child
     text: child ${CHILD}
