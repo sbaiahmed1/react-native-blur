@@ -93,3 +93,5 @@ Built with [create-react-native-library](https://github.com/callstack/react-nati
 [![JetBrains logo.](https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg)](https://jb.gg/OpenSource)
 
 Tooling provided by JetBrains.
+
+This project is tested with BrowserStack.
