@@ -44,7 +44,7 @@ env:
   # The full ref for a release, so a branch with the same name as the tag cannot be built instead.
   REF: ${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.ref || github.ref }}
   # Android 11 runs the QmBlurView fallback; Android 12 and later blur with RenderEffect.
-  DEVICES: ${{ inputs.devices || vars.BROWSERSTACK_ANDROID_DEVICES || '["Google Pixel 5-11.0", "Samsung Galaxy S23-13.0", "Google Pixel 8-14.0"]' }}
+  DEVICES: ${{ inputs.devices || vars.BROWSERSTACK_ANDROID_DEVICES || '["Samsung Galaxy S21-11.0", "Samsung Galaxy S23-13.0", "Google Pixel 8-14.0", "Google Pixel 10-16.0"]' }}
 
 jobs:
   # Pull requests from forks get no secrets, so they skip BrowserStack instead of failing.
