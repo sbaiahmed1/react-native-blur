@@ -1,0 +1,107 @@
+# Builds the example app's Android release APK and uploads it to BrowserStack
+# App Live, to test the blur views by hand on real devices.
+#
+# Needs the repository secrets BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY,
+# from https://www.browserstack.com/accounts/settings.
+name: BrowserStack
+on:
+  release:
+    types:
+      - published
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to build. Leave empty for the branch the workflow runs from.
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  upload-android:
+    runs-on: ubuntu-latest
+
+    env:
+      # The full ref for a release, so a branch with the same name as the tag cannot be built instead.
+      REF: ${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.ref || github.ref }}
+
+    steps:
+      - name: Check the BrowserStack secrets
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+        run: |
+          if [ -z "$BROWSERSTACK_USERNAME" ] || [ -z "$BROWSERSTACK_ACCESS_KEY" ]; then
+            echo "::error::Add the BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY repository secrets."
+            exit 1
+          fi
+
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Install JDK
+        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Finalize Android SDK
+        run: |
+          /bin/bash -c "yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null"
+
+      - name: Prebuild expo app for Android
+        run: |
+          yarn example expo prebuild --platform android
+
+      - name: Cache Gradle
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/wrapper
+            ~/.gradle/caches
+          key: ${{ runner.os }}-gradle-${{ hashFiles('example/android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      # A release build bundles the JavaScript, so the app runs without Metro.
+      # arm64-v8a covers the real devices BrowserStack offers.
+      - name: Build release APK
+        env:
+          JAVA_OPTS: '-XX:MaxHeapSize=6g'
+        working-directory: example/android
+        run: |
+          ./gradlew assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=arm64-v8a
+
+      - name: Upload to BrowserStack App Live
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+        run: |
+          response="$(curl --fail-with-body --silent --show-error \
+            -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
+            -X POST "https://api-cloud.browserstack.com/app-live/upload" \
+            -F "file=@example/android/app/build/outputs/apk/release/app-release.apk" \
+            --form-string "custom_id=react-native-blur-example")"
+          app_url="$(jq -r '.app_url // empty' <<< "$response")"
+          if [ -z "$app_url" ]; then
+            echo "::error::BrowserStack did not return an app_url: $response"
+            exit 1
+          fi
+          {
+            echo "### BrowserStack App Live"
+            echo
+            echo "Uploaded the Android example app built from \`$REF\` ($(git rev-parse --short HEAD))."
+            echo
+            echo "- App: \`$app_url\` (custom ID \`react-native-blur-example\`)"
+            echo "- Open it on a real device from https://app-live.browserstack.com"
+          } >> "$GITHUB_STEP_SUMMARY"
