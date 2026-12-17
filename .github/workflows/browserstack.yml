@@ -75,6 +75,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
+      has-flows: ${{ steps.commit.outputs.has-flows }}
 
     steps:
       - name: Checkout
@@ -84,9 +85,18 @@ jobs:
           persist-credentials: false
 
       # The flows run from this commit too, even if the branch moves after the build.
+      # A manual run of an older ref (such as a tag from before the Maestro flows)
+      # has no flows or runner, so only its App Live upload runs.
       - name: Record the commit
         id: commit
-        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [ -x scripts/browserstack/run-maestro.sh ] && [ -d example/.maestro/flows ]; then
+            echo "has-flows=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$REF has no Maestro flows, so the BrowserStack tests are skipped."
+            echo "has-flows=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Setup
         uses: ./.github/actions/setup
@@ -133,6 +143,7 @@ jobs:
 
   maestro-android:
     needs: build-android
+    if: needs.build-android.outputs.has-flows == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
