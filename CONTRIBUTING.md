@@ -89,7 +89,7 @@ Our pre-commit hooks verify that the linter and tests pass when committing.
 
 ### Device tests
 
-[Maestro](https://maestro.dev) flows in `example/.maestro/flows` drive the example app on a device: they open every tab, run every benchmark scene, and check that taps reach the right view for each `pointerEvents` mode. Pull requests that change native code, the library's source or the example app run them on real Android phones on BrowserStack, and on an iOS simulator on a macOS runner. Real iPhones on BrowserStack need an app signed with an Apple certificate, which the repository doesn't have.
+[Maestro](https://maestro.dev) flows in `example/.maestro/flows` drive the example app on a device: they open every tab, run every benchmark scene, and check that taps reach the right view for each `pointerEvents` mode. Pull requests that change native code, the library's source or the example app run them on real Android phones on BrowserStack. iOS isn't run in CI yet: real iPhones on BrowserStack need an app signed with an Apple certificate.
 
 To run them yourself, install a release build of the example app, which runs without Metro, then run Maestro on an emulator or a simulator.
 
