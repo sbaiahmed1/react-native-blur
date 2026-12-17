@@ -9,7 +9,10 @@ tags:
 - extendedWaitUntil:
     visible: BlurView and VibrancyView
     timeout: 30000
-- openLink: exampleapp://benchmark/pointer-events
+- runFlow:
+    file: ../subflows/open-link.yaml
+    env:
+      LINK: exampleapp://benchmark/pointer-events
 - extendedWaitUntil:
     visible:
       id: pe-mode-auto

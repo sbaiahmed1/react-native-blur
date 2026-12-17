@@ -89,14 +89,25 @@ Our pre-commit hooks verify that the linter and tests pass when committing.
 
 ### Device tests
 
-[Maestro](https://maestro.dev) flows in `example/.maestro/flows` drive the example app on a device: they open every tab, run every benchmark scene, and check that taps reach the right view for each `pointerEvents` mode. Pull requests that change native code, the library's source or the example app run them on real Android phones on BrowserStack.
+[Maestro](https://maestro.dev) flows in `example/.maestro/flows` drive the example app on a device: they open every tab, run every benchmark scene, and check that taps reach the right view for each `pointerEvents` mode. Pull requests that change native code, the library's source or the example app run them on real Android phones on BrowserStack, and on an iOS simulator on a macOS runner. Real iPhones on BrowserStack need an app signed with an Apple certificate, which the repository doesn't have.
 
-To run them yourself, build and install a release build of the example app, so that it runs without Metro, then run Maestro on a simulator or emulator:
+To run them yourself, install a release build of the example app, which runs without Metro, then run Maestro on an emulator or a simulator.
+
+On Android:
 
 ```sh
 yarn example expo prebuild --platform android
 (cd example/android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a)
 adb install -r example/android/app/build/outputs/apk/release/app-release.apk
+maestro test example/.maestro
+```
+
+On iOS, with a simulator booted:
+
+```sh
+yarn example expo prebuild --platform ios
+(cd example/ios && xcodebuild -workspace BlurExample.xcworkspace -scheme BlurExample -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath build/dd ARCHS=arm64)
+xcrun simctl install booted example/ios/build/dd/Build/Products/Release-iphonesimulator/BlurExample.app
 maestro test example/.maestro
 ```
 
