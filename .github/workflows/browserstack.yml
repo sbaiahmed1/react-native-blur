@@ -73,6 +73,8 @@ jobs:
     needs: secrets
     if: needs.secrets.outputs.available == 'true'
     runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
 
     steps:
       - name: Checkout
@@ -80,6 +82,11 @@ jobs:
         with:
           ref: ${{ env.REF }}
           persist-credentials: false
+
+      # The flows run from this commit too, even if the branch moves after the build.
+      - name: Record the commit
+        id: commit
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Setup
         uses: ./.github/actions/setup
@@ -133,7 +140,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
-          ref: ${{ env.REF }}
+          ref: ${{ needs.build-android.outputs.sha }}
           persist-credentials: false
 
       - name: Download the APK

@@ -17,10 +17,12 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 jq -e 'type == "array" and length > 0' <<<"$DEVICES" >/dev/null ||
   { echo "run-maestro.sh: devices must be a non-empty JSON array" >&2; exit 1; }
 
-# Prints the response, or BrowserStack's error message and fails.
+# Prints the response, or BrowserStack's error message and fails. MAX_TIME bounds
+# the whole request, so a stalled connection cannot outlast the polling timeout.
 api() {
   local body
-  if ! body=$(curl --fail-with-body --silent --show-error -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" "$@"); then
+  if ! body=$(curl --fail-with-body --silent --show-error --connect-timeout 30 --max-time "${MAX_TIME:-60}" \
+    -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" "$@"); then
     echo "run-maestro.sh: BrowserStack refused the request: $body" >&2
     return 1
   fi
@@ -41,14 +43,29 @@ fi
 # BrowserStack wants every flow inside one parent folder of the zip. Execute paths
 # and the config are relative to that folder.
 WORK=$(mktemp -d)
-trap 'rm -rf "$WORK"' EXIT
+BUILD_ID=
+FINISHED=0
+
+# Stops a build that hasn't finished, so a timeout, an error or a cancelled CI job
+# doesn't leave it running on BrowserStack's devices. Short, because CI kills a
+# cancelled job a few seconds after signalling it.
+cleanup() {
+  if [ -n "$BUILD_ID" ] && [ "$FINISHED" != 1 ]; then
+    echo "Stopping BrowserStack build $BUILD_ID" >&2
+    MAX_TIME=10 api -X POST "https://api-cloud.browserstack.com/app-automate/maestro/builds/$BUILD_ID/stop" \
+      -H "Content-Type: application/json" >/dev/null || true
+  fi
+  rm -rf "$WORK"
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 cp -R "$ROOT/example/.maestro" "$WORK/maestro"
 (cd "$WORK" && zip -qr flows.zip maestro)
 
 echo "Uploading $APP"
-APP_URL=$(api -X POST "$API/app" -F "file=@$APP" | jq -er .app_url)
+APP_URL=$(MAX_TIME=600 api -X POST "$API/app" -F "file=@$APP" | jq -er .app_url)
 echo "Uploading the flows"
-SUITE_URL=$(api -X POST "$API/test-suite" -F "file=@$WORK/flows.zip" | jq -er .test_suite_url)
+SUITE_URL=$(MAX_TIME=600 api -X POST "$API/test-suite" -F "file=@$WORK/flows.zip" | jq -er .test_suite_url)
 
 BODY=$(jq -n \
   --arg app "$APP_URL" --arg suite "$SUITE_URL" --arg project "$PROJECT" \
@@ -62,7 +79,8 @@ echo "Dashboard: $DASHBOARD"
 
 START=$SECONDS
 while :; do
-  BUILD=$(api "$API/builds/$BUILD_ID")
+  LEFT=$(( TIMEOUT_SEC - (SECONDS - START) ))
+  BUILD=$(MAX_TIME=$(( LEFT < 60 ? (LEFT > 5 ? LEFT : 5) : 60 )) api "$API/builds/$BUILD_ID")
   STATUS=$(jq -r .status <<<"$BUILD")
   case "$STATUS" in
     queued | running) ;;
@@ -74,6 +92,7 @@ while :; do
   fi
   sleep 30
 done
+FINISHED=1
 
 # One line per device: name, OS version, session status and test counts.
 REPORT=$(jq -r '.devices[] | . as $d | .sessions[] |
