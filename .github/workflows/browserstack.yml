@@ -153,7 +153,24 @@ jobs:
         env:
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+          BROWSERSTACK_BUILD_ID_FILE: ${{ runner.temp }}/browserstack-build-id
         run: scripts/browserstack/run-maestro.sh "$RUNNER_TEMP/apk/app-release.apk" "$DEVICES"
+
+      # The script stops its build when it fails or is signalled, but a cancelled job
+      # can be killed first. The file still holds the ID of a build that didn't finish.
+      - name: Stop an unfinished BrowserStack build
+        if: always()
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+        run: |
+          file="$RUNNER_TEMP/browserstack-build-id"
+          [ -s "$file" ] || exit 0
+          build_id="$(cat "$file")"
+          echo "Stopping BrowserStack build $build_id"
+          curl --silent --show-error --max-time 30 -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
+            -X POST "https://api-cloud.browserstack.com/app-automate/maestro/builds/$build_id/stop" \
+            -H "Content-Type: application/json" || true
 
   app-live-android:
     needs: build-android
