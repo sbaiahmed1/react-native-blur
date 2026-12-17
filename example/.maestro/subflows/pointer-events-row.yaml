@@ -1,0 +1,16 @@
+# Taps the child inside one blur or glass row, then checks which counter took
+# the tap: the child's, or the one behind the view.
+appId: com.sbaiahmed1.reactnativeblurexampleapp
+---
+- scrollUntilVisible:
+    element:
+      id: ${ROW}-child
+    direction: DOWN
+- tapOn:
+    id: ${ROW}-child
+- assertVisible:
+    id: ${ROW}-child
+    text: child ${CHILD}
+- assertVisible:
+    id: ${ROW}-behind
+    text: behind ${BEHIND}

@@ -1,0 +1,37 @@
+appId: com.sbaiahmed1.reactnativeblurexampleapp
+name: Blur and glass views honour pointerEvents
+tags:
+  - regression
+---
+- launchApp:
+    clearState: true
+# A link sent while the app is still starting is lost, so wait for the first screen.
+- extendedWaitUntil:
+    visible: BlurView and VibrancyView
+    timeout: 30000
+- openLink: exampleapp://benchmark/pointer-events
+- extendedWaitUntil:
+    visible:
+      id: pe-mode-auto
+    timeout: 30000
+# auto: the child takes the tap.
+- runFlow:
+    file: ../subflows/pointer-events-mode.yaml
+    env:
+      MODE: auto
+      CHILD: '1'
+      BEHIND: '0'
+# none: the view and its child let the tap through to the counter behind.
+- runFlow:
+    file: ../subflows/pointer-events-mode.yaml
+    env:
+      MODE: none
+      CHILD: '1'
+      BEHIND: '1'
+# box-none: the child takes the tap again.
+- runFlow:
+    file: ../subflows/pointer-events-mode.yaml
+    env:
+      MODE: box-none
+      CHILD: '2'
+      BEHIND: '1'

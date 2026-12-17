@@ -87,6 +87,21 @@ We use [TypeScript](https://www.typescriptlang.org/) for type checking, [ESLint]
 
 Our pre-commit hooks verify that the linter and tests pass when committing.
 
+### Device tests
+
+[Maestro](https://maestro.dev) flows in `example/.maestro/flows` drive the example app on a device: they open every tab, run every benchmark scene, and check that taps reach the right view for each `pointerEvents` mode. Pull requests that change native code, the library's source or the example app run them on real Android phones on BrowserStack.
+
+To run them yourself, build and install a release build of the example app, so that it runs without Metro, then run Maestro on a simulator or emulator:
+
+```sh
+yarn example expo prebuild --platform android
+(cd example/android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a)
+adb install -r example/android/app/build/outputs/apk/release/app-release.apk
+maestro test example/.maestro
+```
+
+When you add a screen or a scene, add a flow for it, and give the elements it taps a `testID`. A new benchmark scene also needs an entry in `example/.maestro/flows/scenes.yaml`.
+
 ### Documentation
 
 The documentation site lives in [`website/`](./website) (an Astro project) and is the source of truth for the docs — the root `README.md` is intentionally short and links to it.

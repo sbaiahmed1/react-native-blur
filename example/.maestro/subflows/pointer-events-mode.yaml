@@ -1,0 +1,29 @@
+# Picks a pointerEvents mode, then checks the tap in every row.
+appId: com.sbaiahmed1.reactnativeblurexampleapp
+---
+- scrollUntilVisible:
+    element:
+      id: pe-mode-${MODE}
+    direction: UP
+- tapOn:
+    id: pe-mode-${MODE}
+- runFlow:
+    file: pointer-events-row.yaml
+    env:
+      ROW: pe-blur
+- runFlow:
+    file: pointer-events-row.yaml
+    env:
+      ROW: pe-progressive
+- runFlow:
+    file: pointer-events-row.yaml
+    env:
+      ROW: pe-glass
+- runFlow:
+    file: pointer-events-row.yaml
+    env:
+      ROW: pe-vibrancy
+- runFlow:
+    file: pointer-events-row.yaml
+    env:
+      ROW: pe-container

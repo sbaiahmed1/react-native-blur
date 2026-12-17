@@ -57,7 +57,8 @@ runs:
               ios=true ;;
             *.md | LICENSE | *.gif | demos/* | .github/ISSUE_TEMPLATE/* | .github/assets/* | \
               .github/labeler.yml | .github/workflows/pr-checks.yml | .github/workflows/pr-labels.yml | \
-              .github/workflows/release.yml | .github/workflows/release-apk.yml | .github/workflows/browserstack.yml)
+              .github/workflows/release.yml | .github/workflows/release-apk.yml | .github/workflows/browserstack.yml | \
+              example/.maestro/* | scripts/browserstack/*)
               ;;
             *)
               android=true; ios=true ;;
