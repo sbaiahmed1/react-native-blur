@@ -1,10 +1,24 @@
-# Builds the example app's Android release APK and uploads it to BrowserStack
-# App Live, to test the blur views by hand on real devices.
+# Builds the example app's Android release APK, runs its Maestro flows
+# (example/.maestro) on real devices with BrowserStack App Automate, and, for a
+# release or a manual run, uploads it to BrowserStack App Live to test by hand.
 #
 # Needs the repository secrets BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY,
-# from https://www.browserstack.com/accounts/settings.
+# from https://www.browserstack.com/accounts/settings. The repository variable
+# BROWSERSTACK_ANDROID_DEVICES, a JSON array of device names, replaces the
+# default devices below.
 name: BrowserStack
 on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - android/**
+      - src/**
+      - example/**
+      - package.json
+      - yarn.lock
+      - scripts/browserstack/**
+      - .github/workflows/browserstack.yml
   # Fires for releases published by a person. The Release workflow starts this
   # one by hand instead, since a release it creates with GITHUB_TOKEN fires nothing.
   release:
@@ -15,6 +29,9 @@ on:
       ref:
         description: Branch, tag or commit to build. Leave empty for the branch the workflow runs from.
         required: false
+      devices:
+        description: JSON array of BrowserStack devices for the Maestro flows. Leave empty for the default devices.
+        required: false
 
 permissions:
   contents: read
@@ -23,25 +40,41 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.release.tag_name || inputs.ref || github.ref }}
   cancel-in-progress: true
 
+env:
+  # The full ref for a release, so a branch with the same name as the tag cannot be built instead.
+  REF: ${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.ref || github.ref }}
+  # Android 11 runs the QmBlurView fallback; Android 12 and later blur with RenderEffect.
+  DEVICES: ${{ inputs.devices || vars.BROWSERSTACK_ANDROID_DEVICES || '["Google Pixel 5-11.0", "Samsung Galaxy S23-13.0", "Google Pixel 8-14.0"]' }}
+
 jobs:
-  upload-android:
+  # Pull requests from forks get no secrets, so they skip BrowserStack instead of failing.
+  secrets:
     runs-on: ubuntu-latest
-
-    env:
-      # The full ref for a release, so a branch with the same name as the tag cannot be built instead.
-      REF: ${{ github.event.release.tag_name && format('refs/tags/{0}', github.event.release.tag_name) || inputs.ref || github.ref }}
-
+    outputs:
+      available: ${{ steps.check.outputs.available }}
     steps:
       - name: Check the BrowserStack secrets
+        id: check
         env:
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
           BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
         run: |
-          if [ -z "$BROWSERSTACK_USERNAME" ] || [ -z "$BROWSERSTACK_ACCESS_KEY" ]; then
+          if [ -n "$BROWSERSTACK_USERNAME" ] && [ -n "$BROWSERSTACK_ACCESS_KEY" ]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = pull_request ]; then
+            echo "::notice::No BrowserStack secrets for this pull request, so the BrowserStack jobs are skipped."
+            echo "available=false" >> "$GITHUB_OUTPUT"
+          else
             echo "::error::Add the BROWSERSTACK_USERNAME and BROWSERSTACK_ACCESS_KEY repository secrets."
             exit 1
           fi
 
+  build-android:
+    needs: secrets
+    if: needs.secrets.outputs.available == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
       - name: Checkout
         uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
         with:
@@ -84,6 +117,49 @@ jobs:
         run: |
           ./gradlew assembleRelease --no-daemon --console=plain -PreactNativeArchitectures=arm64-v8a
 
+      - name: Keep the APK for the next jobs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: example-android
+          path: example/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 7
+
+  maestro-android:
+    needs: build-android
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          ref: ${{ env.REF }}
+          persist-credentials: false
+
+      - name: Download the APK
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: example-android
+          path: ${{ runner.temp }}/apk
+
+      - name: Run the Maestro flows on BrowserStack
+        env:
+          BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+          BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+        run: scripts/browserstack/run-maestro.sh "$RUNNER_TEMP/apk/app-release.apk" "$DEVICES"
+
+  app-live-android:
+    needs: build-android
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Download the APK
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: example-android
+          path: ${{ runner.temp }}/apk
+
       - name: Upload to BrowserStack App Live
         env:
           BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
@@ -92,7 +168,7 @@ jobs:
           response="$(curl --fail-with-body --silent --show-error \
             -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" \
             -X POST "https://api-cloud.browserstack.com/app-live/upload" \
-            -F "file=@example/android/app/build/outputs/apk/release/app-release.apk" \
+            -F "file=@$RUNNER_TEMP/apk/app-release.apk" \
             --form-string 'data={"custom_id": "react-native-blur-example"}')"
           app_url="$(jq -r '.app_url // empty' <<< "$response")"
           if [ -z "$app_url" ]; then
@@ -107,7 +183,7 @@ jobs:
           {
             echo "### BrowserStack App Live"
             echo
-            echo "Uploaded the Android example app built from \`$REF\` ($(git rev-parse --short HEAD))."
+            echo "Uploaded the Android example app built from \`$REF\`."
             echo
             echo "- App: \`$app_url\`${custom_id:+ (custom ID \`$custom_id\`)}"
             echo "- Open it on a real device from https://app-live.browserstack.com"

@@ -1,0 +1,4 @@
+# Maestro workspace for the example app. Run every flow with
+# `maestro test example/.maestro` on a device that has a release build installed.
+flows:
+  - flows/*

@@ -1,0 +1,22 @@
+appId: com.sbaiahmed1.reactnativeblurexampleapp
+name: Every tab opens its screen
+tags:
+  - smoke
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: BlurView and VibrancyView
+    timeout: 30000
+- tapOn:
+    id: tab-progressive
+- assertVisible: ProgressiveBlurView
+- tapOn:
+    id: tab-glass
+- assertVisible: LiquidGlassView and LiquidGlassContainer
+- tapOn:
+    id: tab-benchmark
+- assertVisible: Each scene records UI-thread frame times.
+- tapOn:
+    id: tab-blur
+- assertVisible: BlurView and VibrancyView

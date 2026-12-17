@@ -1,0 +1,13 @@
+# Opens a benchmark scene with autoplay and waits for its result card, which
+# shows only after the scene rendered and recorded frames for DURATION seconds.
+appId: com.sbaiahmed1.reactnativeblurexampleapp
+env:
+  DURATION: '2'
+---
+- openLink: exampleapp://benchmark/${SCENE}?autoplay=1&duration=${DURATION}
+- extendedWaitUntil:
+    visible:
+      id: bench-result
+    timeout: 30000
+- assertNotVisible:
+    id: bench-unknown

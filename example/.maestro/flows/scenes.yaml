@@ -1,0 +1,116 @@
+# One entry per scene in example/src/benchmark/scenes.ts.
+appId: com.sbaiahmed1.reactnativeblurexampleapp
+name: Every benchmark scene renders and records frames
+tags:
+  - smoke
+---
+- launchApp:
+    clearState: true
+# A link sent while the app is still starting is lost, so wait for the first screen.
+- extendedWaitUntil:
+    visible: BlurView and VibrancyView
+    timeout: 30000
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: baseline-list
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: blur-list
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: progressive-bars
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: progressive-ramp
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: glass-list
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: blur-in-scroll
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: animated-amount
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: idle-cursor
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: modal-idle
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: modal-live
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: stack-push
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: root-overlay
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: recycle
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: overlap
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: overlap-badges
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: nested
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: halo
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: geometry
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: stacked
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: stacked-zigzag
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: stacked-wrapped
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: stacked-badges
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: side-by-side
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: stacked-modal
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: materials
+- runFlow:
+    file: ../subflows/scene.yaml
+    env:
+      SCENE: pointer-events

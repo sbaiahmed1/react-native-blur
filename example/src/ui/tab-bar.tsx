@@ -56,6 +56,7 @@ export function GlassTabBar({ state, navigateToTab }: TabBarProps) {
         return (
           <Pressable
             key={tab.name}
+            testID={`tab-${tab.name}`}
             accessibilityRole="tab"
             accessibilityState={{ selected }}
             accessibilityLabel={tab.label}
