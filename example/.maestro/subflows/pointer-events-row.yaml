@@ -10,9 +10,13 @@ appId: com.sbaiahmed1.reactnativeblurexampleapp
 - tapOn:
     id: ${ROW}-child
     retryTapIfNoChange: false
+# The count is in a text view inside the pressable that has the id. Match it
+# there, since some Maestro versions read only that text, not the pressable's label.
 - assertVisible:
-    id: ${ROW}-child
     text: child ${CHILD}
+    childOf:
+      id: ${ROW}-child
 - assertVisible:
-    id: ${ROW}-behind
     text: behind ${BEHIND}
+    childOf:
+      id: ${ROW}-behind
