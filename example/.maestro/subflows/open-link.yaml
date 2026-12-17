@@ -1,0 +1,12 @@
+# Opens a link to the example app. On iOS a custom-scheme link first asks
+# "Open in “Blur Example”?", so confirm it; Android opens it directly.
+appId: com.sbaiahmed1.reactnativeblurexampleapp
+---
+- openLink: ${LINK}
+- runFlow:
+    when:
+      platform: iOS
+    commands:
+      - tapOn:
+          text: Open
+          optional: true

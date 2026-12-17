@@ -4,7 +4,10 @@ appId: com.sbaiahmed1.reactnativeblurexampleapp
 env:
   DURATION: '2'
 ---
-- openLink: exampleapp://benchmark/${SCENE}?autoplay=1&duration=${DURATION}
+- runFlow:
+    file: open-link.yaml
+    env:
+      LINK: exampleapp://benchmark/${SCENE}?autoplay=1&duration=${DURATION}
 - extendedWaitUntil:
     visible:
       id: bench-result
