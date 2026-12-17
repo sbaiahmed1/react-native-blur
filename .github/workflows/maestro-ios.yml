@@ -33,6 +33,8 @@ jobs:
       MAESTRO_VERSION: 2.14.0
       MAESTRO_CLI_NO_ANALYTICS: 1
       MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: true
+      # The iOS driver starts slowly on a hosted runner, past the default timeout.
+      MAESTRO_DRIVER_STARTUP_TIMEOUT: 300000
       RCT_USE_RN_DEP: 1
       RCT_USE_PREBUILT_RNCORE: 1
       APP_ID: com.sbaiahmed1.reactnativeblurexampleapp

@@ -17,8 +17,14 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 jq -e 'type == "array" and length > 0' <<<"$DEVICES" >/dev/null ||
   { echo "run-maestro.sh: devices must be a non-empty JSON array" >&2; exit 1; }
 
+# Prints the response, or BrowserStack's error message and fails.
 api() {
-  curl --fail-with-body --silent --show-error -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" "$@"
+  local body
+  if ! body=$(curl --fail-with-body --silent --show-error -u "$BROWSERSTACK_USERNAME:$BROWSERSTACK_ACCESS_KEY" "$@"); then
+    echo "run-maestro.sh: BrowserStack refused the request: $body" >&2
+    return 1
+  fi
+  printf '%s\n' "$body"
 }
 
 # BrowserStack wants every flow inside one parent folder of the zip. Execute paths
