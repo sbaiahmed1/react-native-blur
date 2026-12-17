@@ -27,6 +27,17 @@ api() {
   printf '%s\n' "$body"
 }
 
+# A device BrowserStack doesn't offer fails the build with no list to pick from,
+# so check the names first and print the Android devices it has.
+AVAILABLE=$(api https://api-cloud.browserstack.com/app-automate/devices.json |
+  jq -c '[.[] | select(.os == "android") | "\(.device)-\(.os_version)"] | unique')
+UNKNOWN=$(jq -rn --argjson want "$DEVICES" --argjson have "$AVAILABLE" '$want - $have | join(", ")')
+if [ -n "$UNKNOWN" ]; then
+  echo "run-maestro.sh: BrowserStack has no device $UNKNOWN. Android devices it has:" >&2
+  jq -r '.[]' <<<"$AVAILABLE" >&2
+  exit 1
+fi
+
 # BrowserStack wants every flow inside one parent folder of the zip. Execute paths
 # and the config are relative to that folder.
 WORK=$(mktemp -d)
