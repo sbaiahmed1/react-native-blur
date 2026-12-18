@@ -86,6 +86,8 @@ MIT
 
 Built with [create-react-native-library](https://github.com/callstack/react-native-builder-bob). On Android 11 and earlier, and in `BlurSwitch`, the blur comes from [QmBlurView](https://github.com/QmDeve/QmBlurView). Android Liquid Glass uses the [AndroidLiquidGlassView](https://github.com/QmDeve/AndroidLiquidGlassView) shader. Both are by QmDeve, under the MIT license.
 
+## Powered by
+
 [![JetBrains logo.](https://resources.jetbrains.com/storage/products/company/brand/logos/jetbrains.svg)](https://jb.gg/OpenSource)
 
 Tooling provided by JetBrains.
