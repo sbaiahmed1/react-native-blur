@@ -10,7 +10,7 @@ This is not a conformance claim. The library has not been audited against WCAG o
 
 ## What the library does
 
-- **Reduce Transparency on iOS.** `BlurView`, `ProgressiveBlurView` and `LiquidGlassView` show the solid `reducedTransparencyFallbackColor` instead of the effect when **Settings > Accessibility > Display & Text Size > Reduce Transparency** is on. This also applies to native glass on iOS 26 and to the blur fallback on earlier versions. The views follow the setting while they are mounted, so the effect comes back when the setting is turned off.
+- **Reduce Transparency on iOS.** `BlurView`, `ProgressiveBlurView` and `LiquidGlassView` show the solid `reducedTransparencyFallbackColor` instead of the effect when **Settings > Accessibility > Display & Text Size > Reduce Transparency** is on. This also applies to native glass on iOS 26 and to the blur fallback on earlier versions. The views follow the setting while they are mounted, so the effect comes back when the setting is turned off. A `BlurView` or `ProgressiveBlurView` with a `blurAmount` of `0` stays clear and does not show the fallback color, because there is no blur to replace.
 - **Accessibility props.** Every component takes React Native's `ViewProps`, including `accessible`, `accessibilityLabel`, `accessibilityRole` and `testID`, on every platform and in every fallback. The props apply to the view that holds the children.
 - **No accessibility elements of its own.** The effect views add no labels, roles or focus stops. Screen readers read the children as they would in a plain `View`.
 
