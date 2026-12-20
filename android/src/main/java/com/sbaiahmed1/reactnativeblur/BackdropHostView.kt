@@ -145,15 +145,19 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     markEffectDirty()
   }
 
-  /** Called by the source on every pre-draw: re-records the node when the source's content key or the size changed. */
+  /** Called by the source on every pre-draw: re-records the node when the source's content key or the size changed, or the node lost its content. */
   internal fun onBackdropFrame() {
     val currentSource = source ?: return
     if (width <= 0 || height <= 0 || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
     val key = currentSource.contentKey(this) ?: return
     val backdropNode = node ?: RenderNode("RNBackdrop").also { node = it }
-    val rerecord = key != recordedKey || width != recordedWidth || height != recordedHeight
+    // While the host is out of the draw tree (display: none, or a parent that stopped drawing it), the
+    // renderer can drop the node's content. The key and the size are the same when it comes back, so check the node too.
+    val lostRecording = !backdropNode.hasDisplayList()
+    val rerecord = key != recordedKey || width != recordedWidth || height != recordedHeight || lostRecording
     if (rerecord) {
       if (!currentSource.recordInto(backdropNode, this)) return
+      if (lostRecording) effectDirty = true
       recordedKey = key
       recordedWidth = width
       recordedHeight = height
