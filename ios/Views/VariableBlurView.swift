@@ -100,7 +100,7 @@ open class VariableBlurView: UIVisualEffectView {
   private func registerForAppearanceChanges() {
     if #available(iOS 17.0, *) {
       registerForTraitChanges([UITraitUserInterfaceStyle.self]) { (self: Self, _: UITraitCollection) in
-        self.refreshTintColor()
+        self.reapplyAfterAppearanceChange()
       }
     }
   }
@@ -109,7 +109,19 @@ open class VariableBlurView: UIVisualEffectView {
     super.traitCollectionDidChange(previousTraitCollection)
     if #available(iOS 17.0, *) { return }
     if traitCollection.hasDifferentColorAppearance(comparedTo: previousTraitCollection) {
-      refreshTintColor()
+      reapplyAfterAppearanceChange()
+    }
+  }
+
+  // An adaptive UIBlurEffect (like .regular) rebuilds its material for the new
+  // appearance: UIKit puts the overlay subviews back and drops the custom
+  // filter, so the view drew a plain uniform blur after a light or dark
+  // switch. Rebuilding also resolves the tint again. UIKit does this after the
+  // trait callback, so the rebuild waits for the next main-queue turn.
+  private func reapplyAfterAppearanceChange() {
+    refreshTintColor()
+    DispatchQueue.main.async { [weak self] in
+      self?.setupVariableBlur()
     }
   }
 
