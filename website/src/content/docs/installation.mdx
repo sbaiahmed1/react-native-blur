@@ -119,7 +119,7 @@ module.exports = (config) =>
   });
 ```
 
-List it in `app.json` as above. In the `RNBackdrop` log, a view without a blur logs `uses NONE`. Views that never look for a blur do not log: every view below Android 12, and glass below Android 13.
+List it in `app.json` as above. In the `RNBackdrop` log, a view without a blur logs `uses NONE`. Views that never look for a blur do not log: every view below Android 12. Below Android 13, a `LiquidGlassView` is drawn as a `BlurView`.
 
 ## Web
 
