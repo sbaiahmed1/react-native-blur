@@ -15,17 +15,22 @@ internal object BackdropSources {
       else -> SourceKind.SOFTWARE
     }
 
+  /**
+   * True when the blur and progressive managers create the engine views. Below API 31 an engine view gets no source
+   * and draws only its tint, so with the opt-in those versions use it too, in place of the QmBlurView views.
+   */
+  fun usesEngineViews(sdkInt: Int, platformOnly: Boolean): Boolean = platformOnly || sdkInt >= Build.VERSION_CODES.S
+
   fun resolve(host: BackdropHostView): BackdropSource? {
-    // With the opt-in, a view that cannot use Android's own backdrop gets no source and draws no blur.
-    val platformOnly = BuildConfig.PLATFORM_BACKDROP_ONLY
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return if (platformOnly) null else SoftwareSource.forHost(host)
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return SoftwareSource.forHost(host)
     val platform = host.allowsPlatformBackdrop && PlatformBackdropApi.available
     // A Modal or other dialog has its own window, which the platform backdrop cannot cross.
     val activityWindow = platform && host.rootView === CaptureRoots.activityDecor(host)
     // Android's backdrop reads the nearest open layer, so a layer on the way to the window would hide what is behind it.
     val openLayer = activityWindow && hasOpenLayer(host)
     val kind = kind(platform, activityWindow, { RenderNodeAccess.available }, openLayer)
-    if (platformOnly && kind != SourceKind.PLATFORM) {
+    // With the opt-in, a view that cannot use Android's own backdrop gets no source and draws no blur.
+    if (BuildConfig.PLATFORM_BACKDROP_ONLY && kind != SourceKind.PLATFORM) {
       if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "${host.javaClass.simpleName} uses NONE")
       return null
     }

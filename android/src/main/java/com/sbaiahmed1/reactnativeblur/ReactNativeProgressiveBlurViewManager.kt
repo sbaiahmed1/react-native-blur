@@ -41,9 +41,9 @@ class ReactNativeProgressiveBlurViewManager : ViewGroupManager<ViewGroup>(),
     return NAME
   }
 
-  // API 31+ blurs on the GPU through the backdrop engine, older versions keep QmBlurView.
+  // API 31+ blurs on the GPU through the backdrop engine, older versions keep QmBlurView unless the opt-in skips their blur.
   public override fun createViewInstance(context: ThemedReactContext): ViewGroup =
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) EngineProgressiveBlurView(context)
+    if (BackdropSources.usesEngineViews(Build.VERSION.SDK_INT, BuildConfig.PLATFORM_BACKDROP_ONLY)) EngineProgressiveBlurView(context)
     else ReactNativeProgressiveBlurView(context)
 
   override fun setBlurType(view: ViewGroup?, blurType: String?) {

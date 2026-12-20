@@ -86,7 +86,7 @@ To see which blur each view uses, run `adb shell setprop log.tag.RNBackdrop DEBU
 
 ### No blur where Android's own blur is not used
 
-Where Android cannot draw the blur itself (Android 12 and later, before Android 17 QPR2, a view inside a `Modal`, or a device that refuses the option), the default blur redraws the views behind the blur on every frame. That costs time on each frame. On a mid-range Android 17.0 phone, one progressive blur over a scrolling list took the render thread from 7.8 ms to 13.2 ms a frame, more than the 11.1 ms a 90 Hz frame has.
+Where Android cannot draw the blur itself (every version before Android 17 QPR2, a view inside a `Modal`, or a device that refuses the option), the default blur redraws the views behind the blur on every frame. That costs time on each frame. On a mid-range Android 17.0 phone, one progressive blur over a scrolling list took the render thread from 7.8 ms to 13.2 ms a frame, more than the 11.1 ms a 90 Hz frame has.
 
 If you would rather skip the blur in those cases, add this line next to `ReactNativeBlur_platformBackdrop` and rebuild the app:
 
@@ -95,7 +95,7 @@ ReactNativeBlur_platformBackdrop=true
 ReactNativeBlur_platformBackdropOnly=true
 ```
 
-It's off by default. With it on, a blur or glass view that cannot use Android's own blur draws no blur at all. A blur view still draws its tint. Without `ReactNativeBlur_platformBackdrop=true` no view can use Android's own blur, so no view blurs. Below Android 12 the blur views use an older blur and are not changed by this option.
+It's off by default. With it on, a blur, progressive blur or glass view that cannot use Android's own blur draws no blur at all, on every Android version. It still draws its tint. Without `ReactNativeBlur_platformBackdrop=true` no view can use Android's own blur, so no view blurs.
 
 The library does not draw anything in place of the missing blur, so draw your own fallback from JavaScript, for example a solid `backgroundColor` on a view under the blur, on the Android versions where you expect no blur. An Expo app sets both lines with a config plugin. Keep `ReactNativeBlur_platformBackdrop`, because without it no view blurs:
 
@@ -119,7 +119,7 @@ module.exports = (config) =>
   });
 ```
 
-List it in `app.json` as above. In the `RNBackdrop` log, a view without a blur logs `uses NONE`.
+List it in `app.json` as above. In the `RNBackdrop` log, a view without a blur logs `uses NONE`. Views that never look for a blur do not log: every view below Android 12, and glass below Android 13.
 
 ## Web
 

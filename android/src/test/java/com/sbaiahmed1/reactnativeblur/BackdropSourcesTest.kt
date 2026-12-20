@@ -36,4 +36,14 @@ class BackdropSourcesTest {
 
   @Test fun softwareInAnotherWindowWithoutTheField() =
     assertEquals(SourceKind.SOFTWARE, BackdropSources.kind(platform = true, activityWindow = false, nodeAccess = { false }))
+
+  @Test fun engineViewsFromApi31() {
+    assertEquals(false, BackdropSources.usesEngineViews(sdkInt = 30, platformOnly = false))
+    assertEquals(true, BackdropSources.usesEngineViews(sdkInt = 31, platformOnly = false))
+  }
+
+  @Test fun engineViewsOnEveryVersionWithTheOptIn() {
+    assertEquals(true, BackdropSources.usesEngineViews(sdkInt = 24, platformOnly = true))
+    assertEquals(true, BackdropSources.usesEngineViews(sdkInt = 31, platformOnly = true))
+  }
 }

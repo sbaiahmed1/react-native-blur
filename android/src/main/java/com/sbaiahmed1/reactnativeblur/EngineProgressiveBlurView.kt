@@ -10,7 +10,7 @@ import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
 
-/** ProgressiveBlurView on API 31+: blurs of the backdrop whose radius ramps across the fade, under a tint ramp. */
+/** ProgressiveBlurView on API 31+: blurs of the backdrop whose radius ramps across the fade, under a tint ramp. With the opt-in, also below API 31, where it draws only the tint ramp. */
 internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(context), ProgressiveBlurViewProps {
   private var blurAmount = BlurRadius.DEFAULT_AMOUNT
   private var direction = "topToBottom"

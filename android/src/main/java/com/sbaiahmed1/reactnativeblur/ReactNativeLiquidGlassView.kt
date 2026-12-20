@@ -66,7 +66,10 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
     if (!shaderFailed) canvas.drawRenderNode(node)
   }
 
-  override fun drawSoftwareFallback(canvas: Canvas) = Unit
+  // Without a backdrop glass draws nothing, but with the opt-in it keeps its tint, as a blur view keeps its overlay.
+  override fun drawSoftwareFallback(canvas: Canvas) {
+    if (BuildConfig.PLATFORM_BACKDROP_ONLY) drawFlat(canvas)
+  }
 
   // The tint lives in the shader, so a flat glass fills it with the shader's alpha formula.
   override fun drawFlat(canvas: Canvas) {
