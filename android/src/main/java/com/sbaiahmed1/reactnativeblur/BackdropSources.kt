@@ -16,13 +16,19 @@ internal object BackdropSources {
     }
 
   fun resolve(host: BackdropHostView): BackdropSource? {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return SoftwareSource.forHost(host)
+    // With the opt-in, a view that cannot use Android's own backdrop gets no source and draws no blur.
+    val platformOnly = BuildConfig.PLATFORM_BACKDROP_ONLY
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return if (platformOnly) null else SoftwareSource.forHost(host)
     val platform = host.allowsPlatformBackdrop && PlatformBackdropApi.available
     // A Modal or other dialog has its own window, which the platform backdrop cannot cross.
     val activityWindow = platform && host.rootView === CaptureRoots.activityDecor(host)
     // Android's backdrop reads the nearest open layer, so a layer on the way to the window would hide what is behind it.
     val openLayer = activityWindow && hasOpenLayer(host)
     val kind = kind(platform, activityWindow, { RenderNodeAccess.available }, openLayer)
+    if (platformOnly && kind != SourceKind.PLATFORM) {
+      if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "${host.javaClass.simpleName} uses NONE")
+      return null
+    }
     if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "${host.javaClass.simpleName} uses $kind")
     return when (kind) {
       SourceKind.PLATFORM -> PlatformSource.forHost(host)

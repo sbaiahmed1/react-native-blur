@@ -84,6 +84,21 @@ Views inside a `Modal`, and every earlier Android version, keep the default blur
 
 To see which blur each view uses, run `adb shell setprop log.tag.RNBackdrop DEBUG`, restart the app and read `adb logcat -s RNBackdrop`. A view logs `uses PLATFORM` when Android draws its blur, and `uses BEHIND` or `uses SOFTWARE` for the default blur. If Android refuses the option, every view goes back to the default blur and logs a warning.
 
+### No blur where Android's own blur is not used
+
+Where Android cannot draw the blur itself (Android 12 up to Android 17 QPR2, a view inside a `Modal`, or a device that refuses the option), the default blur redraws the views behind the blur on every frame. That costs time on each frame. On a mid-range Android 17.0 phone, one progressive blur over a scrolling list took the render thread from 7.8 ms to 13.2 ms a frame, more than the 11.1 ms a 90 Hz frame has.
+
+If you would rather skip the blur in those cases, add this line next to `ReactNativeBlur_platformBackdrop` and rebuild the app:
+
+```properties title="android/gradle.properties"
+ReactNativeBlur_platformBackdrop=true
+ReactNativeBlur_platformBackdropOnly=true
+```
+
+It's off by default. With it on, a blur or glass view that cannot use Android's own blur draws no blur at all. A blur view still draws its tint. Without `ReactNativeBlur_platformBackdrop=true` no view can use Android's own blur, so no view blurs. Below Android 12 the blur views use an older blur and are not changed by this option.
+
+The library does not draw anything in place of the missing blur, so draw your own fallback from JavaScript, for example a solid `backgroundColor` on a view under the blur, on the Android versions where you expect no blur. An Expo app sets the line with the same config plugin as above, with the key `ReactNativeBlur_platformBackdropOnly`. In the `RNBackdrop` log, a view without a blur logs `uses NONE`.
+
 ## Web
 
 The web doesn't need any setup. In an Expo web or react-native-web project, the package picks its web components on its own and draws the effects with CSS `backdrop-filter`.
