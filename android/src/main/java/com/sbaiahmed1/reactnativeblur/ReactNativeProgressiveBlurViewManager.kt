@@ -70,6 +70,10 @@ class ReactNativeProgressiveBlurViewManager : ViewGroupManager<ViewGroup>(),
     (view as? ProgressiveBlurViewProps)?.setStartOffset(startOffset.toFloat())
   }
 
+  override fun setFadeCurve(view: ViewGroup?, fadeCurve: String?) {
+    (view as? ProgressiveBlurViewProps)?.setFadeCurve(fadeCurve ?: "easeIn")
+  }
+
   override fun setReducedTransparencyFallbackColor(
     view: ViewGroup?,
     reducedTransparencyFallbackColor: Int?

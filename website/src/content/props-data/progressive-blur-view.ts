@@ -36,6 +36,13 @@ export const progressiveBlurViewProps: PropRow[] = [
       'Sets how much of the view is fully blurred, from 0 to 1. For the edge directions it widens the blur from the blurred edge, so 0 gives the longest fade. For the center direction it moves the fade in from both edges, up to 0.3. For the top and bottom direction it sets the fully blurred band at each edge, up to 0.3.',
   },
   {
+    name: 'fadeCurve',
+    type: "'easeIn' | 'smooth'",
+    default: "'easeIn'",
+    description:
+      "Sets how the blur strength changes across the fade. `'easeIn'` stays light for most of the fade and gets strong close to the fully blurred part. `'smooth'` starts and ends gently and is at half strength in the middle, so a short fade or a small `blurAmount` still looks soft. Android 11 and earlier apply it to the tint only.",
+  },
+  {
     name: 'reducedTransparencyFallbackColor',
     type: 'string',
     default: "'#FFFFFF'",

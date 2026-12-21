@@ -4,6 +4,7 @@ import {
   ProgressiveBlurView,
   type BlurType,
   type ProgressiveBlurDirection,
+  type ProgressiveBlurFadeCurve,
 } from '@sbaiahmed1/react-native-blur';
 
 import { BLUR_TYPES } from '@/constants/blur';
@@ -23,6 +24,11 @@ const DIRECTIONS = [
   'blurredTopAndBottomClearCenter',
 ] as const satisfies readonly ProgressiveBlurDirection[];
 
+const FADE_CURVES = [
+  'easeIn',
+  'smooth',
+] as const satisfies readonly ProgressiveBlurFadeCurve[];
+
 const DIRECTION_LABELS = {
   blurredTopClearBottom: 'Top',
   blurredBottomClearTop: 'Bottom',
@@ -41,6 +47,7 @@ const clampsOffset = (direction: ProgressiveBlurDirection) =>
 const DEFAULTS = {
   direction: 'blurredTopClearBottom',
   startOffset: 0,
+  fadeCurve: 'easeIn',
   blurType: 'regular',
   blurAmount: 20,
 };
@@ -51,6 +58,8 @@ export default function ProgressivePlayground() {
     'blurredTopClearBottom'
   );
   const [startOffset, setStartOffset] = useState(0.2);
+  const [fadeCurve, setFadeCurve] =
+    useState<ProgressiveBlurFadeCurve>('easeIn');
   const [blurAmount, setBlurAmount] = useState(40);
   const [blurType, setBlurType] = useState<BlurType>('regular');
   const offsetMax = clampsOffset(direction) ? CENTER_MAX_OFFSET : 1;
@@ -72,6 +81,7 @@ export default function ProgressivePlayground() {
         <ProgressiveBlurView
           direction={direction}
           startOffset={startOffset}
+          fadeCurve={fadeCurve}
           blurAmount={blurAmount}
           blurType={blurType}
           style={styles.fill}
@@ -95,6 +105,13 @@ export default function ProgressivePlayground() {
           step={0.05}
           onChange={setStartOffset}
         />,
+        <Segmented
+          key="curve"
+          label="fadeCurve"
+          value={fadeCurve}
+          options={FADE_CURVES}
+          onChange={setFadeCurve}
+        />,
         <Slider
           key="amount"
           label="blurAmount"
@@ -113,7 +130,7 @@ export default function ProgressivePlayground() {
       ]}
       code={toSnippet(
         'ProgressiveBlurView',
-        { direction, startOffset, blurAmount, blurType },
+        { direction, startOffset, fadeCurve, blurAmount, blurType },
         DEFAULTS
       )}
     />

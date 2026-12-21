@@ -11,7 +11,10 @@ export type {
   LiquidGlassViewRef,
 } from './LiquidGlassView';
 
-export type { ProgressiveBlurDirection } from './ReactNativeProgressiveBlurViewNativeComponent';
+export type {
+  ProgressiveBlurDirection,
+  ProgressiveBlurFadeCurve,
+} from './ReactNativeProgressiveBlurViewNativeComponent';
 
 export { ProgressiveBlurView } from './ProgressiveBlurView';
 export type {
