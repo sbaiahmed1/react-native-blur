@@ -26,6 +26,11 @@ import UIKit
     blurView.startOffset = startOffset
   }
 
+  /// Updates the progressive blur view with a new fade curve.
+  @objc public static func updateProgressiveBlurView(_ blurView: ProgressiveBlurView, withFadeCurve fadeCurve: String) {
+    blurView.fadeCurve = fadeCurve
+  }
+
   /// Updates the progressive blur view with a new blur type.
   @objc public static func updateProgressiveBlurView(_ blurView: ProgressiveBlurView, withBlurType blurType: String) {
     blurView.blurTypeString = blurType

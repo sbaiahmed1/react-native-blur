@@ -2,7 +2,10 @@ import { useMemo, useSyncExternalStore } from 'react';
 import { StyleSheet } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
 import type { MaterialToken } from './materials';
-import type { ProgressiveBlurDirection } from './ReactNativeProgressiveBlurViewNativeComponent';
+import type {
+  ProgressiveBlurDirection,
+  ProgressiveBlurFadeCurve,
+} from './ReactNativeProgressiveBlurViewNativeComponent';
 
 /**
  * ViewStyle extended with the web-only CSS properties the web implementations
@@ -49,6 +52,26 @@ const clamp = (value: number, min: number, max: number): number =>
 export function progressiveTintScale(amount: number): number {
   if (Number.isNaN(amount)) return 1;
   return clamp(amount / PROGRESSIVE_TINT_FULL_AMOUNT, 0, 1);
+}
+
+/**
+ * The blur strength at `t` along a fade, from 0 at the clear edge to 1 at the
+ * fully blurred part. 'easeIn' is t^3, the curve of the iOS blur mask.
+ * 'smooth' is t^2 (3 - 2t): flat at both ends and 0.5 in the middle.
+ */
+export function fadeAlpha(curve: ProgressiveBlurFadeCurve, t: number): number {
+  return curve === 'smooth' ? t * t * (3 - 2 * t) : t * t * t;
+}
+
+/** The `t` at which `fadeAlpha(curve, t)` equals `y`. */
+export function fadeInverse(
+  curve: ProgressiveBlurFadeCurve,
+  y: number
+): number {
+  const v = clamp(y, 0, 1);
+  return curve === 'smooth'
+    ? 0.5 - Math.sin(Math.asin(1 - 2 * v) / 3)
+    : Math.cbrt(v);
 }
 
 /** Formats a number for CSS without float noise (2 decimals max). */
@@ -156,9 +179,18 @@ const axisFor = (direction: ProgressiveBlurDirection): string => {
 const maskForLayer = (
   direction: ProgressiveBlurDirection,
   startOffset: number,
-  layer: number
+  layer: number,
+  fadeCurve: ProgressiveBlurFadeCurve
 ): string => {
   const n = PROGRESSIVE_LAYER_COUNT;
+  // Where band j starts in a fade `span` long, measured from the blurred side.
+  // 'easeIn' keeps the bands evenly spaced. For 'smooth', the layer with
+  // radius max / 2^j stops being solid where the smoothstep falls to 2^-j,
+  // so the bands start at 0, 0.5, 0.67, 0.78 and 0.85 of the fade.
+  const edge = (span: number, j: number): number => {
+    if (fadeCurve !== 'smooth') return (span * j) / n;
+    return j >= n ? span : span * (1 - fadeInverse('smooth', 2 ** -j));
+  };
 
   if (direction === 'blurredCenterClearTopAndBottom') {
     // Same geometry as the native backends: a clear inset of `startOffset` at
@@ -167,7 +199,7 @@ const maskForLayer = (
     // as distances from the 50% center line: the plateau reaches
     // (30 - inset*100)% out, the fade band spans the next 20%.
     const inset = Math.min(startOffset, 0.3);
-    const q = (j: number) => 30 - inset * 100 + (20 * j) / n;
+    const q = (j: number) => 30 - inset * 100 + edge(20, j);
     const inner = q(n - layer);
     const outer = q(n - layer + 1);
     return (
@@ -180,8 +212,8 @@ const maskForLayer = (
   if (direction === 'blurredTopAndBottomClearCenter') {
     // The center mask mirrored: a blurred plateau of `startOffset` at each edge, a 20% fade, then clear.
     const inset = Math.min(startOffset, 0.3) * 100;
-    const solidEnd = inset + (20 * (n - layer)) / n;
-    const fadeEnd = inset + (20 * (n - layer + 1)) / n;
+    const solidEnd = inset + edge(20, n - layer);
+    const fadeEnd = inset + edge(20, n - layer + 1);
     return (
       `linear-gradient(to bottom, black 0%, black ${pct(solidEnd)}, transparent ${pct(fadeEnd)}, ` +
       `transparent ${pct(100 - fadeEnd)}, black ${pct(100 - solidEnd)}, black 100%)`
@@ -190,7 +222,7 @@ const maskForLayer = (
 
   // Band edges measured from the blurred edge (0%).
   const boundary = (j: number) =>
-    startOffset * 100 + ((1 - startOffset) * 100 * j) / n;
+    startOffset * 100 + edge((1 - startOffset) * 100, j);
   const axis = axisFor(direction);
   const solidEnd = boundary(n - layer);
   const fadeEnd = boundary(n - layer + 1);
@@ -205,12 +237,14 @@ const maskForLayer = (
  * edge — a true radius ramp rather than a single blur fading in opacity.
  *
  * `blurAmount` sets the plateau blur as on iOS: `PROGRESSIVE_SIGMA_PER_AMOUNT`
- * px of sigma per unit, capped at `PROGRESSIVE_CAP` px.
+ * px of sigma per unit, capped at `PROGRESSIVE_CAP` px. `fadeCurve` 'smooth'
+ * moves the band edges so the radius follows the smoothstep.
  */
 export function getProgressiveLayers(
   direction: ProgressiveBlurDirection,
   startOffset: number,
-  blurAmount: number
+  blurAmount: number,
+  fadeCurve: ProgressiveBlurFadeCurve = 'easeIn'
 ): ProgressiveLayer[] {
   const s = clamp(startOffset, 0, 1);
   const sigma = clamp(
@@ -223,7 +257,7 @@ export function getProgressiveLayers(
   for (let layer = 1; layer <= PROGRESSIVE_LAYER_COUNT; layer++) {
     layers.push({
       radius: cssNumber(maxRadius / 2 ** (PROGRESSIVE_LAYER_COUNT - layer)),
-      maskImage: maskForLayer(direction, s, layer),
+      maskImage: maskForLayer(direction, s, layer, fadeCurve),
     });
   }
   return layers;
@@ -233,13 +267,14 @@ export function getProgressiveLayers(
  * Gradient for the tint layer of a progressive blur: the token `tint`
  * (`#RRGGBBAA`) at full strength over the blurred plateau, its alpha falling
  * as (1 - u)^3 across each fade, the t^3 curve of the iOS blur mask read from
- * the blurred side.
+ * the blurred side. `fadeCurve` 'smooth' uses the smoothstep instead.
  */
 export function getProgressiveTintGradient(
   direction: ProgressiveBlurDirection,
   startOffset: number,
   tint: string,
-  alphaScale = 1
+  alphaScale = 1,
+  fadeCurve: ProgressiveBlurFadeCurve = 'easeIn'
 ): string {
   const s = clamp(startOffset, 0, 1);
   // One fade from `from` (u = 0) to `to` (u = 1), with the alpha rising when `rising`.
@@ -247,7 +282,7 @@ export function getProgressiveTintGradient(
     Array.from({ length: TINT_STOPS }, (_, i) => {
       const u = i / (TINT_STOPS - 1);
       const t = rising ? u : 1 - u;
-      return `${tintRgba(tint, alphaScale * t * t * t)} ${pct(from + (to - from) * u)}`;
+      return `${tintRgba(tint, alphaScale * fadeAlpha(fadeCurve, t))} ${pct(from + (to - from) * u)}`;
     });
 
   if (

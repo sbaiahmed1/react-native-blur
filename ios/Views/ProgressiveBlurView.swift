@@ -42,6 +42,12 @@ import UIKit
     }
   }
 
+  @objc public var fadeCurve: String = "easeIn" {
+    didSet {
+      updateBlur()
+    }
+  }
+
   @objc public var blurTypeString: String = "regular" {
     didSet {
       updateBlur()
@@ -89,7 +95,8 @@ import UIKit
       maxBlurRadius: CGFloat(blurAmount),
       direction: blurDirection,
       startOffset: CGFloat(startOffset),
-      blurStyle: blurStyle
+      blurStyle: blurStyle,
+      fadeCurve: VariableBlurFadeCurve(fromString: fadeCurve)
     )
 
     variableBlur.translatesAutoresizingMaskIntoConstraints = false
@@ -127,7 +134,8 @@ import UIKit
       maxBlurRadius: CGFloat(blurAmount),
       direction: blurDirection,
       startOffset: CGFloat(startOffset),
-      blurStyle: blurStyle
+      blurStyle: blurStyle,
+      fadeCurve: VariableBlurFadeCurve(fromString: fadeCurve)
     )
     variableBlurView.setTint(materialTint)
 
