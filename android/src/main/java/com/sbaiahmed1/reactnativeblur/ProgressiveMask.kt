@@ -36,10 +36,8 @@ internal object ProgressiveMask {
   const val TINT_STOPS = 9
   private const val CENTER_FADE = 0.2f
   private val TINT_POSITIONS = FloatArray(TINT_STOPS) { it / (TINT_STOPS - 1f) }
-  private val TINT_ALPHAS = FloatArray(TINT_STOPS) { TINT_POSITIONS[it] * TINT_POSITIONS[it] * TINT_POSITIONS[it] }
-  private val TINT_ALPHAS_OUT = TINT_ALPHAS.reversedArray()
-  private val TINT_ALPHAS_SMOOTH = FloatArray(TINT_STOPS) { FadeCurve.SMOOTH.alpha(TINT_POSITIONS[it]) }
-  private val TINT_ALPHAS_SMOOTH_OUT = TINT_ALPHAS_SMOOTH.reversedArray()
+  private val TINT_RISING = FadeCurve.entries.associateWith { c -> FloatArray(TINT_STOPS) { c.alpha(TINT_POSITIONS[it]) } }
+  private val TINT_FALLING = TINT_RISING.mapValues { it.value.reversedArray() }
 
   /** The blurAmount at which the tint reaches full strength, so a view at 0 draws no tint. */
   const val TINT_FULL_AMOUNT = 10f
@@ -62,8 +60,8 @@ internal object ProgressiveMask {
   ): MaskSpec {
     val line = spec(direction, startOffset, width, height)
     val center = direction == "center"
-    val rising = if (curve == FadeCurve.SMOOTH) TINT_ALPHAS_SMOOTH else TINT_ALPHAS
-    val falling = if (curve == FadeCurve.SMOOTH) TINT_ALPHAS_SMOOTH_OUT else TINT_ALPHAS_OUT
+    val rising = TINT_RISING.getValue(curve)
+    val falling = TINT_FALLING.getValue(curve)
     if (!center && direction != "edges") {
       if (startOffset >= 1f) return line
       return line.copy(alphas = rising, positions = TINT_POSITIONS)

@@ -22,11 +22,7 @@ internal object ProgressiveBands {
   fun weight(nodeSigma: Float): Float = ((nodeSigma - 0.5f) / 0.5f).coerceIn(0f, 1f)
 
   /** Where the iOS curve reaches the capped plateau sigma, 1 while the plateau is not capped. */
-  fun reach(amount: Float): Float {
-    val target = DP_PER_AMOUNT * sanitized(amount)
-    if (target <= CAP_DP) return 1f
-    return Math.cbrt((CAP_DP / target).toDouble()).toFloat()
-  }
+  fun reach(amount: Float): Float = Math.cbrt(capFraction(amount).toDouble()).toFloat()
 
   /** The capped plateau sigma as a fraction of the sigma [amount] asks for. */
   fun capFraction(amount: Float): Float {
@@ -35,9 +31,10 @@ internal object ProgressiveBands {
   }
 
   /** Where band [k] is fully drawn with [curve]: where the curve reaches the band's sigma, 2^-k of the plateau. */
-  fun opaqueFrom(k: Int, amount: Float, curve: FadeCurve): Float =
-    if (curve == FadeCurve.EASE_IN) opaqueFrom(k, reach(amount))
-    else curve.inverse(capFraction(amount) * Math.pow(2.0, -k.toDouble()).toFloat())
+  fun onset(k: Int, amount: Float, curve: FadeCurve): Float = when (curve) {
+    FadeCurve.EASE_IN -> opaqueFrom(k, reach(amount))
+    FadeCurve.SMOOTH -> FadeCurve.smoothInverse(capFraction(amount) * Math.pow(2.0, -k.toDouble()).toFloat())
+  }
 
   /** The plateau sigma in view px, 0 for an amount of 0 or less. */
   fun plateauSigmaPx(amount: Float, density: Float): Float {
@@ -88,31 +85,29 @@ internal object ProgressiveBands {
    * at each of them. The cubic onsets are only 2^(1/3) apart, so a straight crossfade is enough there.
    * The smoothstep onsets near the plateau are far apart (0.5 to 1 for the strongest band), and a straight
    * crossfade would draw a 60/40 mix at t = 0.8, where the curve asks for 0.9 of the plateau. So SMOOTH
-   * adds [INNER_STOPS] stops, at which the band alpha follows log2 of the sigma the curve asks for.
+   * adds [inner] stops, at which the band alpha follows log2 of the sigma the curve asks for.
    */
   private class Ramp(private val amount: Float, private val curve: FadeCurve) {
     private val cap = capFraction(amount)
 
-    fun onset(k: Int): Float = opaqueFrom(k, amount, curve)
+    /** Stops inside each band: 3 for SMOOTH, none for EASE_IN, whose straight crossfade is close enough. */
+    private val inner = if (curve == FadeCurve.SMOOTH) 3 else 0
+
+    fun onset(k: Int): Float = ProgressiveBands.onset(k, amount, curve)
 
     fun ts(k: Int): FloatArray {
-      if (curve == FadeCurve.EASE_IN) return floatArrayOf(onset(k + 1), onset(k))
       val base = cap * Math.pow(2.0, -(k + 1).toDouble()).toFloat()
-      return FloatArray(INNER_STOPS + 2) {
+      return FloatArray(inner + 2) {
         when (it) {
           0 -> onset(k + 1)
-          INNER_STOPS + 1 -> onset(k)
-          else -> curve.inverse(base * Math.pow(2.0, it / (INNER_STOPS + 1.0)).toFloat())
+          inner + 1 -> onset(k)
+          else -> FadeCurve.smoothInverse(base * Math.pow(2.0, it / (inner + 1.0)).toFloat())
         }
       }
     }
 
-    fun alphas(w: Float): FloatArray =
-      if (curve == FadeCurve.EASE_IN) floatArrayOf(0f, w)
-      else FloatArray(INNER_STOPS + 2) { w * it / (INNER_STOPS + 1f) }
+    fun alphas(w: Float) = FloatArray(inner + 2) { w * it / (inner + 1f) }
   }
-
-  private const val INNER_STOPS = 3
 
   private fun edgeStops(k: Int, w: Float, ramp: Ramp): Pair<FloatArray, FloatArray> =
     floatArrayOf(0f) + ramp.ts(k) + 1f to floatArrayOf(0f) + ramp.alphas(w) + w
