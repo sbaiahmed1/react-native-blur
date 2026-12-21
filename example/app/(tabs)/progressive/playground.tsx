@@ -29,6 +29,8 @@ const FADE_CURVES = [
   'smooth',
 ] as const satisfies readonly ProgressiveBlurFadeCurve[];
 
+const FADE_CURVE_LABELS = { easeIn: 'Ease in', smooth: 'Smooth' };
+
 const DIRECTION_LABELS = {
   blurredTopClearBottom: 'Top',
   blurredBottomClearTop: 'Bottom',
@@ -110,6 +112,7 @@ export default function ProgressivePlayground() {
           label="fadeCurve"
           value={fadeCurve}
           options={FADE_CURVES}
+          labels={FADE_CURVE_LABELS}
           onChange={setFadeCurve}
         />,
         <Slider
