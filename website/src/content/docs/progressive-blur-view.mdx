@@ -123,6 +123,8 @@ How much of the full blur is left at each point of the fade, measured from the b
 | `'easeIn'` | 73% | 51% | 34% | 13% | 3% | 0% |
 | `'smooth'` | 97% | 90% | 78% | 50% | 22% | 3% |
 
+iOS follows these values exactly. Android 12 and later and the web build the fade from a few blur steps, so they follow the curve closely but not exactly.
+
 <EnumTable rows={progressiveBlurFadeCurveValues} />
 
 ## Blur strength on each platform

@@ -243,9 +243,9 @@ class ProgressiveBandsTest {
   }
 
   @Test fun smoothReachAtTheCap() {
-    assertEquals(0.4867f, ProgressiveBands.reach(100f, FadeCurve.SMOOTH), 0.0005f)
-    assertEquals(1f, ProgressiveBands.reach(48f, FadeCurve.SMOOTH), 0.0001f)
-    assertEquals(ProgressiveBands.reach(100f), ProgressiveBands.reach(100f, FadeCurve.EASE_IN), 0f)
+    assertEquals(0.4867f, ProgressiveBands.opaqueFrom(0, 100f, FadeCurve.SMOOTH), 0.0005f)
+    assertEquals(1f, ProgressiveBands.opaqueFrom(0, 48f, FadeCurve.SMOOTH), 0.0001f)
+    assertEquals(ProgressiveBands.reach(100f), ProgressiveBands.opaqueFrom(0, 100f, FadeCurve.EASE_IN), 0f)
   }
 
   @Test fun defaultBandsAreTheEaseInBands() {

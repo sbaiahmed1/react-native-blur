@@ -28,10 +28,6 @@ internal object ProgressiveBands {
     return Math.cbrt((CAP_DP / target).toDouble()).toFloat()
   }
 
-  /** Where [curve] reaches the capped plateau sigma, 1 while the plateau is not capped. */
-  fun reach(amount: Float, curve: FadeCurve): Float =
-    if (curve == FadeCurve.EASE_IN) reach(amount) else curve.inverse(capFraction(amount))
-
   /** The capped plateau sigma as a fraction of the sigma [amount] asks for. */
   fun capFraction(amount: Float): Float {
     val target = DP_PER_AMOUNT * sanitized(amount)
