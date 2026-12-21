@@ -63,15 +63,9 @@ export function fadeAlpha(curve: ProgressiveBlurFadeCurve, t: number): number {
   return curve === 'smooth' ? t * t * (3 - 2 * t) : t * t * t;
 }
 
-/** The `t` at which `fadeAlpha(curve, t)` equals `y`. */
-export function fadeInverse(
-  curve: ProgressiveBlurFadeCurve,
-  y: number
-): number {
-  const v = clamp(y, 0, 1);
-  return curve === 'smooth'
-    ? 0.5 - Math.sin(Math.asin(1 - 2 * v) / 3)
-    : Math.cbrt(v);
+/** The `t` at which `fadeAlpha('smooth', t)` equals `y`. */
+function smoothInverse(y: number): number {
+  return 0.5 - Math.sin(Math.asin(1 - 2 * clamp(y, 0, 1)) / 3);
 }
 
 /** Formats a number for CSS without float noise (2 decimals max). */
@@ -189,8 +183,23 @@ const maskForLayer = (
   // so the bands start at 0, 0.5, 0.67, 0.78 and 0.85 of the fade.
   const edge = (span: number, j: number): number => {
     if (fadeCurve !== 'smooth') return (span * j) / n;
-    return j >= n ? span : span * (1 - fadeInverse('smooth', 2 ** -j));
+    return j >= n ? span : span * (1 - smoothInverse(2 ** -j));
   };
+  // A straight crossfade inside a band is close enough for 'easeIn', whose
+  // bands are narrow. The smoothstep bands near the plateau are wide (0 to 0.5
+  // of the fade for the strongest one), so 'smooth' adds 3 stops inside band j,
+  // as Android does: at each one the mask alpha follows log2 of the sigma the
+  // curve asks for. Each stop is [distance from the blurred side, alpha],
+  // ordered from the blurred side.
+  const innerStops = (span: number, j: number): Array<[number, number]> =>
+    fadeCurve !== 'smooth'
+      ? []
+      : [3, 2, 1].map((i) => [
+          span * (1 - smoothInverse(2 ** -(j + 1 - i / 4))),
+          i / 4,
+        ]);
+  const stop = (alpha: number, at: number): string =>
+    `rgba(0, 0, 0, ${alpha}) ${pct(at)}`;
 
   if (direction === 'blurredCenterClearTopAndBottom') {
     // Same geometry as the native backends: a clear inset of `startOffset` at
@@ -202,11 +211,16 @@ const maskForLayer = (
     const q = (j: number) => 30 - inset * 100 + edge(20, j);
     const inner = q(n - layer);
     const outer = q(n - layer + 1);
-    return (
-      `linear-gradient(to bottom, transparent ${pct(50 - outer)}, ` +
-      `black ${pct(50 - inner)}, black ${pct(50 + inner)}, ` +
-      `transparent ${pct(50 + outer)})`
-    );
+    const ramp = innerStops(20, n - layer);
+    const toCenter = (d: number) => 30 - inset * 100 + d;
+    return `linear-gradient(to bottom, ${[
+      `transparent ${pct(50 - outer)}`,
+      ...[...ramp].reverse().map(([d, a]) => stop(a, 50 - toCenter(d))),
+      `black ${pct(50 - inner)}`,
+      `black ${pct(50 + inner)}`,
+      ...ramp.map(([d, a]) => stop(a, 50 + toCenter(d))),
+      `transparent ${pct(50 + outer)}`,
+    ].join(', ')})`;
   }
 
   if (direction === 'blurredTopAndBottomClearCenter') {
@@ -214,10 +228,17 @@ const maskForLayer = (
     const inset = Math.min(startOffset, 0.3) * 100;
     const solidEnd = inset + edge(20, n - layer);
     const fadeEnd = inset + edge(20, n - layer + 1);
-    return (
-      `linear-gradient(to bottom, black 0%, black ${pct(solidEnd)}, transparent ${pct(fadeEnd)}, ` +
-      `transparent ${pct(100 - fadeEnd)}, black ${pct(100 - solidEnd)}, black 100%)`
-    );
+    const ramp = innerStops(20, n - layer);
+    return `linear-gradient(to bottom, ${[
+      'black 0%',
+      `black ${pct(solidEnd)}`,
+      ...ramp.map(([d, a]) => stop(a, inset + d)),
+      `transparent ${pct(fadeEnd)}`,
+      `transparent ${pct(100 - fadeEnd)}`,
+      ...[...ramp].reverse().map(([d, a]) => stop(a, 100 - inset - d)),
+      `black ${pct(100 - solidEnd)}`,
+      'black 100%',
+    ].join(', ')})`;
   }
 
   // Band edges measured from the blurred edge (0%).
@@ -226,7 +247,13 @@ const maskForLayer = (
   const axis = axisFor(direction);
   const solidEnd = boundary(n - layer);
   const fadeEnd = boundary(n - layer + 1);
-  return `linear-gradient(${axis}, black 0%, black ${pct(solidEnd)}, transparent ${pct(fadeEnd)})`;
+  const ramp = innerStops((1 - startOffset) * 100, n - layer);
+  return `linear-gradient(${axis}, ${[
+    'black 0%',
+    `black ${pct(solidEnd)}`,
+    ...ramp.map(([d, a]) => stop(a, startOffset * 100 + d)),
+    `transparent ${pct(fadeEnd)}`,
+  ].join(', ')})`;
 };
 
 /**
@@ -238,7 +265,8 @@ const maskForLayer = (
  *
  * `blurAmount` sets the plateau blur as on iOS: `PROGRESSIVE_SIGMA_PER_AMOUNT`
  * px of sigma per unit, capped at `PROGRESSIVE_CAP` px. `fadeCurve` 'smooth'
- * moves the band edges so the radius follows the smoothstep.
+ * moves the band edges and adds stops inside each band so the radius follows
+ * the smoothstep.
  */
 export function getProgressiveLayers(
   direction: ProgressiveBlurDirection,

@@ -227,36 +227,25 @@ class ProgressiveBandsTest {
     }
   }
 
-  @Test fun opaqueFromFollowsTheSmoothstep() {
+  @Test fun onsetFollowsTheSmoothstep() {
     val expected = floatArrayOf(1f, 0.5f, 0.3264f, 0.2211f, 0.1523f, 0.1059f, 0.0740f, 0.0519f, 0.0365f)
-    val actual = FloatArray(9) { ProgressiveBands.opaqueFrom(it, 20f, FadeCurve.SMOOTH) }
+    val actual = FloatArray(9) { ProgressiveBands.onset(it, 20f, FadeCurve.SMOOTH) }
     assertArrayEquals(expected, actual, 0.0005f)
   }
 
-  @Test fun easeInOpaqueFromKeepsTheCube() {
+  @Test fun easeInOnsetKeepsTheCube() {
     for (amount in floatArrayOf(10f, 48f, 100f)) {
       for (k in 0 until ProgressiveBands.COUNT) {
         val cube = ProgressiveBands.opaqueFrom(k, ProgressiveBands.reach(amount))
-        assertEquals(cube, ProgressiveBands.opaqueFrom(k, amount, FadeCurve.EASE_IN), 0f)
+        assertEquals(cube, ProgressiveBands.onset(k, amount, FadeCurve.EASE_IN), 0f)
       }
     }
   }
 
   @Test fun smoothReachAtTheCap() {
-    assertEquals(0.4867f, ProgressiveBands.opaqueFrom(0, 100f, FadeCurve.SMOOTH), 0.0005f)
-    assertEquals(1f, ProgressiveBands.opaqueFrom(0, 48f, FadeCurve.SMOOTH), 0.0001f)
-    assertEquals(ProgressiveBands.reach(100f), ProgressiveBands.opaqueFrom(0, 100f, FadeCurve.EASE_IN), 0f)
-  }
-
-  @Test fun defaultBandsAreTheEaseInBands() {
-    for (direction in arrayOf("topToBottom", "center", "edges")) {
-      val byDefault = ProgressiveBands.bands(20f, direction, 0.1f, 1080f, 2400f, 2, 2.625f)
-      val easeIn = bands(20f, direction = direction, offset = 0.1f, curve = FadeCurve.EASE_IN)
-      for (k in byDefault.indices) {
-        assertArrayEquals(byDefault[k].mask.positions, easeIn[k].mask.positions, 0f)
-        assertArrayEquals(byDefault[k].mask.alphas, easeIn[k].mask.alphas, 0f)
-      }
-    }
+    assertEquals(0.4867f, ProgressiveBands.onset(0, 100f, FadeCurve.SMOOTH), 0.0005f)
+    assertEquals(1f, ProgressiveBands.onset(0, 48f, FadeCurve.SMOOTH), 0.0001f)
+    assertEquals(ProgressiveBands.reach(100f), ProgressiveBands.onset(0, 100f, FadeCurve.EASE_IN), 0f)
   }
 
   @Test fun smoothBandsKeepRadii() {

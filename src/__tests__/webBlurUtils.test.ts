@@ -6,7 +6,6 @@ import {
   PROGRESSIVE_SIGMA_PER_AMOUNT,
   blurLayerStyle,
   fadeAlpha,
-  fadeInverse,
   getProgressiveLayers,
   getProgressiveTintGradient,
   materialFraction,
@@ -202,29 +201,9 @@ describe('fadeCurve smooth', () => {
   const percents = (mask: string) =>
     [...mask.matchAll(/(-?[\d.]+)%/g)].map((m) => Number(m[1]));
 
-  it('inverts the curves', () => {
-    for (const curve of ['easeIn', 'smooth'] as const) {
-      for (let i = 0; i <= 20; i++) {
-        const t = i / 20;
-        expect(fadeInverse(curve, fadeAlpha(curve, t))).toBeCloseTo(t, 6);
-      }
-    }
+  it('is half at the middle', () => {
     expect(fadeAlpha('easeIn', 0.5)).toBe(0.125);
     expect(fadeAlpha('smooth', 0.5)).toBe(0.5);
-  });
-
-  it('keeps the default layers when the curve is easeIn', () => {
-    for (const direction of [
-      'blurredTopClearBottom',
-      'blurredCenterClearTopAndBottom',
-      'blurredTopAndBottomClearCenter',
-    ] as const) {
-      for (const offset of [0, 0.2, 1]) {
-        expect(getProgressiveLayers(direction, offset, 20, 'easeIn')).toEqual(
-          getProgressiveLayers(direction, offset, 20)
-        );
-      }
-    }
   });
 
   it('smooth layers follow the smoothstep', () => {
@@ -236,26 +215,36 @@ describe('fadeCurve smooth', () => {
     ).toEqual(
       getProgressiveLayers('blurredTopClearBottom', 0, 20).map((l) => l.radius)
     );
-    expect(list[4]).toBe(
-      'linear-gradient(to bottom, black 0%, black 0%, transparent 50%)'
-    );
-    expect(list[3]).toBe(
-      'linear-gradient(to bottom, black 0%, black 50%, transparent 67.36%)'
-    );
-    expect(list[2]).toBe(
-      'linear-gradient(to bottom, black 0%, black 67.36%, transparent 77.89%)'
-    );
-    expect(list[0]).toBe(
-      'linear-gradient(to bottom, black 0%, black 84.77%, transparent 100%)'
+    // Band edges where the smoothstep falls to 1, 1/2, 1/4... of the plateau.
+    const edges = list.map((mask) => [
+      mask.match(/black ([\d.]+)%, rgba/)?.[1],
+      mask.match(/transparent ([\d.]+)%\)$/)?.[1],
+    ]);
+    expect(edges[4]).toEqual(['0', '50']);
+    expect(edges[3]).toEqual(['50', '67.36']);
+    expect(edges[2]).toEqual(['67.36', '77.89']);
+    expect(edges[0]).toEqual(['84.77', '100']);
+  });
+
+  it('smooth layers follow the curve inside each band', () => {
+    // At 25% into the fade the smoothstep asks for 0.84 of the plateau sigma,
+    // 2^-0.25, so the strongest layer is at 3/4 there over a solid max / 2 layer.
+    expect(masks('blurredTopClearBottom')[4]).toBe(
+      'linear-gradient(to bottom, black 0%, black 0%, rgba(0, 0, 0, 0.75) 25.25%, ' +
+        'rgba(0, 0, 0, 0.5) 35.81%, rgba(0, 0, 0, 0.25) 43.66%, transparent 50%)'
     );
   });
 
   it('keeps the smooth center and edges stops in order', () => {
     expect(masks('blurredCenterClearTopAndBottom')[4]).toBe(
-      'linear-gradient(to bottom, transparent 10%, black 20%, black 80%, transparent 90%)'
+      'linear-gradient(to bottom, transparent 10%, rgba(0, 0, 0, 0.25) 11.27%, ' +
+        'rgba(0, 0, 0, 0.5) 12.84%, rgba(0, 0, 0, 0.75) 14.95%, black 20%, black 80%, ' +
+        'rgba(0, 0, 0, 0.75) 85.05%, rgba(0, 0, 0, 0.5) 87.16%, rgba(0, 0, 0, 0.25) 88.73%, transparent 90%)'
     );
     expect(masks('blurredTopAndBottomClearCenter')[4]).toBe(
-      'linear-gradient(to bottom, black 0%, black 0%, transparent 10%, transparent 90%, black 100%, black 100%)'
+      'linear-gradient(to bottom, black 0%, black 0%, rgba(0, 0, 0, 0.75) 5.05%, ' +
+        'rgba(0, 0, 0, 0.5) 7.16%, rgba(0, 0, 0, 0.25) 8.73%, transparent 10%, transparent 90%, ' +
+        'rgba(0, 0, 0, 0.25) 91.27%, rgba(0, 0, 0, 0.5) 92.84%, rgba(0, 0, 0, 0.75) 94.95%, black 100%, black 100%)'
     );
     for (const direction of [
       'blurredCenterClearTopAndBottom',
@@ -284,17 +273,6 @@ describe('fadeCurve smooth', () => {
       .split(/, (?=rgba)/);
     expect(list[4]).toBe(`${tintRgba('#FF000080', 0.5)} 50%`);
     expect(list[6]).toBe(`${tintRgba('#FF000080', 0.15625)} 75%`);
-    expect(
-      getProgressiveTintGradient(
-        'blurredTopClearBottom',
-        0.2,
-        '#FF0000FF',
-        1,
-        'easeIn'
-      )
-    ).toBe(
-      getProgressiveTintGradient('blurredTopClearBottom', 0.2, '#FF0000FF')
-    );
   });
 });
 

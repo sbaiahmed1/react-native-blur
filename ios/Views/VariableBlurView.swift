@@ -411,20 +411,18 @@ open class VariableBlurView: UIVisualEffectView {
     let startEdge = max(min(edgeOffset, 0.3), blurredEdges ? 0 : 0.01)
     let outer: CGFloat = blurredEdges ? 1 : 0
     let steps = 8
-    // The rise from clear into the plateau. The default keeps t * t * t, as before.
-    let rise: (CGFloat) -> CGFloat = fadeCurve == .easeIn ? { t in t * t * t } : fadeCurve.alpha
 
     var locations: [CGFloat] = [0]
     var alphas: [CGFloat] = [outer]
     for k in 0...steps {
       let t = CGFloat(k) / CGFloat(steps)
       locations.append(startEdge + 0.2 * t)
-      alphas.append(blurredEdges ? fadeCurve.alpha(1 - t) : rise(t))
+      alphas.append(blurredEdges ? fadeCurve.alpha(1 - t) : fadeCurve.alpha(t))
     }
     for k in 0...steps {
       let t = CGFloat(k) / CGFloat(steps)
       locations.append((0.8 - startEdge) + 0.2 * t)
-      alphas.append(blurredEdges ? rise(t) : fadeCurve.alpha(1 - t))
+      alphas.append(blurredEdges ? fadeCurve.alpha(t) : fadeCurve.alpha(1 - t))
     }
     locations.append(1)
     alphas.append(outer)

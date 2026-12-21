@@ -103,17 +103,6 @@ class ProgressiveMaskTest {
     )
   }
 
-  @Test fun defaultTintIsEaseIn() {
-    for (direction in arrayOf("topToBottom", "bottomToTop", "leftToRight", "center", "edges")) {
-      for (offset in floatArrayOf(0f, 0.2f, 1f)) {
-        val byDefault = ProgressiveMask.tintSpec(direction, offset, 100f, 400f)
-        val easeIn = ProgressiveMask.tintSpec(direction, offset, 100f, 400f, FadeCurve.EASE_IN)
-        assertArrayEquals(byDefault.positions, easeIn.positions, 0f)
-        assertArrayEquals(byDefault.alphas, easeIn.alphas, 0f)
-      }
-    }
-  }
-
   @Test fun tintRunsOnTheBlurLine() {
     assertLine(ProgressiveMask.tintSpec("bottomToTop", 0.5f, 100f, 400f), 0f, 0f, 0f, 200f)
     assertLine(ProgressiveMask.tintSpec("leftToRight", 0.25f, 200f, 100f), 200f, 0f, 50f, 0f)

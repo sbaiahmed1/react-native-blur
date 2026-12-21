@@ -30,14 +30,12 @@ class FadeCurveTest {
     }
   }
 
-  @Test fun inverseUndoesAlpha() {
-    for (curve in FadeCurve.values()) {
-      for (i in 0..100) {
-        val t = i / 100f
-        assertEquals("$curve $t", t, curve.inverse(curve.alpha(t)), 0.0005f)
-      }
-      assertEquals(0f, curve.inverse(-1f), 0.0001f)
-      assertEquals(1f, curve.inverse(2f), 0.0001f)
+  @Test fun smoothInverseUndoesAlpha() {
+    for (i in 0..100) {
+      val t = i / 100f
+      assertEquals("$t", t, FadeCurve.smoothInverse(FadeCurve.SMOOTH.alpha(t)), 0.0005f)
     }
+    assertEquals(0f, FadeCurve.smoothInverse(-1f), 0.0001f)
+    assertEquals(1f, FadeCurve.smoothInverse(2f), 0.0001f)
   }
 }
