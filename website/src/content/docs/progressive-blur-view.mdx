@@ -11,7 +11,7 @@ import CompatTable from '../../components/CompatTable.astro';
 import EnumTable from '../../components/EnumTable.astro';
 import PropsTable from '../../components/PropsTable.astro';
 import { progressiveBlurViewProps } from '../props-data/progressive-blur-view';
-import { progressiveBlurDirectionValues } from '../props-data/enums';
+import { progressiveBlurDirectionValues, progressiveBlurFadeCurveValues } from '../props-data/enums';
 
 `ProgressiveBlurView` draws a blur that fades from its strongest at one edge to clear at the other. iOS draws it with a variable blur filter, Android 12 and later on the GPU, and the web with CSS `backdrop-filter`.
 
@@ -108,9 +108,28 @@ A blur over the bottom of an article hides the rest until the reader unlocks it:
 - For the center direction, it moves the start of the fade in from both edges, up to 0.3. That shortens the blurred middle, so `0` gives the longest one.
 - For the top and bottom direction, it sets the fully blurred band at each edge, up to 0.3.
 
+## Fade curve
+
+`fadeCurve` sets how the blur strength changes across the fade. The default, `'easeIn'`, loses half of the blur in the first 20% of the fade. With a small `blurAmount`, the blur then ends a few points past the fully blurred part and reads as a hard edge. `'smooth'` keeps most of the blur near the fully blurred part and lets it go slowly, so the edge stays soft:
+
+```tsx
+<ProgressiveBlurView blurAmount={4} fadeCurve="smooth" style={{ height: 120 }} />
+```
+
+How much of the full blur is left at each point of the fade, measured from the blurred side:
+
+| Into the fade | 10% | 20% | 30% | 50% | 70% | 90% |
+| --- | --- | --- | --- | --- | --- | --- |
+| `'easeIn'` | 73% | 51% | 34% | 13% | 3% | 0% |
+| `'smooth'` | 97% | 90% | 78% | 50% | 22% | 3% |
+
+iOS follows these values closely, within about 1 point. Android 12 and later build the fade from a few blur steps, so they follow the curve closely but not exactly. The web does the same for `'smooth'`. With `'easeIn'`, the web keeps a light blur further into the fade: about a fifth of it at 50%, and a few percent at 90%.
+
+<EnumTable rows={progressiveBlurFadeCurveValues} />
+
 ## Blur strength on each platform
 
-iOS, Android 12 and later and the web blur about as strongly at the same `blurAmount` up to 48. Past 48, the strongest blur on Android and the web stays where it is at 48. Android 11 and earlier draw one blur and fade it out with a mask, so the same `blurAmount` gives a lighter blur there. On those versions the center direction also blurs at about a third of `blurAmount`.
+iOS, Android 12 and later and the web blur about as strongly at the same `blurAmount` up to 48. Past 48, the strongest blur on Android and the web stays where it is at 48. Android 11 and earlier draw one blur and fade it out with a mask, so the same `blurAmount` gives a lighter blur there. On those versions the center direction also blurs at about a third of `blurAmount`, and only the tint follows `fadeCurve`.
 
 ## On Android
 

@@ -32,6 +32,8 @@ export type ProgressiveBlurDirection =
   | 'blurredRightToClearLeft'
   | 'blurredTopAndBottomClearCenter';
 
+export type ProgressiveBlurFadeCurve = 'easeIn' | 'smooth';
+
 export interface NativeProps extends ViewProps {
   blurAmount?: CodegenTypes.WithDefault<CodegenTypes.Double, 20.0>;
   blurType?: CodegenTypes.WithDefault<BlurType, 'regular'>;
@@ -41,6 +43,7 @@ export interface NativeProps extends ViewProps {
     'blurredTopClearBottom'
   >;
   startOffset?: CodegenTypes.WithDefault<CodegenTypes.Double, 0.0>;
+  fadeCurve?: CodegenTypes.WithDefault<ProgressiveBlurFadeCurve, 'easeIn'>;
   // Android only.
   androidFallback?: ColorValue;
   reducedTransparencyFallbackColor?: ColorValue;

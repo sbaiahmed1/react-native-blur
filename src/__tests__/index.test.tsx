@@ -172,6 +172,22 @@ describe('wrapper rendering', () => {
     act(() => progressive.unmount());
   });
 
+  it('passes fadeCurve to the native progressive view, easeIn by default', () => {
+    const byDefault = render(<ProgressiveBlurView />);
+    expect(
+      byDefault.root.findAllByType(ReactNativeProgressiveBlurView)[0]?.props
+        .fadeCurve
+    ).toBe('easeIn');
+    act(() => byDefault.unmount());
+
+    const smooth = render(<ProgressiveBlurView fadeCurve="smooth" />);
+    expect(
+      smooth.root.findAllByType(ReactNativeProgressiveBlurView)[0]?.props
+        .fadeCurve
+    ).toBe('smooth');
+    act(() => smooth.unmount());
+  });
+
   it('passes androidFallback through to the native views', () => {
     const cases = [
       {

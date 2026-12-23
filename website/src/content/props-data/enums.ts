@@ -41,3 +41,14 @@ export const progressiveBlurDirectionValues: { value: string; description: strin
     description: 'Blurs the top and bottom edges and fades to clear in the middle.',
   },
 ];
+
+export const progressiveBlurFadeCurveValues: { value: string; description: string }[] = [
+  {
+    value: 'easeIn',
+    description: 'Stays light for most of the fade and gets strong close to the fully blurred part. This is the default.',
+  },
+  {
+    value: 'smooth',
+    description: 'Starts and ends gently and is at half strength in the middle.',
+  },
+];

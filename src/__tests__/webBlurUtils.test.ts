@@ -5,6 +5,7 @@ import {
   PROGRESSIVE_RADIUS_COMPENSATION,
   PROGRESSIVE_SIGMA_PER_AMOUNT,
   blurLayerStyle,
+  fadeAlpha,
   getProgressiveLayers,
   getProgressiveTintGradient,
   materialFraction,
@@ -186,6 +187,92 @@ describe('getProgressiveLayers', () => {
     for (const layer of layers) {
       expect(layer.radius).toBe(0);
     }
+  });
+});
+
+describe('fadeCurve smooth', () => {
+  const masks = (
+    direction: Parameters<typeof getProgressiveLayers>[0],
+    offset = 0
+  ) =>
+    getProgressiveLayers(direction, offset, 20, 'smooth').map(
+      (l) => l.maskImage
+    );
+  const percents = (mask: string) =>
+    [...mask.matchAll(/(-?[\d.]+)%/g)].map((m) => Number(m[1]));
+
+  it('is half at the middle', () => {
+    expect(fadeAlpha('easeIn', 0.5)).toBe(0.125);
+    expect(fadeAlpha('smooth', 0.5)).toBe(0.5);
+  });
+
+  it('smooth layers follow the smoothstep', () => {
+    const list = masks('blurredTopClearBottom');
+    expect(
+      getProgressiveLayers('blurredTopClearBottom', 0, 20, 'smooth').map(
+        (l) => l.radius
+      )
+    ).toEqual(
+      getProgressiveLayers('blurredTopClearBottom', 0, 20).map((l) => l.radius)
+    );
+    // Band edges where the smoothstep falls to 1, 1/2, 1/4... of the plateau.
+    const edges = list.map((mask) => [
+      mask.match(/black ([\d.]+)%, rgba/)?.[1],
+      mask.match(/transparent ([\d.]+)%\)$/)?.[1],
+    ]);
+    expect(edges[4]).toEqual(['0', '50']);
+    expect(edges[3]).toEqual(['50', '67.36']);
+    expect(edges[2]).toEqual(['67.36', '77.89']);
+    expect(edges[0]).toEqual(['84.77', '100']);
+  });
+
+  it('smooth layers follow the curve inside each band', () => {
+    // At 25% into the fade the smoothstep asks for 0.84 of the plateau sigma,
+    // 2^-0.25, so the strongest layer is at 3/4 there over a solid max / 2 layer.
+    expect(masks('blurredTopClearBottom')[4]).toBe(
+      'linear-gradient(to bottom, black 0%, black 0%, rgba(0, 0, 0, 0.75) 25.25%, ' +
+        'rgba(0, 0, 0, 0.5) 35.81%, rgba(0, 0, 0, 0.25) 43.66%, transparent 50%)'
+    );
+  });
+
+  it('keeps the smooth center and edges stops in order', () => {
+    expect(masks('blurredCenterClearTopAndBottom')[4]).toBe(
+      'linear-gradient(to bottom, transparent 10%, rgba(0, 0, 0, 0.25) 11.27%, ' +
+        'rgba(0, 0, 0, 0.5) 12.84%, rgba(0, 0, 0, 0.75) 14.95%, black 20%, black 80%, ' +
+        'rgba(0, 0, 0, 0.75) 85.05%, rgba(0, 0, 0, 0.5) 87.16%, rgba(0, 0, 0, 0.25) 88.73%, transparent 90%)'
+    );
+    expect(masks('blurredTopAndBottomClearCenter')[4]).toBe(
+      'linear-gradient(to bottom, black 0%, black 0%, rgba(0, 0, 0, 0.75) 5.05%, ' +
+        'rgba(0, 0, 0, 0.5) 7.16%, rgba(0, 0, 0, 0.25) 8.73%, transparent 10%, transparent 90%, ' +
+        'rgba(0, 0, 0, 0.25) 91.27%, rgba(0, 0, 0, 0.5) 92.84%, rgba(0, 0, 0, 0.75) 94.95%, black 100%, black 100%)'
+    );
+    for (const direction of [
+      'blurredCenterClearTopAndBottom',
+      'blurredTopAndBottomClearCenter',
+    ] as const) {
+      for (const offset of [0, 0.1, 0.3]) {
+        for (const mask of masks(direction, offset)) {
+          const p = percents(mask);
+          for (let i = 1; i < p.length; i++) {
+            expect(p[i]).toBeGreaterThanOrEqual(p[i - 1] ?? 0);
+          }
+        }
+      }
+    }
+  });
+
+  it('smooth tint is half at the middle', () => {
+    const list = getProgressiveTintGradient(
+      'blurredTopClearBottom',
+      0,
+      '#FF000080',
+      1,
+      'smooth'
+    )
+      .replace(/^linear-gradient\([^,]+, /, '')
+      .split(/, (?=rgba)/);
+    expect(list[4]).toBe(`${tintRgba('#FF000080', 0.5)} 50%`);
+    expect(list[6]).toBe(`${tintRgba('#FF000080', 0.15625)} 75%`);
   });
 });
 

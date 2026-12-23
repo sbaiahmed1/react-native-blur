@@ -15,6 +15,7 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
   private var blurAmount = BlurRadius.DEFAULT_AMOUNT
   private var direction = "topToBottom"
   private var startOffset = 0f
+  private var fadeCurve = FadeCurve.EASE_IN
   private var blurType = "regular"
   private var materialTint: Int? = null
   private var overlayColor = Color.TRANSPARENT
@@ -37,7 +38,7 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
   // Each band is a blur masked to its part of the fade, drawn over the weaker ones.
   private fun createBlurEffect(): RenderEffect {
     val bands = ProgressiveBands.bands(
-      blurAmount, direction, startOffset, width.toFloat(), height.toFloat(), backdropScale, density
+      blurAmount, direction, startOffset, width.toFloat(), height.toFloat(), backdropScale, density, fadeCurve
     )
     var stack: RenderEffect? = null
     for (band in bands.asReversed()) {
@@ -69,7 +70,7 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
   }
 
   private fun tintSpec(): MaskSpec =
-    ProgressiveMask.tintSpec(direction, startOffset, width.toFloat(), height.toFloat())
+    ProgressiveMask.tintSpec(direction, startOffset, width.toFloat(), height.toFloat(), fadeCurve)
 
   private fun updateMask() {
     overlayColor = ProgressiveMask.tintColor(materialTint, blurType, blurAmount)
@@ -115,6 +116,12 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
 
   override fun setStartOffset(offset: Float) {
     startOffset = offset.coerceIn(0f, 1f)
+    markEffectDirty()
+    updateMask()
+  }
+
+  override fun setFadeCurve(curve: String) {
+    fadeCurve = FadeCurve.fromString(curve)
     markEffectDirty()
     updateMask()
   }

@@ -12,8 +12,9 @@ class ProgressiveBandsTest {
     direction: String = "topToBottom",
     offset: Float = 0f,
     scale: Int = 2,
-    density: Float = 2.625f
-  ) = ProgressiveBands.bands(amount, direction, offset, 1080f, 2400f, scale, density)
+    density: Float = 2.625f,
+    curve: FadeCurve = FadeCurve.EASE_IN
+  ) = ProgressiveBands.bands(amount, direction, offset, 1080f, 2400f, scale, density, curve)
 
   private fun assertLine(spec: MaskSpec, x0: Float, y0: Float, x1: Float, y1: Float) {
     assertEquals(x0, spec.x0, 0.001f)
@@ -221,6 +222,76 @@ class ProgressiveBandsTest {
           }
           previous = weights
           step++
+        }
+      }
+    }
+  }
+
+  @Test fun onsetFollowsTheSmoothstep() {
+    val expected = floatArrayOf(1f, 0.5f, 0.3264f, 0.2211f, 0.1523f, 0.1059f, 0.0740f, 0.0519f, 0.0365f)
+    val actual = FloatArray(9) { ProgressiveBands.onset(it, 20f, FadeCurve.SMOOTH) }
+    assertArrayEquals(expected, actual, 0.0005f)
+  }
+
+  @Test fun easeInOnsetKeepsTheCube() {
+    for (amount in floatArrayOf(10f, 48f, 100f)) {
+      for (k in 0 until ProgressiveBands.COUNT) {
+        val cube = ProgressiveBands.opaqueFrom(k, ProgressiveBands.reach(amount))
+        assertEquals(cube, ProgressiveBands.onset(k, amount, FadeCurve.EASE_IN), 0f)
+      }
+    }
+  }
+
+  @Test fun smoothReachAtTheCap() {
+    assertEquals(0.4867f, ProgressiveBands.onset(0, 100f, FadeCurve.SMOOTH), 0.0005f)
+    assertEquals(1f, ProgressiveBands.onset(0, 48f, FadeCurve.SMOOTH), 0.0001f)
+    assertEquals(ProgressiveBands.reach(100f), ProgressiveBands.onset(0, 100f, FadeCurve.EASE_IN), 0f)
+  }
+
+  @Test fun smoothBandsKeepRadii() {
+    for (amount in floatArrayOf(10f, 20f, 100f)) {
+      val easeIn = bands(amount)
+      val smooth = bands(amount, curve = FadeCurve.SMOOTH)
+      assertEquals(easeIn.size, smooth.size)
+      assertRadii(easeIn.map { it.radius }.toFloatArray(), smooth)
+    }
+  }
+
+  @Test fun smoothEdgeBandStops() {
+    val twenty = bands(20f, curve = FadeCurve.SMOOTH)
+    val p = twenty[0].mask.positions
+    assertEquals(7, p.size)
+    assertEquals(0.5f, p[1], 0.0005f)
+    assertEquals(1f, p[5], 0.0001f)
+    assertArrayEquals(floatArrayOf(0f, 0f, 0.25f, 0.5f, 0.75f, 1f, 1f), twenty[0].mask.alphas, 0.0001f)
+  }
+
+  @Test fun smoothTransitionTracksLog2Sigma() {
+    // Inside a band's fade, the band alpha is log2 of the sigma the smoothstep asks for, from 0 at its own
+    // sigma to 1 at twice it.
+    for (amount in floatArrayOf(20f, 100f)) {
+      val cap = ProgressiveBands.capFraction(amount)
+      bands(amount, curve = FadeCurve.SMOOTH).forEachIndexed { k, band ->
+        val w = weightOf(band)
+        val p = band.mask.positions
+        val a = band.mask.alphas
+        for (i in 1 until p.size - 1) {
+          val sigma = FadeCurve.SMOOTH.alpha(p[i]) / cap * (1 shl k)
+          val expected = w * (1f + (Math.log(sigma.toDouble()) / Math.log(2.0)).toFloat()).coerceIn(0f, 1f)
+          assertEquals("amount $amount band $k stop $i", expected, a[i], 0.002f)
+        }
+      }
+    }
+  }
+
+  @Test fun smoothStopsAreOrdered() {
+    for (direction in arrayOf("topToBottom", "bottomToTop", "leftToRight", "rightToLeft", "center", "edges")) {
+      for (offset in floatArrayOf(0f, 0.3f, 0.5f, 1f)) {
+        for (amount in floatArrayOf(1f, 20f, 100f)) {
+          val label = "$direction offset $offset amount $amount"
+          val list = bands(amount, direction = direction, offset = offset, curve = FadeCurve.SMOOTH)
+          assertOrderedUnitStops(label, list)
+          for (band in list) assertEquals(label, band.mask.positions.size, band.mask.alphas.size)
         }
       }
     }

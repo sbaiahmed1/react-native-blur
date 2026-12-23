@@ -77,6 +77,7 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
     get() = androidFallback?.takeIf { BlurRadius.sigmaPx(currentBlurAmount) > 0f }
   private var currentDirection = "topToBottom"
   private var currentStartOffset = 0.0f
+  private var currentFadeCurve = FadeCurve.EASE_IN
   private var isBlurInitialized: Boolean = false
   private var initRunnable: Runnable? = null
   private var swapRootRunnable: Runnable? = null
@@ -766,6 +767,16 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
   }
 
   /**
+   * Set the fade curve. One fixed blur cannot change its radius across the
+   * fade, so the curve moves the tint only. The blur mask keeps the ramp tuned for #119.
+   */
+  override fun setFadeCurve(curve: String) {
+    currentFadeCurve = FadeCurve.fromString(curve)
+    updateTintShader()
+    invalidate()
+  }
+
+  /**
    * Set the blur type which determines the overlay color.
    * @param type The blur type string (case-insensitive)
    */
@@ -784,7 +795,9 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
 
   private fun updateTintShader() {
     if (width <= 0 || height <= 0) return
-    val spec = ProgressiveMask.tintSpec(currentDirection, currentStartOffset, width.toFloat(), height.toFloat())
+    val spec = ProgressiveMask.tintSpec(
+      currentDirection, currentStartOffset, width.toFloat(), height.toFloat(), currentFadeCurve
+    )
     tintPaint.shader = LinearGradient(
       spec.x0, spec.y0, spec.x1, spec.y1,
       ProgressiveMask.overlayColors(currentOverlayColor, spec.alphas), spec.positions, Shader.TileMode.CLAMP

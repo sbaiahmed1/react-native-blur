@@ -23,4 +23,5 @@ interface BlurViewProps {
 interface ProgressiveBlurViewProps : BlurViewProps {
   fun setDirection(direction: String)
   fun setStartOffset(offset: Float)
+  fun setFadeCurve(curve: String)
 }

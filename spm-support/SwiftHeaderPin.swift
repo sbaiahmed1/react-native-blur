@@ -57,6 +57,7 @@ private let _helperTypes: [NSObject.Type] = [
   ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withBlurAmount: value)
   ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withDirection: "blurredTopClearBottom")
   ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withStartOffset: value)
+  ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withFadeCurve: "easeIn")
   ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withBlurType: "regular")
   ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withReducedTransparencyFallbackColor: color)
   let tint: UIColor? = color
@@ -103,6 +104,7 @@ private let _swiftHeaderSelectors: [Selector] = [
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withBlurAmount:)),
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withDirection:)),
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withStartOffset:)),
+  #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withFadeCurve:)),
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withBlurType:)),
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withReducedTransparencyFallbackColor:)),
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withMaterialTint:)),

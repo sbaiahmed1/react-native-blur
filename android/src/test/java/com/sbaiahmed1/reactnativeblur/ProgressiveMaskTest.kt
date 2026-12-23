@@ -77,6 +77,32 @@ class ProgressiveMaskTest {
     assertEquals(0.125f, spec.alphas[4], 0.0001f)
   }
 
+  private fun smooth(t: Float) = t * t * (3f - 2f * t)
+
+  @Test fun tintStopsFollowTheSmoothstep() {
+    val spec = ProgressiveMask.tintSpec("topToBottom", 0f, 100f, 400f, FadeCurve.SMOOTH)
+    assertLine(spec, 0f, 400f, 0f, 0f)
+    assertArrayEquals(FloatArray(9) { it / 8f }, spec.positions, 0.0001f)
+    val expected = floatArrayOf(0f, 0.043f, 0.156f, 0.316f, 0.5f, 0.684f, 0.844f, 0.957f, 1f)
+    assertArrayEquals(expected, spec.alphas, 0.001f)
+  }
+
+  @Test fun smoothTintAtTheCenterAndEdges() {
+    val positions = floatArrayOf(0f) + FloatArray(9) { 0.1f + 0.2f * it / 8f } + FloatArray(9) { 0.7f + 0.2f * it / 8f } + 1f
+    val center = ProgressiveMask.tintSpec("center", 0.1f, 100f, 400f, FadeCurve.SMOOTH)
+    assertArrayEquals(positions, center.positions, 0.0001f)
+    assertArrayEquals(
+      floatArrayOf(0f) + FloatArray(9) { smooth(it / 8f) } + FloatArray(9) { smooth(1f - it / 8f) } + 0f,
+      center.alphas, 0.0001f
+    )
+    val edges = ProgressiveMask.tintSpec("edges", 0.1f, 100f, 400f, FadeCurve.SMOOTH)
+    assertArrayEquals(positions, edges.positions, 0.0001f)
+    assertArrayEquals(
+      floatArrayOf(1f) + FloatArray(9) { smooth(1f - it / 8f) } + FloatArray(9) { smooth(it / 8f) } + 1f,
+      edges.alphas, 0.0001f
+    )
+  }
+
   @Test fun tintRunsOnTheBlurLine() {
     assertLine(ProgressiveMask.tintSpec("bottomToTop", 0.5f, 100f, 400f), 0f, 0f, 0f, 200f)
     assertLine(ProgressiveMask.tintSpec("leftToRight", 0.25f, 200f, 100f), 200f, 0f, 50f, 0f)

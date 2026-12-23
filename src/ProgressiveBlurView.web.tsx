@@ -27,7 +27,7 @@ export type ProgressiveBlurViewRef = React.ComponentRef<typeof View>;
  * `blurAmount` strength at the blurred edge down to sharp at the clear edge,
  * matching the native variable blur rather than fading a constant blur in and
  * out. The `blurType` material tint fades along the same direction on the same
- * t^3 curve, and children render above everything, sharp.
+ * curve (t^3, or the smoothstep for `fadeCurve` 'smooth'), and children render above everything, sharp.
  *
  * Without backdrop-filter support (old browsers, server-side rendering) only
  * the tint gradient remains. `downsampleFactor`, `androidFallback` and
@@ -44,6 +44,7 @@ const ProgressiveBlurViewComponent = forwardRef<
       blurAmount = 20,
       direction = 'blurredTopClearBottom',
       startOffset = 0.0,
+      fadeCurve = 'easeIn',
       overlayColor,
       style,
       children,
@@ -60,18 +61,21 @@ const ProgressiveBlurViewComponent = forwardRef<
 
     const blurLayerStyles = useMemo(() => {
       if (!canUseBackdropFilter) return [];
-      return getProgressiveLayers(direction, startOffset, blurAmount).map(
-        (layer): WebBlurStyle => {
-          const filter = `blur(${layer.radius}px)`;
-          return {
-            backdropFilter: filter,
-            WebkitBackdropFilter: filter,
-            maskImage: layer.maskImage,
-            WebkitMaskImage: layer.maskImage,
-          };
-        }
-      );
-    }, [canUseBackdropFilter, direction, startOffset, blurAmount]);
+      return getProgressiveLayers(
+        direction,
+        startOffset,
+        blurAmount,
+        fadeCurve
+      ).map((layer): WebBlurStyle => {
+        const filter = `blur(${layer.radius}px)`;
+        return {
+          backdropFilter: filter,
+          WebkitBackdropFilter: filter,
+          maskImage: layer.maskImage,
+          WebkitMaskImage: layer.maskImage,
+        };
+      });
+    }, [canUseBackdropFilter, direction, startOffset, blurAmount, fadeCurve]);
 
     const material = materialFor(blurType, useMaterialScheme());
     const tintLayerStyle = useMemo(
@@ -80,10 +84,11 @@ const ProgressiveBlurViewComponent = forwardRef<
           direction,
           startOffset,
           material.tint,
-          progressiveTintScale(blurAmount)
+          progressiveTintScale(blurAmount),
+          fadeCurve
         ),
       }),
-      [material, direction, startOffset, blurAmount]
+      [material, direction, startOffset, blurAmount, fadeCurve]
     );
 
     const overlayLayerStyle = useMemo(

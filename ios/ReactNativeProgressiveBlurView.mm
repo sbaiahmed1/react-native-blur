@@ -55,6 +55,11 @@ using namespace facebook::react;
 
     [ReactNativeProgressiveBlurViewHelper updateProgressiveBlurView:_progressiveBlurView withStartOffset:pbvProps.startOffset];
 
+    if (pbvProps.fadeCurve != facebook::react::ReactNativeProgressiveBlurViewFadeCurve::EaseIn) {
+      NSString *fadeCurveString = [[NSString alloc] initWithUTF8String:toString(pbvProps.fadeCurve).c_str()];
+      [ReactNativeProgressiveBlurViewHelper updateProgressiveBlurView:_progressiveBlurView withFadeCurve:fadeCurveString];
+    }
+
     UIColor *fallbackColor = RCTUIColorFromSharedColor(pbvProps.reducedTransparencyFallbackColor) ?: [UIColor whiteColor];
     [ReactNativeProgressiveBlurViewHelper updateProgressiveBlurView:_progressiveBlurView withReducedTransparencyFallbackColor:fallbackColor];
 
@@ -86,6 +91,11 @@ using namespace facebook::react;
 
   if (oldViewProps.startOffset != newViewProps.startOffset) {
     [ReactNativeProgressiveBlurViewHelper updateProgressiveBlurView:_progressiveBlurView withStartOffset:newViewProps.startOffset];
+  }
+
+  if (oldViewProps.fadeCurve != newViewProps.fadeCurve) {
+    NSString *fadeCurveString = [[NSString alloc] initWithUTF8String:toString(newViewProps.fadeCurve).c_str()];
+    [ReactNativeProgressiveBlurViewHelper updateProgressiveBlurView:_progressiveBlurView withFadeCurve:fadeCurveString];
   }
 
   // Apply even when empty so clearing the prop resets rather than stranding the

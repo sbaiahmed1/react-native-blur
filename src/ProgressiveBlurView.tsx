@@ -4,6 +4,7 @@ import type { ViewStyle, StyleProp, ColorValue, ViewProps } from 'react-native';
 import ReactNativeProgressiveBlurView, {
   type BlurType,
   type ProgressiveBlurDirection,
+  type ProgressiveBlurFadeCurve,
 } from './ReactNativeProgressiveBlurViewNativeComponent';
 import { materialFor } from './materials';
 import { useMaterialScheme } from './useMaterialScheme';
@@ -71,6 +72,17 @@ export interface ProgressiveBlurViewProps extends ViewProps {
    * @default 0.0
    */
   startOffset?: number;
+
+  /**
+   * @description How the blur strength changes across the fade
+   * - 'easeIn': stays light for most of the fade and gets strong close to the fully blurred part
+   * - 'smooth': starts and ends gently and is at half strength in the middle, so a short fade still looks soft
+   *
+   * Android 11 and earlier apply it to the tint only.
+   *
+   * @default 'easeIn'
+   */
+  fadeCurve?: ProgressiveBlurFadeCurve;
 
   /**
    * @description A color to draw instead of the blur and its tint where Android does
@@ -162,6 +174,7 @@ const ProgressiveBlurViewComponent = forwardRef<
       downsampleFactor = 8,
       direction = 'blurredTopClearBottom',
       startOffset = 0.0,
+      fadeCurve = 'easeIn',
       reducedTransparencyFallbackColor = '#FFFFFF',
       overlayColor,
       style,
@@ -199,6 +212,7 @@ const ProgressiveBlurViewComponent = forwardRef<
         downsampleFactor={downsampleFactor}
         direction={direction}
         startOffset={startOffset}
+        fadeCurve={fadeCurve}
         reducedTransparencyFallbackColor={reducedTransparencyFallbackColor}
         {...materialProps}
         style={[styles.clip, style]}

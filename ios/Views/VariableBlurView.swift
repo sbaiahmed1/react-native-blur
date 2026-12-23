@@ -31,6 +31,24 @@ public enum VariableBlurDirection: String {
   }
 }
 
+/// How the blur strength changes across the fade.
+public enum VariableBlurFadeCurve: String {
+  case easeIn
+  case smooth
+
+  init(fromString string: String) {
+    self = string.lowercased() == "smooth" ? .smooth : .easeIn
+  }
+
+  /// The mask alpha at `t`, from 0 at the clear edge to 1 at the plateau.
+  func alpha(_ t: CGFloat) -> CGFloat {
+    switch self {
+    case .easeIn: return pow(t, 3)
+    case .smooth: return t * t * (3 - 2 * t)
+    }
+  }
+}
+
 /// Variable (gradient) blur backed by the private `CAFilter` `variableBlur`
 /// type, which UIKit does not expose publicly.
 ///
@@ -49,8 +67,11 @@ open class VariableBlurView: UIVisualEffectView {
   private var maxBlurRadius: CGFloat = 20
   private var direction: VariableBlurDirection = .blurredTopClearBottom
   private var startOffset: CGFloat = 0
+  private var fadeCurve: VariableBlurFadeCurve = .easeIn
   private var blurStyle: UIBlurEffect.Style = .regular
-  private var cachedMask: (direction: VariableBlurDirection, startOffset: CGFloat, image: CGImage)?
+  private var cachedMask: (
+    direction: VariableBlurDirection, startOffset: CGFloat, fadeCurve: VariableBlurFadeCurve, image: CGImage
+  )?
   private var foregroundObserver: NSObjectProtocol?
   private var materialTint: UIColor?
   private let tintLayer = CALayer()
@@ -60,12 +81,14 @@ open class VariableBlurView: UIVisualEffectView {
     maxBlurRadius: CGFloat = 20,
     direction: VariableBlurDirection = .blurredTopClearBottom,
     startOffset: CGFloat = 0,
-    blurStyle: UIBlurEffect.Style = .regular
+    blurStyle: UIBlurEffect.Style = .regular,
+    fadeCurve: VariableBlurFadeCurve = .easeIn
   ) {
     self.maxBlurRadius = maxBlurRadius
     self.direction = direction
     self.startOffset = startOffset
     self.blurStyle = blurStyle
+    self.fadeCurve = fadeCurve
 
     super.init(effect: UIBlurEffect(style: blurStyle))
 
@@ -143,11 +166,13 @@ open class VariableBlurView: UIVisualEffectView {
     maxBlurRadius: CGFloat,
     direction: VariableBlurDirection,
     startOffset: CGFloat,
-    blurStyle: UIBlurEffect.Style = .regular
+    blurStyle: UIBlurEffect.Style = .regular,
+    fadeCurve: VariableBlurFadeCurve = .easeIn
   ) {
     self.maxBlurRadius = maxBlurRadius
     self.direction = direction
     self.startOffset = startOffset
+    self.fadeCurve = fadeCurve
     // A new effect resets the backdrop layer, so it is assigned only when the style changes.
     if blurStyle != self.blurStyle {
       self.blurStyle = blurStyle
@@ -254,13 +279,14 @@ open class VariableBlurView: UIVisualEffectView {
     }
   }
 
-  // The mask depends only on direction and startOffset, so it is drawn once per pair.
+  // The mask depends only on direction, startOffset and fadeCurve, so it is drawn once for each set.
   private func maskImage() -> CGImage {
-    if let cachedMask, cachedMask.direction == direction, cachedMask.startOffset == startOffset {
+    if let cachedMask, cachedMask.direction == direction, cachedMask.startOffset == startOffset,
+       cachedMask.fadeCurve == fadeCurve {
       return cachedMask.image
     }
-    let image = makeGradientImage(startOffset: startOffset, direction: direction)
-    cachedMask = (direction, startOffset, image)
+    let image = makeGradientImage(startOffset: startOffset, direction: direction, fadeCurve: fadeCurve)
+    cachedMask = (direction, startOffset, fadeCurve, image)
     return image
   }
 
@@ -268,7 +294,8 @@ open class VariableBlurView: UIVisualEffectView {
     width: CGFloat = 100,
     height: CGFloat = 100,
     startOffset: CGFloat,
-    direction: VariableBlurDirection
+    direction: VariableBlurDirection,
+    fadeCurve: VariableBlurFadeCurve
   ) -> CGImage {
     switch direction {
     case .blurredCenterClearTopAndBottom, .blurredTopAndBottomClearCenter:
@@ -276,14 +303,16 @@ open class VariableBlurView: UIVisualEffectView {
         width: width,
         height: height,
         edgeOffset: startOffset,
-        blurredEdges: direction == .blurredTopAndBottomClearCenter
+        blurredEdges: direction == .blurredTopAndBottomClearCenter,
+        fadeCurve: fadeCurve
       )
     case .blurredTopClearBottom, .blurredBottomClearTop, .blurredLeftToClearRight, .blurredRightToClearLeft:
       return makeEdgeGradientImage(
         width: width,
         height: height,
         startOffset: startOffset,
-        direction: direction
+        direction: direction,
+        fadeCurve: fadeCurve
       )
     }
   }
@@ -296,11 +325,13 @@ open class VariableBlurView: UIVisualEffectView {
   /// linear radius ramp reads as "everything blurred" the moment the fade
   /// starts. The cubic keeps the radius near zero through the first part of
   /// the fade, then rises into the plateau. Android 12+ places its bands on the same curve.
+  /// `fadeCurve` `.smooth` uses t²(3 − 2t) instead.
   private func makeEdgeGradientImage(
     width: CGFloat = 100,
     height: CGFloat = 100,
     startOffset: CGFloat,
-    direction: VariableBlurDirection
+    direction: VariableBlurDirection,
+    fadeCurve: VariableBlurFadeCurve
   ) -> CGImage {
     let offset = max(0, min(1, startOffset))
     let fade = 1 - offset
@@ -318,14 +349,14 @@ open class VariableBlurView: UIVisualEffectView {
       for k in 0...steps {
         let t = CGFloat(k) / CGFloat(steps)
         locations.append(offset + fade * t)
-        alphas.append(pow(1 - t, 3))
+        alphas.append(fadeCurve.alpha(1 - t))
       }
     } else {
       // Clear at location 0, easing up into the plateau at the far edge.
       for k in 0...steps {
         let t = CGFloat(k) / CGFloat(steps)
         locations.append(fade * t)
-        alphas.append(pow(t, 3))
+        alphas.append(fadeCurve.alpha(t))
       }
       locations.append(1)
       alphas.append(1)
@@ -368,7 +399,8 @@ open class VariableBlurView: UIVisualEffectView {
     width: CGFloat = 100,
     height: CGFloat = 100,
     edgeOffset: CGFloat,
-    blurredEdges: Bool = false
+    blurredEdges: Bool = false,
+    fadeCurve: VariableBlurFadeCurve
   ) -> CGImage {
     // Same geometry as the Android backend: a clear inset of `edgeOffset` at
     // each edge, an eased 20% fade band, and a solid plateau between
@@ -385,12 +417,12 @@ open class VariableBlurView: UIVisualEffectView {
     for k in 0...steps {
       let t = CGFloat(k) / CGFloat(steps)
       locations.append(startEdge + 0.2 * t)
-      alphas.append(blurredEdges ? pow(1 - t, 3) : t * t * t)
+      alphas.append(blurredEdges ? fadeCurve.alpha(1 - t) : fadeCurve.alpha(t))
     }
     for k in 0...steps {
       let t = CGFloat(k) / CGFloat(steps)
       locations.append((0.8 - startEdge) + 0.2 * t)
-      alphas.append(blurredEdges ? t * t * t : pow(1 - t, 3))
+      alphas.append(blurredEdges ? fadeCurve.alpha(t) : fadeCurve.alpha(1 - t))
     }
     locations.append(1)
     alphas.append(outer)

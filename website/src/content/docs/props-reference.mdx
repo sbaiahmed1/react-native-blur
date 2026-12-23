@@ -12,7 +12,12 @@ import { liquidGlassViewProps } from '../props-data/liquid-glass-view';
 import { liquidGlassContainerProps } from '../props-data/liquid-glass-container';
 import { progressiveBlurViewProps } from '../props-data/progressive-blur-view';
 import { blurSwitchProps } from '../props-data/blur-switch';
-import { blurTypeValues, glassTypeValues, progressiveBlurDirectionValues } from '../props-data/enums';
+import {
+  blurTypeValues,
+  glassTypeValues,
+  progressiveBlurDirectionValues,
+  progressiveBlurFadeCurveValues,
+} from '../props-data/enums';
 import EnumTable from '../../components/EnumTable.astro';
 
 This page lists the props of every component and the values each type takes. Each component's own page has examples and platform notes.
@@ -64,3 +69,9 @@ Every component also takes React Native's `ViewProps`, such as `testID`, `onLayo
 `ProgressiveBlurView` takes these values.
 
 <EnumTable rows={progressiveBlurDirectionValues} />
+
+## `ProgressiveBlurFadeCurve` values
+
+`ProgressiveBlurView` takes these values for `fadeCurve`.
+
+<EnumTable rows={progressiveBlurFadeCurveValues} />
