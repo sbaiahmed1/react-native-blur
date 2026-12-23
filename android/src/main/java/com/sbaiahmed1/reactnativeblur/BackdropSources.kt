@@ -43,7 +43,7 @@ internal object BackdropSources {
   @RequiresApi(Build.VERSION_CODES.S)
   fun canUsePlatform(host: BackdropHostView): Boolean = allowsPlatform(host) && !hasOpenLayer(host)
 
-  /** True while only a view above [host] that draws into its own layer keeps it off Android's own backdrop. */
+  /** True while only a layer, of [host] or of a view above it, keeps it off Android's own backdrop. */
   @RequiresApi(Build.VERSION_CODES.S)
   fun isBlockedByLayer(host: BackdropHostView): Boolean = allowsPlatform(host) && hasOpenLayer(host)
 
