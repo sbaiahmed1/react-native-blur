@@ -41,6 +41,8 @@ export interface NativeProps extends ViewProps {
     'blurredTopClearBottom'
   >;
   startOffset?: CodegenTypes.WithDefault<CodegenTypes.Double, 0.0>;
+  // Android only.
+  androidFallback?: ColorValue;
   reducedTransparencyFallbackColor?: ColorValue;
   // The blurType material at full strength, filled by the wrapper. A negative radius means unset.
   materialTint?: ColorValue;

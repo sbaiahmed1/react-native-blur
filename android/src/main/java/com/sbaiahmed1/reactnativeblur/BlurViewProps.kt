@@ -14,6 +14,8 @@ interface BlurViewProps {
   fun setMaterialTint(color: Int?)
   fun setMaterialSaturation(saturation: Float)
   fun setMaterialRadius(radiusDp: Float)
+  // Drawn instead of the blur where Android does not blur the view itself. Null keeps the library's own blur there.
+  fun setAndroidFallback(color: Int?)
   fun cleanup()
 }
 

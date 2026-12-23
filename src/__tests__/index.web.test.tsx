@@ -96,6 +96,19 @@ describe('BlurView (web)', () => {
   });
 });
 
+describe('androidFallback (web)', () => {
+  it('is not passed on to the DOM', () => {
+    for (const element of [
+      <BlurView androidFallback="#1c1c1e" />,
+      <ProgressiveBlurView androidFallback="#1c1c1e" />,
+      <LiquidGlassView androidFallback="#1c1c1e" />,
+    ]) {
+      const [root] = render(element).root.findAllByType(View);
+      expect(root?.props).not.toHaveProperty('androidFallback');
+    }
+  });
+});
+
 describe('ProgressiveBlurView (web)', () => {
   it('renders only the directional tint gradient in a CSS-less env', () => {
     const renderer = render(

@@ -14,7 +14,7 @@ internal fun gpuBlurEffect(radius: Float): RenderEffect =
   if (radius <= 0f) RenderEffect.createOffsetEffect(0f, 0f)
   else RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP)
 
-/** BlurView on API 31+: the shared software capture, blurred on the GPU with RenderEffect. With the opt-in, also below API 31, where it draws only its tint. */
+/** BlurView on API 31+: the shared software capture, blurred on the GPU with RenderEffect. */
 internal class EngineBlurView(context: Context) : BackdropHostView(context), BlurViewProps {
   private var blurAmount = BlurRadius.DEFAULT_AMOUNT
   private var blurType = "xlight"
@@ -40,6 +40,9 @@ internal class EngineBlurView(context: Context) : BackdropHostView(context), Blu
 
   override val wantsBackdrop: Boolean
     get() = effectRadius > 0f
+
+  override val wantsBlur: Boolean
+    get() = spec.sigmaPx > 0f
 
   override val opaqueBackdrop: Boolean
     get() = NestedCut.isOpaqueBlur(effectRadius, hasRecordedBackdrop, isPlatformBackdrop)

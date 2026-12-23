@@ -82,44 +82,19 @@ Then list it in `app.json`:
 
 Views inside a `Modal`, and every earlier Android version, keep the default blur. With the option on, a blur's edges also show the content just past the view, as on iOS. Glass looks slightly sharper, and a `backgroundColor` on the view itself shows as a tint under the blur.
 
-To see which blur each view uses, run `adb shell setprop log.tag.RNBackdrop DEBUG`, restart the app and read `adb logcat -s RNBackdrop`. A view logs `uses PLATFORM` when Android draws its blur, and `uses BEHIND` or `uses SOFTWARE` for the default blur. If Android refuses the option, every view goes back to the default blur and logs a warning.
+To see which blur each view uses, run `adb shell setprop log.tag.RNBackdrop DEBUG`, restart the app and read `adb logcat -s RNBackdrop`. A view logs `uses PLATFORM` when Android draws its blur, and `uses BEHIND` or `uses SOFTWARE` for the default blur. `uses NONE` means the view draws its `androidFallback` color. If Android refuses the option, every view goes back to the default blur, or to its `androidFallback` color, and logs a warning.
 
-### No blur where Android's own blur is not used
+### A color instead of the library's blur
 
-Where Android cannot draw the blur itself (every version before Android 17 QPR2, a view inside a `Modal`, or a device that refuses the option), the default blur redraws the views behind the blur on every frame. That costs time on each frame. On a mid-range Android 17.0 phone, one progressive blur over a scrolling list took the render thread from 7.8 ms to 13.2 ms a frame, more than the 11.1 ms a 90 Hz frame has.
+Where Android doesn't draw the blur, the library draws its own, which costs more on every frame. On a slower phone a plain color can be the better choice. Give the view that color with `androidFallback`:
 
-If you would rather skip the blur in those cases, add this line next to `ReactNativeBlur_platformBackdrop` and rebuild the app:
-
-```properties title="android/gradle.properties"
-ReactNativeBlur_platformBackdrop=true
-ReactNativeBlur_platformBackdropOnly=true
+```tsx
+<BlurView androidFallback="#1c1c1e" />
 ```
 
-It's off by default. With it on, a blur, progressive blur or glass view that cannot use Android's own blur draws no blur at all, on every Android version. It still draws its tint. Without `ReactNativeBlur_platformBackdrop=true` no view can use Android's own blur, so no view blurs.
+The view draws the color instead of the blur and its tint wherever Android doesn't blur it: on every version before Android 17 QPR2, inside a `Modal`, and in every view when `ReactNativeBlur_platformBackdrop` is off. `overlayColor` and the children still draw above it. Use `transparent` to draw nothing.
 
-The library does not draw anything in place of the missing blur, so draw your own fallback from JavaScript, for example a solid `backgroundColor` on a view under the blur, on the Android versions where you expect no blur. An Expo app sets both lines with a config plugin. Keep `ReactNativeBlur_platformBackdrop`, because without it no view blurs:
-
-```js title="plugins/with-platform-backdrop-only.js"
-const { withGradleProperties } = require('expo/config-plugins');
-
-const KEYS = [
-  'ReactNativeBlur_platformBackdrop',
-  'ReactNativeBlur_platformBackdropOnly',
-];
-
-module.exports = (config) =>
-  withGradleProperties(config, (config) => {
-    config.modResults = config.modResults.filter(
-      (item) => !(item.type === 'property' && KEYS.includes(item.key))
-    );
-    KEYS.forEach((key) => {
-      config.modResults.push({ type: 'property', key, value: 'true' });
-    });
-    return config;
-  });
-```
-
-List it in `app.json` as above. In the `RNBackdrop` log, a view without a blur logs `uses NONE`. Views that never look for a blur do not log: every view below Android 12. Below Android 13, a `LiquidGlassView` is drawn as a `BlurView`.
+A view under a parent in a hardware layer, as in some screen transitions, also shows the color. It gets its blur once the layer is gone.
 
 ## Web
 
@@ -127,4 +102,4 @@ The web doesn't need any setup. In an Expo web or react-native-web project, the 
 
 - `backdrop-filter` works in Chrome 76, Edge 79, Safari 9 and Firefox 103 or later. See [Can I use](https://caniuse.com/css-backdrop-filter) for current support. Browsers without it, and server-side rendering, show the tint without the blur.
 - Server-side rendering works, including Expo Router's static output (`web.output: "static"`).
-- The web accepts and ignores the native-only props: `downsampleFactor`, `reducedTransparencyFallbackColor`, `ignoreSafeArea`, `isInteractive` and `spacing`. Each component's page lists its web behavior.
+- The web accepts and ignores the native-only props: `downsampleFactor`, `androidFallback`, `reducedTransparencyFallbackColor`, `ignoreSafeArea`, `isInteractive` and `spacing`. Each component's page lists its web behavior.

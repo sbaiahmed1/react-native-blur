@@ -26,7 +26,7 @@ On Android, the glass edge follows `borderRadius`. Different radii per corner, s
 
 ## Glass and GPU memory
 
-On Android, each glass view draws its own copy of the views behind it and runs its own shader on the GPU. The cost grows with every glass view on screen. Use a few glass views on a screen rather than one per row of a long list, and check the screens on the devices you support.
+On Android, each glass view draws its own copy of the views behind it and runs its own shader on the GPU. The cost grows with every glass view on screen. Use a few glass views on a screen rather than one per row of a long list, and check the screens on the devices you support. To draw a plain color where Android does not blur the view itself, set [`androidFallback`](/react-native-blur/docs/installation#a-color-instead-of-the-librarys-blur).
 
 ## Checking support
 
@@ -101,6 +101,12 @@ export function StillGlass() {
       feature: 'isInteractive',
       ios: 'Turns on the system touch response on iOS 26.',
       android: 'Scales the glass when pressed on Android 13.',
+      web: 'Has no effect.',
+    },
+    {
+      feature: 'androidFallback',
+      ios: 'Has no effect.',
+      android: 'Draws the color where Android does not blur the view itself.',
       web: 'Has no effect.',
     },
     {

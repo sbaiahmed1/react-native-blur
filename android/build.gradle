@@ -44,9 +44,6 @@ android {
     // Opt-in: ReactNativeBlur_platformBackdrop=true in the app's gradle.properties uses Android's own backdrop blur on SDK 37.2+.
     def platformBackdrop = "true".equalsIgnoreCase(String.valueOf(project.findProperty("ReactNativeBlur_platformBackdrop")))
     buildConfigField "boolean", "PLATFORM_BACKDROP", String.valueOf(platformBackdrop)
-    // Opt-in: ReactNativeBlur_platformBackdropOnly=true draws no blur where Android's own backdrop cannot be used, instead of the slower blur that redraws the views behind it.
-    def platformBackdropOnly = "true".equalsIgnoreCase(String.valueOf(project.findProperty("ReactNativeBlur_platformBackdropOnly")))
-    buildConfigField "boolean", "PLATFORM_BACKDROP_ONLY", String.valueOf(platformBackdropOnly)
   }
 
   buildFeatures {

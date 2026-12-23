@@ -10,7 +10,7 @@ import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
 
-/** ProgressiveBlurView on API 31+: blurs of the backdrop whose radius ramps across the fade, under a tint ramp. With the opt-in, also below API 31, where it draws only the tint ramp. */
+/** ProgressiveBlurView on API 31+: blurs of the backdrop whose radius ramps across the fade, under a tint ramp. */
 internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(context), ProgressiveBlurViewProps {
   private var blurAmount = BlurRadius.DEFAULT_AMOUNT
   private var direction = "topToBottom"
@@ -19,12 +19,17 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
   private var materialTint: Int? = null
   private var overlayColor = Color.TRANSPARENT
   private val overlayPaint = Paint()
+  private val fallbackPaint = Paint()
+  private var fallbackShaderColor = Color.TRANSPARENT
 
   override val downsample: Int = BackdropScale.PROGRESSIVE
   override val effect = BackdropEffect { createBlurEffect() }
 
   override val wantsBackdrop: Boolean
     get() = ProgressiveBands.weight(ProgressiveBands.plateauSigmaPx(blurAmount, density) / backdropScale) > 0f
+
+  override val wantsBlur: Boolean
+    get() = ProgressiveBands.plateauSigmaPx(blurAmount, density) > 0f
 
   private val density: Float
     get() = resources.displayMetrics.density
@@ -53,11 +58,24 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), overlayPaint)
   }
 
+  // The color fades out toward the clear edge as the tint does.
+  override fun drawFallbackColor(canvas: Canvas, color: Int) {
+    if (width <= 0 || height <= 0) return
+    if (fallbackPaint.shader == null || color != fallbackShaderColor) {
+      fallbackPaint.shader = gradient(tintSpec(), color)
+      fallbackShaderColor = color
+    }
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fallbackPaint)
+  }
+
+  private fun tintSpec(): MaskSpec =
+    ProgressiveMask.tintSpec(direction, startOffset, width.toFloat(), height.toFloat())
+
   private fun updateMask() {
     overlayColor = ProgressiveMask.tintColor(materialTint, blurType, blurAmount)
     if (width <= 0 || height <= 0) return
-    val spec = ProgressiveMask.tintSpec(direction, startOffset, width.toFloat(), height.toFloat())
-    overlayPaint.shader = gradient(spec, overlayColor)
+    overlayPaint.shader = gradient(tintSpec(), overlayColor)
+    fallbackPaint.shader = null
     invalidate()
   }
 

@@ -36,6 +36,13 @@ export const progressiveBlurViewProps: PropRow[] = [
       'Sets how much of the view is fully blurred, from 0 to 1. For the edge directions it widens the blur from the blurred edge, so 0 gives the longest fade. For the center direction it moves the fade in from both edges, up to 0.3. For the top and bottom direction it sets the fully blurred band at each edge, up to 0.3.',
   },
   {
+    name: 'androidFallback',
+    type: 'ColorValue',
+    default: 'undefined',
+    platform: ['Android'],
+    description: 'Sets a color to draw instead of the blur and its tint wherever Android does not blur the view itself. That saves the work of the library blur. It fades out as the tint does, and is not drawn when `blurAmount` is 0. Without it, the library blur stays.',
+  },
+  {
     name: 'reducedTransparencyFallbackColor',
     type: 'string',
     default: "'#FFFFFF'",

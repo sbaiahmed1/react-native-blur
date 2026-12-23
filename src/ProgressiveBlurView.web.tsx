@@ -30,7 +30,7 @@ export type ProgressiveBlurViewRef = React.ComponentRef<typeof View>;
  * t^3 curve, and children render above everything, sharp.
  *
  * Without backdrop-filter support (old browsers, server-side rendering) only
- * the tint gradient remains. `downsampleFactor` and
+ * the tint gradient remains. `downsampleFactor`, `androidFallback` and
  * `reducedTransparencyFallbackColor` are native-only and accepted for API
  * compatibility.
  */
@@ -49,6 +49,7 @@ const ProgressiveBlurViewComponent = forwardRef<
       children,
       // Native-only props, accepted for API compatibility
       downsampleFactor: _downsampleFactor,
+      androidFallback: _androidFallback,
       reducedTransparencyFallbackColor: _reducedTransparencyFallbackColor,
       ...props
     },

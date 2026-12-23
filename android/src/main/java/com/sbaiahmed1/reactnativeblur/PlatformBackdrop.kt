@@ -26,7 +26,7 @@ internal object PlatformBackdrop {
 @RequiresApi(Build.VERSION_CODES.S)
 internal object PlatformBackdropApi {
   private val setter = MethodInvoker(RenderNode::class.java, "setBackdropRenderEffect", arrayOf(RenderEffect::class.java)) { e ->
-    Log.w("RNBackdrop", "RenderNode.setBackdropRenderEffect failed (${e.javaClass.simpleName}: ${e.message}), blur views use the views behind them")
+    Log.w("RNBackdrop", "RenderNode.setBackdropRenderEffect failed (${e.javaClass.simpleName}: ${e.message}), blur views stop using it and draw their androidFallback color, or blur the views behind them without one")
   }
 
   // The flag is read first, so nothing is looked up when the app did not opt in.

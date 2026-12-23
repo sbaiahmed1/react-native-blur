@@ -16,7 +16,7 @@ export type LiquidGlassViewRef = React.ComponentRef<typeof View>;
  * enhanced-blur fallback the native component uses on Android and older iOS:
  * a strong BlurView with the glass tint scaled down to a subtle overlay.
  *
- * `glassType`, `isInteractive`, `ignoreSafeArea` and
+ * `glassType`, `isInteractive`, `ignoreSafeArea`, `androidFallback` and
  * `reducedTransparencyFallbackColor` are native-only and accepted for API
  * compatibility.
  */
@@ -32,6 +32,7 @@ const LiquidGlassViewComponent = forwardRef<
       children,
       // Native-only props, accepted for API compatibility
       glassType: _glassType,
+      androidFallback: _androidFallback,
       reducedTransparencyFallbackColor: _reducedTransparencyFallbackColor,
       isInteractive: _isInteractive,
       ignoreSafeArea: _ignoreSafeArea,
