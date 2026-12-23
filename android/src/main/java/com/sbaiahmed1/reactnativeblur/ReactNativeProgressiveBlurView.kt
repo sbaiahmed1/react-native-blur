@@ -74,7 +74,7 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
   private var androidFallback: Int? = null
   // Android never blurs these versions itself, so the color always replaces the blur and its tint.
   private val activeFallback: Int?
-    get() = if (mapBlurAmountToRadius(currentBlurAmount) > 0f) androidFallback else null
+    get() = androidFallback?.takeIf { BlurRadius.sigmaPx(currentBlurAmount) > 0f }
   private var currentDirection = "topToBottom"
   private var currentStartOffset = 0.0f
   private var isBlurInitialized: Boolean = false

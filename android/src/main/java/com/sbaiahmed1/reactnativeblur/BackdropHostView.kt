@@ -102,9 +102,9 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     get() {
       val color = androidFallback ?: return null
       if (!wantsBlur || isPlatformBackdrop) return null
-      // Until the source is picked, a version with Android's own blur may still get it, so the color would flash.
-      val mayStillBlur = !sourceResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && PlatformBackdropApi.available
-      return if (mayStillBlur) null else color
+      // The first draw can come before the source is picked. The color would flash in a view that Android is about to blur.
+      val awaitsPlatform = !sourceResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && BackdropSources.canUsePlatform(this)
+      return if (awaitsPlatform) null else color
     }
 
   init {
@@ -234,15 +234,20 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
 
   /** This host's look inside a backdrop that cannot afford its own backdrop: everything but the backdrop. */
   internal fun drawFlat(canvas: Canvas) {
-    val color = activeFallback
-    if (color != null) drawFallbackColor(canvas, color) else drawFlatMaterial(canvas)
+    if (!drawActiveFallback(canvas)) drawFlatMaterial(canvas)
   }
 
   protected open fun drawFlatMaterial(canvas: Canvas) = drawSoftwareFallback(canvas)
 
   private fun drawWithoutBackdrop(canvas: Canvas) {
-    val color = activeFallback
-    if (color != null) drawFallbackColor(canvas, color) else drawSoftwareFallback(canvas)
+    if (!drawActiveFallback(canvas)) drawSoftwareFallback(canvas)
+  }
+
+  /** Draws the fallback color if it is in use now, and returns whether it did. */
+  private fun drawActiveFallback(canvas: Canvas): Boolean {
+    val color = activeFallback ?: return false
+    drawFallbackColor(canvas, color)
+    return true
   }
 
   protected open fun drawFallbackColor(canvas: Canvas, color: Int) {

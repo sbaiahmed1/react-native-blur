@@ -82,7 +82,7 @@ Then list it in `app.json`:
 
 Views inside a `Modal`, and every earlier Android version, keep the default blur. With the option on, a blur's edges also show the content just past the view, as on iOS. Glass looks slightly sharper, and a `backgroundColor` on the view itself shows as a tint under the blur.
 
-To see which blur each view uses, run `adb shell setprop log.tag.RNBackdrop DEBUG`, restart the app and read `adb logcat -s RNBackdrop`. A view logs `uses PLATFORM` when Android draws its blur, and `uses BEHIND` or `uses SOFTWARE` for the default blur. `uses NONE` means the view draws its `androidFallback` color. If Android refuses the option, every view goes back to the default blur, or to its `androidFallback` color, and logs a warning.
+To see which blur each view uses, run `adb shell setprop log.tag.RNBackdrop DEBUG`, restart the app and read `adb logcat -s RNBackdrop`. A view logs `uses PLATFORM` when Android draws its blur, and `uses BEHIND` or `uses SOFTWARE` for the default blur. `uses NONE` means the view has an `androidFallback` and no blur: it draws that color, or nothing in its place when `blurAmount` is 0. If Android refuses the option, every view goes back to the default blur, or to its `androidFallback` color, and logs a warning.
 
 ### A color instead of the library's blur
 
@@ -94,7 +94,7 @@ Where Android doesn't draw the blur, the library draws its own, which costs more
 
 The view draws the color instead of the blur and its tint wherever Android doesn't blur it: on every version before Android 17 QPR2, inside a `Modal`, and in every view when `ReactNativeBlur_platformBackdrop` is off. `overlayColor` and the children still draw above it. Use `transparent` to draw nothing.
 
-A view under a parent in a hardware layer, as in some screen transitions, also shows the color. It gets its blur once the layer is gone.
+Where Android can draw the blur, a view still shows the color while a parent is in a hardware layer, as in some screen transitions. It gets its blur once the layer is gone.
 
 ## Web
 

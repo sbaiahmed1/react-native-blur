@@ -52,6 +52,8 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
   private var activeFallback: Int? = null
   private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
   private val fallbackPath = Path()
+  // Two px values per corner, clockwise from the top left, as Path.addRoundRect takes them.
+  private var cornerRadii = FloatArray(8)
   private var currentDownsampleFactor = DownsampleFactor.DEFAULT
   private var borderRadius = 0f
   private var borderTopLeftRadius = -1f
@@ -354,14 +356,8 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
       super.drawBlurLayer(canvas, width, height, rounded, preview)
       return
     }
-    val corners = floatArrayOf(
-      topLeftCornerRadius, topLeftCornerRadius,
-      topRightCornerRadius, topRightCornerRadius,
-      bottomRightCornerRadius, bottomRightCornerRadius,
-      bottomLeftCornerRadius, bottomLeftCornerRadius
-    )
     fallbackPath.rewind()
-    fallbackPath.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), corners, Path.Direction.CW)
+    fallbackPath.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), cornerRadii, Path.Direction.CW)
     fallbackPaint.color = fallback
     canvas.drawPath(fallbackPath, fallbackPaint)
   }
@@ -507,6 +503,13 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
       super.setBottomLeftCornerRadius(bottomLeft)
       super.setBottomRightCornerRadius(bottomRight)
 
+      cornerRadii = floatArrayOf(
+        topLeft, topLeft,
+        topRight, topRight,
+        bottomRight, bottomRight,
+        bottomLeft, bottomLeft
+      )
+
       val isUniform = topLeft == topRight && topRight == bottomLeft && bottomLeft == bottomRight
 
       if (isUniform) {
@@ -519,17 +522,7 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
         outlineProvider = object : ViewOutlineProvider() {
           override fun getOutline(view: View, outline: Outline?) {
             val path = Path()
-            val radii = floatArrayOf(
-              topLeft,
-              topLeft,
-              topRight,
-              topRight,
-              bottomRight,
-              bottomRight,
-              bottomLeft,
-              bottomLeft
-            )
-            path.addRoundRect(0f, 0f, view.width.toFloat(), view.height.toFloat(), radii, Path.Direction.CW)
+            path.addRoundRect(0f, 0f, view.width.toFloat(), view.height.toFloat(), cornerRadii, Path.Direction.CW)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
               outline?.setPath(path)
             } else {
