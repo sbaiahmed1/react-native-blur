@@ -257,6 +257,16 @@ describe('wrapper rendering', () => {
       const blur = tree.root.findAllByType(BlurView);
       expect(blur).toHaveLength(1);
       expect(blur[0]?.props.androidFallback).toBe('#1c1c1e');
+      // The fallback color replaces the tint too, so nothing may draw over it.
+      expect(blur[0]?.props.overlayColor).toBeUndefined();
+      act(() =>
+        tree.update(
+          <LiquidGlassView glassTintColor="#007AFF" glassOpacity={0.8} />
+        )
+      );
+      expect(tree.root.findByType(BlurView).props.overlayColor).toBe(
+        getFallbackOverlayColor('#007AFF', 0.8)
+      );
       act(() => tree.unmount());
     } finally {
       replaced.restore();

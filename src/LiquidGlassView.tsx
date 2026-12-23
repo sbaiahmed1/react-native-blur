@@ -1,4 +1,5 @@
 import React, { forwardRef, memo, useMemo } from 'react';
+import { Platform } from 'react-native';
 import type { ColorValue, ViewStyle, StyleProp, ViewProps } from 'react-native';
 import ReactNativeLiquidGlassView, {
   type GlassType,
@@ -168,7 +169,12 @@ const LiquidGlassViewComponent = forwardRef<
           // ~55% opaque and would make the fallback look like a solid panel.
           blurType="regular"
           blurAmount={FALLBACK_BLUR_AMOUNT}
-          overlayColor={fallbackOverlayColor}
+          // On Android the fallback color replaces the glass and its tint.
+          overlayColor={
+            Platform.OS === 'android' && props.androidFallback != null
+              ? undefined
+              : fallbackOverlayColor
+          }
           reducedTransparencyFallbackColor={reducedTransparencyFallbackColor}
           ignoreSafeArea={ignoreSafeArea}
           style={style}
