@@ -157,7 +157,11 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     val rerecord = key != recordedKey || width != recordedWidth || height != recordedHeight || lostRecording
     if (rerecord) {
       if (!currentSource.recordInto(backdropNode, this)) return
-      if (lostRecording) effectDirty = true
+      if (lostRecording) {
+        effectDirty = true
+        // The view may have drawn only its tint while the node was empty, so it has to draw again.
+        invalidate()
+      }
       recordedKey = key
       recordedWidth = width
       recordedHeight = height
