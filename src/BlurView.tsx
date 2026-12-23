@@ -43,6 +43,20 @@ export interface BlurViewProps extends ViewProps {
   downsampleFactor?: number;
 
   /**
+   * @description A color to draw instead of the blur and its tint where Android does
+   * not blur the view itself: before Android 17 QPR2, inside a `Modal`, under a
+   * parent in a hardware layer, or without `ReactNativeBlur_platformBackdrop`. Not
+   * drawn when `blurAmount` is 0.
+   * It saves the work of the library's own blur there. Leave it out to keep
+   * that blur.
+   *
+   * @default undefined
+   *
+   * @platform Android
+   */
+  androidFallback?: ColorValue;
+
+  /**
    * @description Color shown in place of the blur when Reduce Transparency is on, not shown when blurAmount is 0
    *
    * @default '#FFFFFF'

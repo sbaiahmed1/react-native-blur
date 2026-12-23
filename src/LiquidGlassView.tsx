@@ -1,4 +1,5 @@
 import React, { forwardRef, memo, useMemo } from 'react';
+import { Platform } from 'react-native';
 import type { ColorValue, ViewStyle, StyleProp, ViewProps } from 'react-native';
 import ReactNativeLiquidGlassView, {
   type GlassType,
@@ -37,6 +38,19 @@ export interface LiquidGlassViewProps extends ViewProps {
    * @platform iOS 26+, Android 13+ (fallback tint everywhere)
    */
   glassOpacity?: number;
+
+  /**
+   * @description A color to draw instead of the glass and its tint where Android does
+   * not blur the view itself: before Android 17 QPR2, inside a `Modal`, under a
+   * parent in a hardware layer, or without `ReactNativeBlur_platformBackdrop`.
+   * It saves the work of the library's own blur there. Leave it out to keep
+   * that blur.
+   *
+   * @default undefined
+   *
+   * @platform Android
+   */
+  androidFallback?: ColorValue;
 
   /**
    * @description Fallback color when reduced transparency is enabled or on
@@ -155,7 +169,12 @@ const LiquidGlassViewComponent = forwardRef<
           // ~55% opaque and would make the fallback look like a solid panel.
           blurType="regular"
           blurAmount={FALLBACK_BLUR_AMOUNT}
-          overlayColor={fallbackOverlayColor}
+          // On Android the fallback color replaces the glass and its tint.
+          overlayColor={
+            Platform.OS === 'android' && props.androidFallback != null
+              ? undefined
+              : fallbackOverlayColor
+          }
           reducedTransparencyFallbackColor={reducedTransparencyFallbackColor}
           ignoreSafeArea={ignoreSafeArea}
           style={style}

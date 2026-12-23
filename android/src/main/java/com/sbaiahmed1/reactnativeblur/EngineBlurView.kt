@@ -41,6 +41,9 @@ internal class EngineBlurView(context: Context) : BackdropHostView(context), Blu
   override val wantsBackdrop: Boolean
     get() = effectRadius > 0f
 
+  override val wantsBlur: Boolean
+    get() = spec.sigmaPx > 0f
+
   override val opaqueBackdrop: Boolean
     get() = NestedCut.isOpaqueBlur(effectRadius, hasRecordedBackdrop, isPlatformBackdrop)
 

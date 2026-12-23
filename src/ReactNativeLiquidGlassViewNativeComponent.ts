@@ -7,6 +7,8 @@ export interface NativeProps extends ViewProps {
   glassType?: CodegenTypes.WithDefault<GlassType, 'clear'>;
   glassTintColor?: ColorValue;
   glassOpacity?: CodegenTypes.WithDefault<CodegenTypes.Double, 1.0>;
+  // Android only.
+  androidFallback?: ColorValue;
   reducedTransparencyFallbackColor?: ColorValue;
   isInteractive?: CodegenTypes.WithDefault<boolean, true>;
   ignoreSafeArea?: CodegenTypes.WithDefault<boolean, true>;

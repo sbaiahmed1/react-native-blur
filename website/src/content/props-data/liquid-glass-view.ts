@@ -37,6 +37,13 @@ export const liquidGlassViewProps: PropRow[] = [
     description: 'Lets the glass extend under every safe area edge.',
   },
   {
+    name: 'androidFallback',
+    type: 'ColorValue',
+    default: 'undefined',
+    platform: ['Android'],
+    description: 'Sets a color to draw instead of the glass and its tint wherever Android does not blur the view itself. That saves the work of the library blur. Without it, the library blur stays.',
+  },
+  {
     name: 'reducedTransparencyFallbackColor',
     type: 'string',
     default: "'#FFFFFF'",

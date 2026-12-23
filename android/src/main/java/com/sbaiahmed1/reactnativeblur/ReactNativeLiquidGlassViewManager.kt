@@ -54,6 +54,10 @@ class ReactNativeLiquidGlassViewManager : ViewGroupManager<ReactNativeLiquidGlas
     // no-op
   }
 
+  override fun setAndroidFallback(view: ReactNativeLiquidGlassView?, androidFallback: Int?) {
+    view?.setAndroidFallback(androidFallback)
+  }
+
   override fun setIgnoreSafeArea(view: ReactNativeLiquidGlassView?, ignoreSafeArea: Boolean) {
     // no-op
   }

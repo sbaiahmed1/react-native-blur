@@ -133,7 +133,7 @@ iOS, Android 12 and later and the web blur about as strongly at the same `blurAm
 
 ## On Android
 
-On Android 12 and later, the view blurs what's drawn behind it on the GPU. On Android 11 and earlier, it blurs a copy of the screen it belongs to. Content on top of the view, overlapping blur views and `downsampleFactor` work as they do for [BlurView on Android](/react-native-blur/docs/blur-view#on-android). The view's own children always draw sharp above the blur.
+On Android 12 and later, the view blurs what's drawn behind it on the GPU. On Android 11 and earlier, it blurs a copy of the screen it belongs to. Content on top of the view, overlapping blur views, `downsampleFactor` and `androidFallback` work as they do for [BlurView on Android](/react-native-blur/docs/blur-view#on-android). The view's own children always draw sharp above the blur. An `androidFallback` color fades out as the tint does.
 
 ## Direction values
 
@@ -157,6 +157,12 @@ On Android 12 and later, the view blurs what's drawn behind it on the GPU. On An
       feature: 'downsampleFactor',
       ios: 'Has no effect.',
       android: 'Sets how small the screen copy is on Android 7.0 to 11.',
+      web: 'Has no effect.',
+    },
+    {
+      feature: 'androidFallback',
+      ios: 'Has no effect.',
+      android: 'Draws the color where Android does not blur the view itself.',
       web: 'Has no effect.',
     },
     {

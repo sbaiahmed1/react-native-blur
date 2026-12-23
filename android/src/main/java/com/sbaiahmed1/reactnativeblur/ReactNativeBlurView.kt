@@ -3,8 +3,10 @@ package com.sbaiahmed1.reactnativeblur
 import com.facebook.react.uimanager.PointerEvents
 import android.view.MotionEvent
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.Path
 import android.os.Build
 import android.util.AttributeSet
@@ -45,6 +47,13 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
   private var materialTint: Int? = null
   private var materialSaturation = -1f
   private var materialRadius = -1f
+  private var androidFallback: Int? = null
+  // The color drawn instead of the blur, or null while the blur draws.
+  private var activeFallback: Int? = null
+  private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val fallbackPath = Path()
+  // Two px values per corner, clockwise from the top left, as Path.addRoundRect takes them.
+  private var cornerRadii = FloatArray(8)
   private var currentDownsampleFactor = DownsampleFactor.DEFAULT
   private var borderRadius = 0f
   private var borderTopLeftRadius = -1f
@@ -307,17 +316,29 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
     applyMaterial()
   }
 
+  override fun setAndroidFallback(color: Int?) {
+    androidFallback = color
+    applyMaterial()
+  }
+
   // QmBlurView has no saturation hook, so a material draws its radius and tint only.
   private fun applyMaterial() {
     val spec = MaterialMath.drawSpec(
       currentAmount, materialRadius, materialTint, materialSaturation, resources.displayMetrics.density, currentBlurType
     )
+    // Android never blurs these versions itself, so the color always replaces the blur. At radius 0 QmBlurView captures nothing.
+    val fallback = if (spec.sigmaPx > 0f) androidFallback else null
+    if (fallback != activeFallback) {
+      activeFallback = fallback
+      invalidate()
+    }
     val amount = if (materialRadius >= 0f) MaterialMath.legacyAmount(spec.sigmaPx) else currentAmount
-    currentBlurRadius = mapBlurAmountToRadius(amount)
+    currentBlurRadius = if (fallback != null) 0f else mapBlurAmountToRadius(amount)
+    val color = if (fallback != null) Color.TRANSPARENT else spec.overlayColor
     try {
       super.setBlurRadius(currentBlurRadius)
-      if (spec.overlayColor != currentOverlayColor) {
-        currentOverlayColor = spec.overlayColor
+      if (color != currentOverlayColor) {
+        currentOverlayColor = color
         if (viewType != "liquidGlass") {
           super.setBackgroundColor(currentOverlayColor)
           super.setOverlayColor(currentOverlayColor)
@@ -326,6 +347,19 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
     } catch (e: Exception) {
       logError("Failed to apply the material: ${e.message}", e)
     }
+  }
+
+  // Below Android 13 a path outline does not clip, so the color draws its own corners, as QmBlurView does for the blur.
+  override fun drawBlurLayer(canvas: Canvas, width: Int, height: Int, rounded: Boolean, preview: Boolean) {
+    val fallback = activeFallback
+    if (fallback == null) {
+      super.drawBlurLayer(canvas, width, height, rounded, preview)
+      return
+    }
+    fallbackPath.rewind()
+    fallbackPath.addRoundRect(0f, 0f, width.toFloat(), height.toFloat(), cornerRadii, Path.Direction.CW)
+    fallbackPaint.color = fallback
+    canvas.drawPath(fallbackPath, fallbackPaint)
   }
 
   override fun setDownsample(factor: Float) {
@@ -469,6 +503,13 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
       super.setBottomLeftCornerRadius(bottomLeft)
       super.setBottomRightCornerRadius(bottomRight)
 
+      cornerRadii = floatArrayOf(
+        topLeft, topLeft,
+        topRight, topRight,
+        bottomRight, bottomRight,
+        bottomLeft, bottomLeft
+      )
+
       val isUniform = topLeft == topRight && topRight == bottomLeft && bottomLeft == bottomRight
 
       if (isUniform) {
@@ -481,17 +522,7 @@ class ReactNativeBlurView : BlurViewGroup, BlurViewProps, PointerEventsHost {
         outlineProvider = object : ViewOutlineProvider() {
           override fun getOutline(view: View, outline: Outline?) {
             val path = Path()
-            val radii = floatArrayOf(
-              topLeft,
-              topLeft,
-              topRight,
-              topRight,
-              bottomRight,
-              bottomRight,
-              bottomLeft,
-              bottomLeft
-            )
-            path.addRoundRect(0f, 0f, view.width.toFloat(), view.height.toFloat(), radii, Path.Direction.CW)
+            path.addRoundRect(0f, 0f, view.width.toFloat(), view.height.toFloat(), cornerRadii, Path.Direction.CW)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
               outline?.setPath(path)
             } else {

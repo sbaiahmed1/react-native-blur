@@ -188,6 +188,26 @@ describe('wrapper rendering', () => {
     act(() => smooth.unmount());
   });
 
+  it('passes androidFallback through to the native views', () => {
+    const cases = [
+      {
+        element: <BlurView androidFallback="#1c1c1e" />,
+        native: ReactNativeBlurView,
+      },
+      {
+        element: <ProgressiveBlurView androidFallback="#1c1c1e" />,
+        native: ReactNativeProgressiveBlurView,
+      },
+    ];
+    for (const { element, native } of cases) {
+      const tree = render(element);
+      expect(tree.root.findByType(native).props.androidFallback).toBe(
+        '#1c1c1e'
+      );
+      act(() => tree.unmount());
+    }
+  });
+
   it('renders BlurView with children without throwing', () => {
     const tree = render(
       <BlurView>
@@ -215,12 +235,16 @@ describe('wrapper rendering', () => {
     });
     try {
       const tree = render(
-        <LiquidGlassView glassTintColor="#007AFF" glassOpacity={0.8} />
+        <LiquidGlassView
+          glassTintColor="#007AFF"
+          glassOpacity={0.8}
+          androidFallback="#1c1c1e"
+        />
       );
       expect(tree.root.findAllByType(BlurView)).toHaveLength(0);
-      expect(tree.root.findAllByType(ReactNativeLiquidGlassView)).toHaveLength(
-        1
-      );
+      const native = tree.root.findAllByType(ReactNativeLiquidGlassView);
+      expect(native).toHaveLength(1);
+      expect(native[0]?.props.androidFallback).toBe('#1c1c1e');
       act(() => tree.unmount());
     } finally {
       replaced.restore();
@@ -240,9 +264,25 @@ describe('wrapper rendering', () => {
     });
     try {
       const tree = render(
-        <LiquidGlassView glassTintColor="#007AFF" glassOpacity={0.8} />
+        <LiquidGlassView
+          glassTintColor="#007AFF"
+          glassOpacity={0.8}
+          androidFallback="#1c1c1e"
+        />
       );
-      expect(tree.root.findAllByType(BlurView)).toHaveLength(1);
+      const blur = tree.root.findAllByType(BlurView);
+      expect(blur).toHaveLength(1);
+      expect(blur[0]?.props.androidFallback).toBe('#1c1c1e');
+      // The fallback color replaces the tint too, so nothing may draw over it.
+      expect(blur[0]?.props.overlayColor).toBeUndefined();
+      act(() =>
+        tree.update(
+          <LiquidGlassView glassTintColor="#007AFF" glassOpacity={0.8} />
+        )
+      );
+      expect(tree.root.findByType(BlurView).props.overlayColor).toBe(
+        getFallbackOverlayColor('#007AFF', 0.8)
+      );
       act(() => tree.unmount());
     } finally {
       replaced.restore();

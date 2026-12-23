@@ -63,7 +63,7 @@ Each `blurType` is a material from iOS: a blur, a saturation and a tint. Android
 - Browsers without `backdrop-filter`, and server-side rendering, show only the tint. `expo-blur` does the same.
 - During server-side rendering, the types that follow Dark Mode draw their light material. They switch to dark after hydration when the browser prefers it.
 - The first render in the browser matches the server's tint-only markup, then the blur turns on. A page rendered only in the browser turns the blur on right away.
-- The web accepts and ignores `downsampleFactor`, `reducedTransparencyFallbackColor` and `ignoreSafeArea`.
+- The web accepts and ignores `downsampleFactor`, `androidFallback`, `reducedTransparencyFallbackColor` and `ignoreSafeArea`.
 - A `ref` points to the root DOM element.
 
 ## On Android
@@ -75,6 +75,7 @@ On Android 12 and later, the view blurs the views drawn behind it on the GPU. On
 - `downsampleFactor` only changes Android 11 and earlier. The screen copy is scaled down by this factor, so edges behind the blur can show steps at the default of 8. A lower factor smooths them, but the work grows with the square of the change: 2 copies 16 times the pixels of 8. At 1, a full-screen view on a 1080 x 2424 screen needs about 20 MB. Set the factor once and don't animate it, since each new value sets up that memory again.
 - Android 11 and earlier draw the blur and the tint without the saturation, and their blur stops at 40 screen pixels.
 - On Android 12 and later, a blur lighter than 4 screen pixels draws only the tint, unless [Android's own blur](/react-native-blur/docs/installation#androids-own-blur-on-android-17-qpr2) is on. On a screen of density 2, that includes the default `xlight` at 10.
+- To draw a plain color instead of the library's blur, set [`androidFallback`](/react-native-blur/docs/installation#a-color-instead-of-the-librarys-blur).
 - An in-app screenshot that draws your views into a bitmap shows the tint without the blur on Android 12 and later. System screenshots show the blur.
 - If the library can't read the views behind the blur, it blurs a copy of the screen instead and logs a warning tagged `RNBackdrop`. Content on top then shows as a halo, and overlapping blur and glass views leave each other out.
 
@@ -104,6 +105,12 @@ See the [props reference](/react-native-blur/docs/props-reference) for every `Bl
       feature: 'downsampleFactor',
       ios: 'Has no effect.',
       android: 'Sets how small the screen copy is on Android 7.0 to 11.',
+      web: 'Has no effect.',
+    },
+    {
+      feature: 'androidFallback',
+      ios: 'Has no effect.',
+      android: 'Draws the color where Android does not blur the view itself.',
       web: 'Has no effect.',
     },
     {

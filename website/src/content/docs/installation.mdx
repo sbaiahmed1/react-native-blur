@@ -82,7 +82,19 @@ Then list it in `app.json`:
 
 Views inside a `Modal`, and every earlier Android version, keep the default blur. With the option on, a blur's edges also show the content just past the view, as on iOS. Glass looks slightly sharper, and a `backgroundColor` on the view itself shows as a tint under the blur.
 
-To see which blur each view uses, run `adb shell setprop log.tag.RNBackdrop DEBUG`, restart the app and read `adb logcat -s RNBackdrop`. A view logs `uses PLATFORM` when Android draws its blur, and `uses BEHIND` or `uses SOFTWARE` for the default blur. If Android refuses the option, every view goes back to the default blur and logs a warning.
+To see which blur each view uses, run `adb shell setprop log.tag.RNBackdrop DEBUG`, restart the app and read `adb logcat -s RNBackdrop`. A view logs `uses PLATFORM` when Android draws its blur, and `uses BEHIND` or `uses SOFTWARE` for the default blur. `uses NONE` means the view has an `androidFallback` and no blur: it draws that color, or nothing in its place when `blurAmount` is 0. If Android refuses the option, every view goes back to the default blur, or to its `androidFallback` color, and logs a warning.
+
+### A color instead of the library's blur
+
+Where Android doesn't draw the blur, the library draws its own, which costs more on every frame. On a slower phone a plain color can be the better choice. Give the view that color with `androidFallback`:
+
+```tsx
+<BlurView androidFallback="#1c1c1e" />
+```
+
+The view draws the color instead of the blur and its tint wherever Android doesn't blur it: on every version before Android 17 QPR2, inside a `Modal`, and in every view when `ReactNativeBlur_platformBackdrop` is off. `overlayColor` and the children still draw above it. Use `transparent` to draw nothing.
+
+Where Android can draw the blur, a view still shows the color while a parent is in a hardware layer, as in some screen transitions. It gets its blur once the layer is gone.
 
 ## Web
 
@@ -90,4 +102,4 @@ The web doesn't need any setup. In an Expo web or react-native-web project, the 
 
 - `backdrop-filter` works in Chrome 76, Edge 79, Safari 9 and Firefox 103 or later. See [Can I use](https://caniuse.com/css-backdrop-filter) for current support. Browsers without it, and server-side rendering, show the tint without the blur.
 - Server-side rendering works, including Expo Router's static output (`web.output: "static"`).
-- The web accepts and ignores the native-only props: `downsampleFactor`, `reducedTransparencyFallbackColor`, `ignoreSafeArea`, `isInteractive` and `spacing`. Each component's page lists its web behavior.
+- The web accepts and ignores the native-only props: `downsampleFactor`, `androidFallback`, `reducedTransparencyFallbackColor`, `ignoreSafeArea`, `isInteractive` and `spacing`. Each component's page lists its web behavior.

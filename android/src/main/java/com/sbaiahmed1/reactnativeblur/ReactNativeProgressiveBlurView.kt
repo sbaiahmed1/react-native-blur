@@ -71,6 +71,10 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
   private var currentOverlayColor = Color.TRANSPARENT
   private var currentBlurType = "xlight"
   private var materialTint: Int? = null
+  private var androidFallback: Int? = null
+  // Android never blurs these versions itself, so the color always replaces the blur and its tint.
+  private val activeFallback: Int?
+    get() = androidFallback?.takeIf { BlurRadius.sigmaPx(currentBlurAmount) > 0f }
   private var currentDirection = "topToBottom"
   private var currentStartOffset = 0.0f
   private var currentFadeCurve = FadeCurve.EASE_IN
@@ -583,14 +587,16 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
     // (iOS renders children unmasked on top of the effect view). The JS
     // wrapper hoists children out of the native view, but direct native usage
     // can still put them here.
-    val saveCount = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
-    drawChild(canvas, maskedChild, drawingTime)
+    if (activeFallback == null) {
+      val saveCount = canvas.saveLayer(0f, 0f, width.toFloat(), height.toFloat(), null)
+      drawChild(canvas, maskedChild, drawingTime)
 
-    // Apply gradient mask using DST_IN to make the blur gradually transparent.
-    // The xfermode is already set on the paint (see setupView), so this draw
-    // allocates nothing per frame.
-    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), gradientPaint)
-    canvas.restoreToCount(saveCount)
+      // Apply gradient mask using DST_IN to make the blur gradually transparent.
+      // The xfermode is already set on the paint (see setupView), so this draw
+      // allocates nothing per frame.
+      canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), gradientPaint)
+      canvas.restoreToCount(saveCount)
+    }
 
     if (Color.alpha(currentOverlayColor) != 0 && tintPaint.shader != null) {
       canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), tintPaint)
@@ -667,7 +673,8 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
    * direction, so applying the factor only inside setBlurAmount missed it).
    */
   private fun applyBlurRadius() {
-    var radius = mapBlurAmountToRadius(currentBlurAmount)
+    // At radius 0 QmBlurView captures nothing.
+    var radius = if (activeFallback != null) 0f else mapBlurAmountToRadius(currentBlurAmount)
     if (currentDirection == "center") {
       // Center direction tends to look stronger; scale it down for parity with iOS
       radius *= 0.35f
@@ -685,6 +692,12 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
 
   override fun setMaterialTint(color: Int?) {
     materialTint = color
+    applyOverlayColor()
+  }
+
+  override fun setAndroidFallback(color: Int?) {
+    androidFallback = color
+    applyBlurRadius()
     applyOverlayColor()
   }
 
@@ -773,7 +786,7 @@ class ReactNativeProgressiveBlurView : FrameLayout, ProgressiveBlurViewProps, Po
   }
 
   private fun applyOverlayColor() {
-    currentOverlayColor = ProgressiveMask.tintColor(materialTint, currentBlurType, currentBlurAmount)
+    currentOverlayColor = activeFallback ?: ProgressiveMask.tintColor(materialTint, currentBlurType, currentBlurAmount)
     logDebug("overlay: $currentBlurType -> ${Integer.toHexString(currentOverlayColor)}")
 
     updateTintShader()

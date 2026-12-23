@@ -43,6 +43,13 @@ export const progressiveBlurViewProps: PropRow[] = [
       "Sets how the blur strength changes across the fade. `'easeIn'` stays light for most of the fade and gets strong close to the fully blurred part. `'smooth'` starts and ends gently and is at half strength in the middle, so a short fade or a small `blurAmount` still looks soft. Android 11 and earlier apply it to the tint only.",
   },
   {
+    name: 'androidFallback',
+    type: 'ColorValue',
+    default: 'undefined',
+    platform: ['Android'],
+    description: 'Sets a color to draw instead of the blur and its tint wherever Android does not blur the view itself. That saves the work of the library blur. It fades out as the tint does, and is not drawn when `blurAmount` is 0. Without it, the library blur stays.',
+  },
+  {
     name: 'reducedTransparencyFallbackColor',
     type: 'string',
     default: "'#FFFFFF'",

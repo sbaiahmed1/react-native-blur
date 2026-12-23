@@ -29,6 +29,13 @@ export const blurViewProps: PropRow[] = [
     description: 'Lets the blur extend under every safe area edge.',
   },
   {
+    name: 'androidFallback',
+    type: 'ColorValue',
+    default: 'undefined',
+    platform: ['Android'],
+    description: 'Sets a color to draw instead of the blur and its tint wherever Android does not blur the view itself. That saves the work of the library blur. It is not drawn when `blurAmount` is 0. Without it, the library blur stays.',
+  },
+  {
     name: 'reducedTransparencyFallbackColor',
     type: 'string',
     default: "'#FFFFFF'",

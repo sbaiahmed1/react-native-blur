@@ -5,11 +5,13 @@ import android.view.MotionEvent
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Outline
+import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RenderNode
 import android.os.Build
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
 import android.widget.FrameLayout
 
@@ -36,6 +38,8 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   /** False while the host draws no backdrop, so its source neither records nor captures for it. */
   internal open val wantsBackdrop: Boolean
     get() = true
+  /** False when the props ask for no blur at all, such as blurAmount 0, so there is nothing for a fallback color to replace. */
+  protected abstract val wantsBlur: Boolean
   /** False keeps this kind of host off Android's own backdrop. */
   internal open val allowsPlatformBackdrop: Boolean
     get() = true
@@ -44,6 +48,14 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     get() = false
 
   private var source: BackdropSource? = null
+  private var sourceResolved = false
+  private var androidFallback: Int? = null
+  private val fallbackPaint = Paint()
+  private var layerObserver: ViewTreeObserver? = null
+  private val layerListener = ViewTreeObserver.OnPreDrawListener {
+    followLayer()
+    true
+  }
   private var attachRunnable: Runnable? = null
   private var node: RenderNode? = null
   private var recordedKey: Any? = null
@@ -82,6 +94,19 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   internal val isPlatformBackdrop: Boolean
     get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && source is PlatformSource
 
+  internal val hasFallbackColor: Boolean
+    get() = androidFallback != null
+
+  /** The color to draw instead of the blur and its tint, or null while they draw. */
+  private val activeFallback: Int?
+    get() {
+      val color = androidFallback ?: return null
+      if (!wantsBlur || isPlatformBackdrop) return null
+      // The first draw can come before the source is picked. The color would flash in a view that Android is about to blur.
+      val awaitsPlatform = !sourceResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && BackdropSources.canUsePlatform(this)
+      return if (awaitsPlatform) null else color
+    }
+
   init {
     clipChildren = true
     clipToOutline = true
@@ -93,7 +118,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     // The parent chain up to the Screen is not settled at attach on a re-attach during navigation.
     val runnable = Runnable {
       attachRunnable = null
-      source = BackdropSources.resolve(this)?.also { it.addHost(this) }
+      pickSource()
     }
     attachRunnable = runnable
     post(runnable)
@@ -104,11 +129,43 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     cleanup()
   }
 
+  private fun pickSource() {
+    source = BackdropSources.resolve(this)?.also { it.addHost(this) }
+    sourceResolved = true
+    updateLayerWatch()
+    if (hasFallbackColor) invalidate()
+  }
+
+  /** A layer above the host can come and go with no other sign, such as in a transition, so with a fallback color each pre-draw looks for one. */
+  private fun updateLayerWatch() {
+    val watches = hasFallbackColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && BackdropSources.allowsPlatform(this)
+    if (!watches) {
+      unwatchLayer()
+    } else if (layerObserver == null) {
+      layerObserver = viewTreeObserver.also { it.addOnPreDrawListener(layerListener) }
+    }
+  }
+
+  private fun unwatchLayer() {
+    layerObserver?.let { if (it.isAlive) it.removeOnPreDrawListener(layerListener) }
+    layerObserver = null
+  }
+
+  /** Moves to the fallback color when a layer appears, and back to Android's own backdrop when it is gone. */
+  private fun followLayer() {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || BackdropSources.canUsePlatform(this) == isPlatformBackdrop) return
+    resolveSourceAgain()
+    // The new source listens from the next pre-draw on, so this frame records here instead of showing the tint alone.
+    if (isPlatformBackdrop && wantsBackdrop && isBackdropVisible) onBackdropFrame()
+  }
+
   open fun cleanup() {
     attachRunnable?.let { removeCallbacks(it) }
     attachRunnable = null
+    unwatchLayer()
     source?.removeHost(this)
     source = null
+    sourceResolved = false
     recordedKey = null
     nodeDrawn = false
     drawnInSoftware = false
@@ -122,15 +179,14 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   /** Leaves the current source for the one [BackdropSources] picks now, with a fresh node. */
   @RequiresApi(Build.VERSION_CODES.S)
   internal fun resolveSourceAgain() {
-    val current = source ?: return
-    if (!isAttachedToWindow) return
-    current.removeHost(this)
+    if (!sourceResolved || !isAttachedToWindow) return
+    source?.removeHost(this)
     source = null
     recordedKey = null
     nodeDrawn = false
     node?.discardDisplayList()
     node = null
-    source = BackdropSources.resolve(this)?.also { it.addHost(this) }
+    pickSource()
     markEffectDirty()
   }
 
@@ -177,8 +233,8 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
 
   /** Draws this host's own backdrop layer into a nested host's backdrop. False before the node has content. */
   internal fun drawOwnBackdrop(canvas: Canvas): Boolean {
-    if (!wantsBackdrop) {
-      drawSoftwareFallback(canvas)
+    if (activeFallback != null || !wantsBackdrop) {
+      drawWithoutBackdrop(canvas)
       return true
     }
     val backdropNode = node ?: return false
@@ -188,7 +244,27 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   }
 
   /** This host's look inside a backdrop that cannot afford its own backdrop: everything but the backdrop. */
-  internal open fun drawFlat(canvas: Canvas) = drawSoftwareFallback(canvas)
+  internal fun drawFlat(canvas: Canvas) {
+    if (!drawActiveFallback(canvas)) drawFlatMaterial(canvas)
+  }
+
+  protected open fun drawFlatMaterial(canvas: Canvas) = drawSoftwareFallback(canvas)
+
+  private fun drawWithoutBackdrop(canvas: Canvas) {
+    if (!drawActiveFallback(canvas)) drawSoftwareFallback(canvas)
+  }
+
+  /** Draws the fallback color if it is in use now, and returns whether it did. */
+  private fun drawActiveFallback(canvas: Canvas): Boolean {
+    val color = activeFallback ?: return false
+    drawFallbackColor(canvas, color)
+    return true
+  }
+
+  protected open fun drawFallbackColor(canvas: Canvas, color: Int) {
+    fallbackPaint.color = color
+    canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fallbackPaint)
+  }
 
   /** Clips [canvas] to non-uniform corners as this host's draw does, and returns the count to restore, or -1. */
   internal fun clipFlatCorners(canvas: Canvas): Int = clipCorners(canvas)
@@ -243,9 +319,21 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
       drawBackdrop(canvas, backdropNode)
       nodeDrawn = true
     } else {
-      drawSoftwareFallback(canvas)
+      drawWithoutBackdrop(canvas)
     }
     super.dispatchDraw(canvas)
+  }
+
+  /** The color to draw where Android does not blur this view itself, or null to keep the library's own blur there. */
+  fun setAndroidFallback(color: Int?) {
+    if (color == androidFallback) return
+    val sourceChanges = (color == null) != (androidFallback == null)
+    androidFallback = color
+    if (sourceChanges) {
+      if (isPlatformBackdrop) updateLayerWatch()
+      else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) resolveSourceAgain()
+    }
+    invalidate()
   }
 
   fun setBorderRadius(radius: Float) {

@@ -81,6 +81,10 @@ class ReactNativeProgressiveBlurViewManager : ViewGroupManager<ViewGroup>(),
     // no-op
   }
 
+  override fun setAndroidFallback(view: ViewGroup?, androidFallback: Int?) {
+    (view as? BlurViewProps)?.setAndroidFallback(androidFallback)
+  }
+
   override fun setMaterialTint(view: ViewGroup?, materialTint: Int?) {
     (view as? BlurViewProps)?.setMaterialTint(materialTint)
   }

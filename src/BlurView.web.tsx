@@ -24,8 +24,8 @@ export type BlurViewRef = React.ComponentRef<typeof View>;
  * native positioning pattern. In browsers without backdrop-filter support (and
  * during server-side rendering) only the tint remains.
  *
- * `downsampleFactor`, `reducedTransparencyFallbackColor` and `ignoreSafeArea`
- * are native-only and accepted for API compatibility.
+ * `downsampleFactor`, `androidFallback`, `reducedTransparencyFallbackColor`
+ * and `ignoreSafeArea` are native-only and accepted for API compatibility.
  */
 const BlurViewComponent = forwardRef<BlurViewRef, BlurViewProps>(
   (
@@ -37,6 +37,7 @@ const BlurViewComponent = forwardRef<BlurViewRef, BlurViewProps>(
       children,
       // Native-only props, accepted for API compatibility
       downsampleFactor: _downsampleFactor,
+      androidFallback: _androidFallback,
       reducedTransparencyFallbackColor: _reducedTransparencyFallbackColor,
       ignoreSafeArea: _ignoreSafeArea,
       ...props

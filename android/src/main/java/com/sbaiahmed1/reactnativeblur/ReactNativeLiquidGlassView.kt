@@ -35,6 +35,8 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
   override val nodeAtCaptureScale: Boolean
     get() = false
   override val effect = BackdropEffect { createGlassEffect() }
+  // The glass has no amount to turn it off.
+  override val wantsBlur: Boolean = true
 
   companion object {
     private const val TAG = "RNLiquidGlassView"
@@ -69,7 +71,7 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
   override fun drawSoftwareFallback(canvas: Canvas) = Unit
 
   // The tint lives in the shader, so a flat glass fills it with the shader's alpha formula.
-  override fun drawFlat(canvas: Canvas) {
+  override fun drawFlatMaterial(canvas: Canvas) {
     val alpha = Color.alpha(glassTintColor) / 255f * glassOpacity
     if (alpha <= 0f) return
     flatPaint.color = glassTintColor
