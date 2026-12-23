@@ -91,15 +91,17 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   internal val hasFallbackColor: Boolean
     get() = androidFallback != null
 
-  /** The color to draw instead of the blur and its tint, or null while they draw. */
-  private val activeFallback: Int?
-    get() {
-      val color = androidFallback ?: return null
-      if (!wantsBlur || isPlatformBackdrop) return null
-      // The first draw can come before the source is picked. The color would flash in a view that Android is about to blur.
-      val awaitsPlatform = !sourceResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && BackdropSources.canUsePlatform(this)
-      return if (awaitsPlatform) null else color
-    }
+  /** The color to draw on [canvas] instead of the blur and its tint, or null while they draw. */
+  private fun activeFallback(canvas: Canvas): Int? {
+    val color = androidFallback ?: return null
+    if (!wantsBlur) return null
+    // Android draws no backdrop on a software canvas, such as the one of a software layer.
+    if (!canvas.isHardwareAccelerated) return color
+    if (isPlatformBackdrop) return null
+    // The first draw can come before the source is picked. The color would flash in a view that Android is about to blur.
+    val awaitsPlatform = !sourceResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && BackdropSources.canUsePlatform(this)
+    return if (awaitsPlatform) null else color
+  }
 
   init {
     clipChildren = true
@@ -202,7 +204,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
 
   /** Draws this host's own backdrop layer into a nested host's backdrop. False before the node has content. */
   internal fun drawOwnBackdrop(canvas: Canvas): Boolean {
-    if (activeFallback != null || !wantsBackdrop) {
+    if (activeFallback(canvas) != null || !wantsBackdrop) {
       drawWithoutBackdrop(canvas)
       return true
     }
@@ -225,7 +227,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
 
   /** Draws the fallback color if it is in use now, and returns whether it did. */
   private fun drawActiveFallback(canvas: Canvas): Boolean {
-    val color = activeFallback ?: return false
+    val color = activeFallback(canvas) ?: return false
     drawFallbackColor(canvas, color)
     return true
   }

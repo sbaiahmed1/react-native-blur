@@ -41,8 +41,8 @@ export interface LiquidGlassViewProps extends ViewProps {
 
   /**
    * @description A color to draw instead of the glass and its tint where Android does
-   * not blur the view itself: before Android 17 QPR2, inside a `Modal`, or
-   * without `ReactNativeBlur_platformBackdrop`.
+   * not blur the view itself: before Android 17 QPR2, inside a `Modal`, in
+   * a software layer, or without `ReactNativeBlur_platformBackdrop`.
    * It saves the work of the library's own blur there. Leave it out to keep
    * that blur.
    *
