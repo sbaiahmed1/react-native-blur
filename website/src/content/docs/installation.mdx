@@ -94,8 +94,6 @@ Where Android doesn't draw the blur, the library draws its own, which costs more
 
 The view draws the color instead of the blur and its tint wherever Android doesn't blur it: on every version before Android 17 QPR2, inside a `Modal`, and in every view when `ReactNativeBlur_platformBackdrop` is off. `overlayColor` and the children still draw above it. Use `transparent` to draw nothing.
 
-Where Android can draw the blur, a view still shows the color while a parent is in a hardware layer, as in some screen transitions. It gets its blur once the layer is gone.
-
 ## Web
 
 The web doesn't need any setup. In an Expo web or react-native-web project, the package picks its web components on its own and draws the effects with CSS `backdrop-filter`.

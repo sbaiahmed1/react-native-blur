@@ -11,7 +11,6 @@ import android.graphics.RenderNode
 import android.os.Build
 import android.view.View
 import android.view.ViewOutlineProvider
-import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
 import android.widget.FrameLayout
 
@@ -51,11 +50,6 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   private var sourceResolved = false
   private var androidFallback: Int? = null
   private val fallbackPaint = Paint()
-  private var layerObserver: ViewTreeObserver? = null
-  private val layerListener = ViewTreeObserver.OnPreDrawListener {
-    followLayer()
-    true
-  }
   private var attachRunnable: Runnable? = null
   private var node: RenderNode? = null
   private var recordedKey: Any? = null
@@ -132,37 +126,12 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   private fun pickSource() {
     source = BackdropSources.resolve(this)?.also { it.addHost(this) }
     sourceResolved = true
-    updateLayerWatch()
     if (hasFallbackColor) invalidate()
-  }
-
-  /** A layer above the host can come and go with no other sign, such as in a transition, so with a fallback color each pre-draw looks for one. */
-  private fun updateLayerWatch() {
-    val watches = hasFallbackColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && BackdropSources.allowsPlatform(this)
-    if (!watches) {
-      unwatchLayer()
-    } else if (layerObserver == null) {
-      layerObserver = viewTreeObserver.also { it.addOnPreDrawListener(layerListener) }
-    }
-  }
-
-  private fun unwatchLayer() {
-    layerObserver?.let { if (it.isAlive) it.removeOnPreDrawListener(layerListener) }
-    layerObserver = null
-  }
-
-  /** Moves to the fallback color when a layer appears, and back to Android's own backdrop when it is gone. */
-  private fun followLayer() {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || BackdropSources.canUsePlatform(this) == isPlatformBackdrop) return
-    resolveSourceAgain()
-    // The new source listens from the next pre-draw on, so this frame records here instead of showing the tint alone.
-    if (isPlatformBackdrop && wantsBackdrop && isBackdropVisible) onBackdropFrame()
   }
 
   open fun cleanup() {
     attachRunnable?.let { removeCallbacks(it) }
     attachRunnable = null
-    unwatchLayer()
     source?.removeHost(this)
     source = null
     sourceResolved = false
@@ -329,10 +298,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     if (color == androidFallback) return
     val sourceChanges = (color == null) != (androidFallback == null)
     androidFallback = color
-    if (sourceChanges) {
-      if (isPlatformBackdrop) updateLayerWatch()
-      else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) resolveSourceAgain()
-    }
+    if (sourceChanges && !isPlatformBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) resolveSourceAgain()
     invalidate()
   }
 

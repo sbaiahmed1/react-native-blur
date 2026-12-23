@@ -61,7 +61,11 @@ export default function Geometry({ params, running }: SceneProps) {
         <LiquidGlassView glassType="clear" style={styles.scaledCard} />
       </View>
 
-      <View style={styles.layer} renderToHardwareTextureAndroid>
+      <View
+        collapsable={false}
+        renderToHardwareTextureAndroid
+        style={styles.layer}
+      >
         <BlurView
           blurType="light"
           blurAmount={params.amount}
