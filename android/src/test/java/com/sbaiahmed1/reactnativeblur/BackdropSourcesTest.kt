@@ -13,16 +13,16 @@ class BackdropSourcesTest {
       BackdropSources.kind(platform = true, activityWindow = true, nodeAccess = { throw AssertionError("the field was read") })
     )
 
-  @Test fun behindUnderAnOpenLayer() =
+  @Test fun behindInASoftwareLayer() =
     assertEquals(
       SourceKind.BEHIND,
-      BackdropSources.kind(platform = true, activityWindow = true, nodeAccess = { true }, openLayer = true)
+      BackdropSources.kind(platform = true, activityWindow = true, nodeAccess = { true }, softwareLayer = true)
     )
 
-  @Test fun softwareUnderAnOpenLayerWithoutTheField() =
+  @Test fun softwareInASoftwareLayerWithoutTheField() =
     assertEquals(
       SourceKind.SOFTWARE,
-      BackdropSources.kind(platform = true, activityWindow = true, nodeAccess = { false }, openLayer = true)
+      BackdropSources.kind(platform = true, activityWindow = true, nodeAccess = { false }, softwareLayer = true)
     )
 
   @Test fun behindInAnotherWindow() =
@@ -38,12 +38,12 @@ class BackdropSourcesTest {
 
   @Test fun noneWithAFallbackColorInAnotherWindow() = assertNoneWithAFallbackColor(activityWindow = false)
 
-  @Test fun noneWithAFallbackColorUnderAnOpenLayer() = assertNoneWithAFallbackColor(openLayer = true)
+  @Test fun noneWithAFallbackColorInASoftwareLayer() = assertNoneWithAFallbackColor(softwareLayer = true)
 
-  private fun assertNoneWithAFallbackColor(platform: Boolean = true, activityWindow: Boolean = true, openLayer: Boolean = false) =
+  private fun assertNoneWithAFallbackColor(platform: Boolean = true, activityWindow: Boolean = true, softwareLayer: Boolean = false) =
     assertEquals(
       SourceKind.NONE,
-      BackdropSources.kind(platform, activityWindow, { throw AssertionError("the field was read") }, openLayer, fallbackColor = true)
+      BackdropSources.kind(platform, activityWindow, { throw AssertionError("the field was read") }, softwareLayer, fallbackColor = true)
     )
 
   @Test fun behindWhenThePlatformIsOff() =

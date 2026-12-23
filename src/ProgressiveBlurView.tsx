@@ -86,8 +86,8 @@ export interface ProgressiveBlurViewProps extends ViewProps {
 
   /**
    * @description A color to draw instead of the blur and its tint where Android does
-   * not blur the view itself: before Android 17 QPR2, inside a `Modal`, under a
-   * parent in a hardware layer, or without `ReactNativeBlur_platformBackdrop`.
+   * not blur the view itself: before Android 17 QPR2, inside a `Modal`, or
+   * without `ReactNativeBlur_platformBackdrop`.
    * It fades out as the tint does, and is not drawn when `blurAmount` is 0.
    * It saves the work of the library's own blur there. Leave it out to keep
    * that blur.
