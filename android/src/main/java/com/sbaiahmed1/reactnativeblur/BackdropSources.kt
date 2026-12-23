@@ -13,11 +13,10 @@ internal object BackdropSources {
     platform: Boolean,
     activityWindow: Boolean,
     nodeAccess: () -> Boolean,
-    softwareLayer: Boolean = false,
     fallbackColor: Boolean = false
   ): SourceKind =
     when {
-      platform && activityWindow && !softwareLayer -> SourceKind.PLATFORM
+      platform && activityWindow -> SourceKind.PLATFORM
       fallbackColor -> SourceKind.NONE
       nodeAccess() -> SourceKind.BEHIND
       else -> SourceKind.SOFTWARE
@@ -27,8 +26,7 @@ internal object BackdropSources {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return SoftwareSource.forHost(host)
     val platform = host.allowsPlatformBackdrop && PlatformBackdropApi.available
     val activityWindow = platform && inActivityWindow(host)
-    val softwareLayer = activityWindow && inSoftwareLayer(host)
-    val kind = kind(platform, activityWindow, { RenderNodeAccess.available }, softwareLayer, host.hasFallbackColor)
+    val kind = kind(platform, activityWindow, { RenderNodeAccess.available }, host.hasFallbackColor)
     if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "${host.javaClass.simpleName} uses $kind")
     return when (kind) {
       SourceKind.PLATFORM -> PlatformSource.forHost(host)
@@ -41,20 +39,10 @@ internal object BackdropSources {
   /** True while Android's own backdrop works for [host] where it is now. */
   @RequiresApi(Build.VERSION_CODES.S)
   fun canUsePlatform(host: BackdropHostView): Boolean =
-    host.allowsPlatformBackdrop && PlatformBackdropApi.available && inActivityWindow(host) && !inSoftwareLayer(host)
+    host.allowsPlatformBackdrop && PlatformBackdropApi.available && inActivityWindow(host)
 
   // A Modal or other dialog has its own window, which the platform backdrop cannot cross.
   private fun inActivityWindow(host: View): Boolean = host.rootView === CaptureRoots.activityDecor(host)
-
-  // A software layer draws into a bitmap, where Android has no backdrop. It does draw backdrops through a hardware layer.
-  private fun inSoftwareLayer(host: View): Boolean {
-    var view: View? = host
-    while (view != null) {
-      if (view.layerType == View.LAYER_TYPE_SOFTWARE) return true
-      view = view.parent as? View
-    }
-    return false
-  }
 
   private const val TAG = "RNBackdrop"
 }

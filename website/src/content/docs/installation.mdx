@@ -92,7 +92,7 @@ Where Android doesn't draw the blur, the library draws its own, which costs more
 <BlurView androidFallback="#1c1c1e" />
 ```
 
-The view draws the color instead of the blur and its tint wherever Android doesn't blur it: on every version before Android 17 QPR2, inside a `Modal`, and in every view when `ReactNativeBlur_platformBackdrop` is off. `overlayColor` and the children still draw above it. Use `transparent` to draw nothing.
+The view draws the color instead of the blur and its tint wherever Android doesn't blur it: on every version before Android 17 QPR2, inside a `Modal`, in a software layer, and in every view when `ReactNativeBlur_platformBackdrop` is off. `overlayColor` and the children still draw above it. Use `transparent` to draw nothing.
 
 ## Web
 

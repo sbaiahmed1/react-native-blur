@@ -76,7 +76,7 @@ On Android 12 and later, the view blurs the views drawn behind it on the GPU. On
 - Android 11 and earlier draw the blur and the tint without the saturation, and their blur stops at 40 screen pixels.
 - On Android 12 and later, a blur lighter than 4 screen pixels draws only the tint, unless [Android's own blur](/react-native-blur/docs/installation#androids-own-blur-on-android-17-qpr2) is on. On a screen of density 2, that includes the default `xlight` at 10.
 - To draw a plain color instead of the library's blur, set [`androidFallback`](/react-native-blur/docs/installation#a-color-instead-of-the-librarys-blur).
-- An in-app screenshot that draws your views into a bitmap shows the tint without the blur on Android 12 and later. System screenshots show the blur.
+- An in-app screenshot that draws your views into a bitmap shows the tint without the blur on Android 12 and later, or the `androidFallback` color if the view has one. System screenshots show the blur.
 - If the library can't read the views behind the blur, it blurs a copy of the screen instead and logs a warning tagged `RNBackdrop`. Content on top then shows as a halo, and overlapping blur and glass views leave each other out.
 
 ## Props
