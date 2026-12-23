@@ -43,12 +43,9 @@ internal object BackdropSources {
   @RequiresApi(Build.VERSION_CODES.S)
   fun canUsePlatform(host: BackdropHostView): Boolean = allowsPlatform(host) && !hasOpenLayer(host)
 
-  /** True while only a layer, of [host] or of a view above it, keeps it off Android's own backdrop. */
+  /** True where only a layer, of [host] or of a view above it, can keep it off Android's own backdrop. */
   @RequiresApi(Build.VERSION_CODES.S)
-  fun isBlockedByLayer(host: BackdropHostView): Boolean = allowsPlatform(host) && hasOpenLayer(host)
-
-  @RequiresApi(Build.VERSION_CODES.S)
-  private fun allowsPlatform(host: BackdropHostView): Boolean =
+  fun allowsPlatform(host: BackdropHostView): Boolean =
     host.allowsPlatformBackdrop && PlatformBackdropApi.available && inActivityWindow(host)
 
   // A Modal or other dialog has its own window, which the platform backdrop cannot cross.
