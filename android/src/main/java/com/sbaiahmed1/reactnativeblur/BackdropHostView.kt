@@ -94,13 +94,10 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   /** The color to draw on [canvas] instead of the blur and its tint, or null while they draw. */
   private fun activeFallback(canvas: Canvas): Int? {
     val color = androidFallback ?: return null
-    if (!wantsBlur) return null
-    // Android draws no backdrop on a software canvas, such as the one of a software layer.
-    if (!canvas.isHardwareAccelerated) return color
-    if (isPlatformBackdrop) return null
-    // The first draw can come before the source is picked. The color would flash in a view that Android is about to blur.
-    val awaitsPlatform = !sourceResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && BackdropSources.canUsePlatform(this)
-    return if (awaitsPlatform) null else color
+    val draws = BackdropSources.drawsFallback(wantsBlur, canvas.isHardwareAccelerated, isPlatformBackdrop) {
+      !sourceResolved && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && BackdropSources.canUsePlatform(this)
+    }
+    return if (draws) color else null
   }
 
   init {

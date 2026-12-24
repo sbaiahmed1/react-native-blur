@@ -22,6 +22,17 @@ internal object BackdropSources {
       else -> SourceKind.SOFTWARE
     }
 
+  /** Whether a host with a fallback color draws it instead of the blur and its tint. */
+  fun drawsFallback(wantsBlur: Boolean, hardwareCanvas: Boolean, platform: Boolean, awaitsPlatform: () -> Boolean): Boolean =
+    when {
+      !wantsBlur -> false
+      // Android draws no backdrop on a software canvas, such as the one of a software layer.
+      !hardwareCanvas -> true
+      platform -> false
+      // The first draw can come before the source is picked. The color would flash in a view that Android is about to blur.
+      else -> !awaitsPlatform()
+    }
+
   fun resolve(host: BackdropHostView): BackdropSource? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return SoftwareSource.forHost(host)
     val platform = host.allowsPlatformBackdrop && PlatformBackdropApi.available
