@@ -128,13 +128,22 @@ Run `cd website && yarn build` to confirm the site still builds (the website is 
 
 ### Publishing to npm
 
-Releases are a manual step that runs in GitHub Actions. Pushing to `main` does not release anything.
+A release is made by pushing a branch named `release/<version>`. Nothing is released from `main`.
 
 1. Make sure the commits on `main` follow [Conventional Commits](https://www.conventionalcommits.org/en). They become the changelog: `feat:` under Features, `fix:` under Bug Fixes, `perf:`, `revert:` and `docs:` in their own sections, and `BREAKING CHANGE` footers at the top. `chore:`, `ci:`, `test:`, `build:`, `refactor:` and `style:` commits are left out. A stable version's notes cover everything since the last stable version, so `7.0.0` lists all of v7, not only what changed since its last beta; a beta's notes cover what changed since the previous release.
-2. On GitHub, open **Actions > Release > Run workflow** on `main` and pick the version bump. `prerelease` releases the next beta, published under the npm tag `beta`: `7.0.0-beta.6` goes to `7.0.0-beta.7`, and a stable version starts the beta of the next version the commits call for (for example `7.0.0` to `7.1.0-beta.0` after a `feat:`). From a beta, `patch` and `minor` both release the stable version (`7.0.0`) under the npm tag `latest`. To release a specific version instead, type it in **Exact version** (for example `7.0.0` or `7.0.0-beta.7`); it overrides the bump. Tick **Dry run** first to see the version and changelog without changing anything.
-3. The workflow runs lint, typecheck and tests, builds the package, then runs `yarn release` ([release-it](https://github.com/release-it/release-it)). That bumps `package.json`, updates `CHANGELOG.md`, commits and tags `vx.y.z` on `main`, and creates the GitHub release with the changelog as its notes. Only after the push to `main` succeeds does it publish to npm, so a release that cannot be pushed (for example because a pull request was merged during the run) publishes nothing; run it again. It then starts the **Release APK** workflow, which attaches the example app's APK to the GitHub release.
+2. Create the release branch from the commit on `main` you want to release and push it. The branch name is the version, and the workflow refuses a branch that does not start from a commit on `main`. Do not change the version or the changelog yourself:
 
-If the npm publish fails after the push, the release commit and tag are already on `main`. Run the workflow again with **Exact version** set to that version: it checks out that version's tag, runs the checks and the build on it, and only publishes it, so pull requests merged in the meantime are not included.
+   ```sh
+   git fetch origin
+   git checkout --no-track -b release/7.0.1 origin/main
+   git push origin release/7.0.1
+   ```
+
+   `release/7.1.0-beta.0` releases a beta, published under the npm tag `beta`.
+3. The push starts the **Release** workflow. It runs lint, typecheck and tests, builds the package, then runs `yarn release` ([release-it](https://github.com/release-it/release-it)). That bumps `package.json`, updates `CHANGELOG.md`, commits and tags `vx.y.z` on the release branch, and creates the GitHub release with the changelog as its notes. Only after that does it publish to npm. It then starts the **Release APK** workflow, which attaches the example app's APK to the GitHub release, and the BrowserStack upload.
+4. Open a pull request from the release branch into `main`, so `main` gets the version bump and the changelog. Merge it with a merge commit, not a squash or a rebase, so the release tag stays in the history of `main` and the next changelog starts from it.
+
+If the npm publish fails after the tag was pushed, re-run the failed run (**Re-run jobs**). A version that is already tagged but not on npm is treated as a retry: the run checks out the tag, runs the checks and the build on it, and only publishes it.
 
 Publishing uses npm [trusted publishing](https://docs.npmjs.com/trusted-publishers), so no npm token is stored in the repository and no one-time password is needed.
 
