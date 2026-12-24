@@ -1,5 +1,31 @@
 # Changelog
 
+## [7.0.1](https://github.com/sbaiahmed1/react-native-blur/compare/v7.0.0...v7.0.1) (2026-12-24)
+
+### Features
+
+* **android:** draw a fallback color where Android does not blur ([#269](https://github.com/sbaiahmed1/react-native-blur/issues/269)) ([f5e8634](https://github.com/sbaiahmed1/react-native-blur/commit/f5e8634586c7f99662da760ed3d33013daa1c7e7))
+* **progressive:** add an opt-in smooth fade curve ([5823593](https://github.com/sbaiahmed1/react-native-blur/commit/5823593df8a7122e7aaee2ea965237ed56130d7e))
+
+### Bug Fixes
+
+* **android:** draw the fallback color on any software canvas ([ed65b81](https://github.com/sbaiahmed1/react-native-blur/commit/ed65b81a6375c681e3eb533b0da223893d616cd0))
+* **android:** draw the host again after its lost backdrop is recorded ([120c98a](https://github.com/sbaiahmed1/react-native-blur/commit/120c98adbbb2471cb02dde8d7f2e500175dab1ed))
+* **android:** keep Android's own blur under a hardware layer ([81e4844](https://github.com/sbaiahmed1/react-native-blur/commit/81e4844cf7247ec6deef56096cef24961e0f4987))
+* **android:** record the platform backdrop again after a hidden host loses it ([cc0e761](https://github.com/sbaiahmed1/react-native-blur/commit/cc0e7611a7e778d1835ebac9b551b962dd04f7c3))
+* **android:** round equal corners on a software canvas ([45b981b](https://github.com/sbaiahmed1/react-native-blur/commit/45b981b4fe15c269f04b0089873339ce80d5d342))
+* **ios:** keep the progressive blur after a light or dark switch ([5dc35ef](https://github.com/sbaiahmed1/react-native-blur/commit/5dc35ef4ed325b019496c87ff5f10a0d1fe39d54))
+* **web:** export the ProgressiveBlurFadeCurve type ([1c46973](https://github.com/sbaiahmed1/react-native-blur/commit/1c46973e5418bc775d4a5bef26530d270948c3de))
+
+### Documentation
+
+* add a security policy and an accessibility statement ([e6a8a46](https://github.com/sbaiahmed1/react-native-blur/commit/e6a8a460cbb6598dbab8f479d12155e6729b799f))
+* keep the Powered by section in the README ([a9e232f](https://github.com/sbaiahmed1/react-native-blur/commit/a9e232fa32be4c49e561ef599c8a07f07d65cfed))
+* open the README with a banner and an animated hero ([989d4fd](https://github.com/sbaiahmed1/react-native-blur/commit/989d4fdf06d00831e389c3e9306ab9d7b5537083))
+* say iOS follows the fade curve closely, not exactly ([23b896d](https://github.com/sbaiahmed1/react-native-blur/commit/23b896d0e91775f1bc0891b89f612a8050d3445b))
+* say the fallback color is not shown at zero blur ([90a343d](https://github.com/sbaiahmed1/react-native-blur/commit/90a343dc1362630ec46fe7b77b4003f74f129fe1))
+* say the project is tested with BrowserStack ([c6e85eb](https://github.com/sbaiahmed1/react-native-blur/commit/c6e85eb9f9c57e12ffe8665ea871c7dd2db6dc92))
+
 ## [7.0.0](https://github.com/sbaiahmed1/react-native-blur/compare/v6.0.3...v7.0.0) (2026-12-10)
 
 ### ⚠ BREAKING CHANGES
