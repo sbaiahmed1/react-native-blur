@@ -50,7 +50,7 @@ const clamp = (value: number, min: number, max: number): number =>
 
 /** How much of the progressive tint draws at `amount`: none at 0, all of it from `PROGRESSIVE_TINT_FULL_AMOUNT` and for NaN. */
 export function progressiveTintScale(amount: number): number {
-  if (Number.isNaN(amount)) return 1;
+  if (!amount || Number.isNaN(amount)) return 1;
   return clamp(amount / PROGRESSIVE_TINT_FULL_AMOUNT, 0, 1);
 }
 
@@ -109,7 +109,7 @@ export function useBackdropFilterSupport(): boolean {
 
 /** The fraction of the material a BlurView `blurAmount` draws, as iOS reads it: 0-100 maps to 0-1, NaN to 1. */
 export function materialFraction(amount: number): number {
-  if (Number.isNaN(amount)) return 1;
+  if (!amount || Number.isNaN(amount)) return 1;
   return clamp(amount, 0, 100) / 100;
 }
 
