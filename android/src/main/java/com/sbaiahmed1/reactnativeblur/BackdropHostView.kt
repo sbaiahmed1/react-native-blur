@@ -255,9 +255,9 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     if (save >= 0) canvas.restoreToCount(save)
   }
 
-  // A path outline clips only from API 33, so non-uniform corners also clip on the canvas.
+  // A path outline clips only from API 33, and no outline clips a software canvas, so those cases clip on the canvas.
   private fun clipCorners(canvas: Canvas): Int {
-    if (cornerRadii.isUniform) return -1
+    if (cornerRadii.isUniform && canvas.isHardwareAccelerated) return -1
     if (cornerPathWidth != width || cornerPathHeight != height) {
       cornerPath.rewind()
       addCornerPath(cornerPath, width, height)
