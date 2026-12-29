@@ -222,32 +222,62 @@ export function unionDepth(pieces: readonly UnionPiece[]): number {
 const corner = (px: number, py: number): 0 | 1 | 2 | 3 =>
   px < 0 ? (py < 0 ? 0 : 3) : py < 0 ? 1 : 2;
 
-/** The signed distance of `roundedBox` in glassLens, without its normal. */
-function boxDistance(
+// Which way each corner lies from the centre: top left, top right, bottom
+// right, bottom left.
+const SIGN_X = [-1, 1, 1, -1] as const;
+const SIGN_Y = [-1, -1, 1, 1] as const;
+
+/**
+ * The signed distance from (px, py), measured from the centre of a box, to
+ * its outline with the four corner radii `radii`, and the direction away from
+ * the outline in `out` when one is given.
+ *
+ * A corner's arc is around a centre that lies its radius in from both edges.
+ * A point further out than that centre both ways is in the corner, and its
+ * distance is to the arc. Every other point is nearest to a straight edge.
+ * Which corner a point is in is not a matter of which quarter of the box it
+ * is in: a radius can be more than half a side, as on a tab that is rounded
+ * on top only, and its arc then runs past the middle of the box.
+ */
+function cornerDistance(
   px: number,
   py: number,
   halfWidth: number,
   halfHeight: number,
-  radius: number
+  radii: readonly [number, number, number, number],
+  out?: Float64Array
 ): number {
-  const qx = Math.abs(px) - (halfWidth - radius);
-  const qy = Math.abs(py) - (halfHeight - radius);
-  const ox = qx > 0 ? qx : 0;
-  const oy = qy > 0 ? qy : 0;
-  const inner = qx > qy ? qx : qy;
-  return Math.sqrt(ox * ox + oy * oy) - radius + (inner < 0 ? inner : 0);
+  for (let k = 0; k < 4; k++) {
+    const radius = radii[k]!;
+    const dx = px * SIGN_X[k]! - (halfWidth - radius);
+    const dy = py * SIGN_Y[k]! - (halfHeight - radius);
+    if (dx > 0 && dy > 0) {
+      const away = Math.sqrt(dx * dx + dy * dy);
+      if (out) {
+        out[0] = (dx / away) * SIGN_X[k]!;
+        out[1] = (dy / away) * SIGN_Y[k]!;
+      }
+      return away - radius;
+    }
+  }
+  const beyondX = Math.abs(px) - halfWidth;
+  const beyondY = Math.abs(py) - halfHeight;
+  if (out) {
+    const sideways = beyondX > beyondY;
+    out[0] = sideways ? (px < 0 ? -1 : 1) : 0;
+    out[1] = sideways ? 0 : py < 0 ? -1 : 1;
+  }
+  return beyondX > beyondY ? beyondX : beyondY;
 }
 
 /** The signed distance from (x, y) to one piece. */
 function pieceDistance(piece: Prepared, x: number, y: number): number {
-  const px = x - piece.cx;
-  const py = y - piece.cy;
-  return boxDistance(
-    px,
-    py,
+  return cornerDistance(
+    x - piece.cx,
+    y - piece.cy,
     piece.halfWidth,
     piece.halfHeight,
-    piece.radii[corner(px, py)]
+    piece.radii
   );
 }
 
@@ -399,6 +429,7 @@ export function unionField(
   for (const piece of prepared) rim = Math.max(rim, piece.bezel);
   const cusps = allCusps(prepared, fillet);
   const boxed = new Float64Array(count);
+  const outward = new Float64Array(2);
 
   for (let row = 0; row < rows; row++) {
     const y = box.y + (row + 0.5) * cell;
@@ -455,17 +486,16 @@ export function unionField(
         }
         if (crowded) {
           const piece = prepared[nearest]!;
-          const px = x - piece.cx;
-          const py = y - piece.cy;
-          const [, nx, ny] = roundedBox(
-            px,
-            py,
+          cornerDistance(
+            x - piece.cx,
+            y - piece.cy,
             piece.halfWidth,
             piece.halfHeight,
-            piece.radii[corner(px, py)]
+            piece.radii,
+            outward
           );
-          const footX = x + (fillet - merged) * nx;
-          const footY = y + (fillet - merged) * ny;
+          const footX = x + (fillet - merged) * outward[0]!;
+          const footY = y + (fillet - merged) * outward[1]!;
           let clear = true;
           for (let n = 0; n < count; n++) {
             if (n === nearest || boxed[n]! >= within) continue;
@@ -1016,12 +1046,12 @@ export function unionShade(
           ) {
             continue;
           }
-          const moved = boxDistance(
+          const moved = cornerDistance(
             px,
             py,
             piece.halfWidth,
             piece.halfHeight,
-            piece.radii[corner(px, py)]
+            piece.radii
           );
           const shade = l.alpha * cover(l.spread - moved, l.sigma);
           if (shade <= 0) continue;
