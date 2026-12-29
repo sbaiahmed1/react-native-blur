@@ -18,7 +18,29 @@ export interface GlassBackdropProps {
   filterId: string | null;
   /** The corner radii of the glass, so the layer clips to the same outline. */
   radii: ViewStyle;
+  /**
+   * An image whose alpha is the outline of the glass, as a CSS `url()`, for
+   * glass that is not a rounded rectangle. It is stretched over the layer.
+   */
+  mask?: string;
 }
+
+/** The web-only CSS that fits a mask image to its layer. */
+type MaskStyle = WebBlurStyle & {
+  maskSize?: string;
+  WebkitMaskSize?: string;
+  maskRepeat?: string;
+  WebkitMaskRepeat?: string;
+};
+
+const maskStyle = (mask: string): MaskStyle => ({
+  maskImage: mask,
+  WebkitMaskImage: mask,
+  maskSize: '100% 100%',
+  WebkitMaskSize: '100% 100%',
+  maskRepeat: 'no-repeat',
+  WebkitMaskRepeat: 'no-repeat',
+});
 
 /**
  * The bottom layer of a piece of glass: what is behind it, as the glass shows
@@ -35,6 +57,7 @@ export const GlassBackdrop = memo(function GlassBackdrop({
   scheme,
   filterId,
   radii,
+  mask,
 }: GlassBackdropProps) {
   const hasBackdropFilter = useBackdropFilterSupport();
   const style = useMemo(() => {
@@ -55,8 +78,14 @@ export const GlassBackdrop = memo(function GlassBackdrop({
         hasBackdropFilter
       );
     }
-    return [StyleSheet.absoluteFill, styles.layer, layer, radii];
-  }, [route, look, scheme, filterId, hasBackdropFilter, radii]);
+    return [
+      StyleSheet.absoluteFill,
+      styles.layer,
+      layer,
+      radii,
+      mask ? maskStyle(mask) : null,
+    ];
+  }, [route, look, scheme, filterId, hasBackdropFilter, radii, mask]);
   return <View style={style} />;
 });
 

@@ -20,9 +20,18 @@ export interface DomElement {
   style: DomStyle;
   clientWidth: number;
   clientHeight: number;
+  clientLeft: number;
+  clientTop: number;
+  offsetWidth: number;
+  offsetHeight: number;
+  scrollLeft: number;
+  scrollTop: number;
+  offsetParent?: DomElement | null;
   isConnected?: boolean;
   parentNode: DomElement | null;
   firstChild: DomElement | null;
+  compareDocumentPosition?(other: DomElement): number;
+  checkVisibility?(options?: Record<string, boolean>): boolean;
   setAttribute(name: string, value: string): void;
   setAttributeNS(namespace: string | null, name: string, value: string): void;
   getAttribute(name: string): string | null;
@@ -48,11 +57,20 @@ export interface DomPointerEvent {
 }
 
 interface Canvas2D {
+  fillStyle: unknown;
   createImageData(
     width: number,
     height: number
   ): { data: Uint8ClampedArray; width: number; height: number };
   putImageData(image: unknown, x: number, y: number): void;
+  getImageData(
+    x: number,
+    y: number,
+    width: number,
+    height: number
+  ): { data: Uint8ClampedArray };
+  clearRect(x: number, y: number, width: number, height: number): void;
+  fillRect(x: number, y: number, width: number, height: number): void;
 }
 
 export interface DomCanvas extends DomElement {
@@ -75,6 +93,19 @@ interface DomResizeObserver {
   disconnect(): void;
 }
 
+interface DomMutationObserver {
+  observe(
+    target: DomElement,
+    options: {
+      attributes?: boolean;
+      attributeFilter?: string[];
+      childList?: boolean;
+      subtree?: boolean;
+    }
+  ): void;
+  disconnect(): void;
+}
+
 interface DomGlobals {
   document?: DomDocument;
   navigator?: {
@@ -83,6 +114,8 @@ interface DomGlobals {
   };
   getComputedStyle?: (element: DomElement) => Record<string, string>;
   ResizeObserver?: new (callback: () => void) => DomResizeObserver;
+  MutationObserver?: new (callback: () => void) => DomMutationObserver;
+  devicePixelRatio?: number;
   CSS?: { supports?: (property: string, value: string) => boolean };
 }
 

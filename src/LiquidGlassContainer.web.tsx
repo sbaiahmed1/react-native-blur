@@ -1,6 +1,8 @@
-import React, { forwardRef, memo } from 'react';
+import React, { forwardRef, memo, useCallback, useRef } from 'react';
 import { View } from 'react-native';
 import type { LiquidGlassContainerProps } from './LiquidGlassContainer';
+import { GlassGroupContext, useGlassGroup } from './glassGroup.web';
+import { useGlassRoute } from './glassSupport.web';
 
 export type { LiquidGlassContainerProps } from './LiquidGlassContainer';
 
@@ -10,18 +12,38 @@ export type LiquidGlassContainerRef = React.ComponentRef<typeof View>;
 /**
  * Web implementation of LiquidGlassContainer.
  *
- * The iOS 26+ UIGlassContainerEffect (which merges nearby glass views) has no
- * web equivalent, so this renders a plain View — the same fallback the native
- * component uses on Android and older iOS. `spacing` is native-only and
- * accepted for API compatibility.
+ * Where LiquidGlassView draws a refracting lens (Chromium), the glass views
+ * inside that come within `spacing` of each other flow into one shape, as
+ * iOS 26's UIGlassContainerEffect does: one outline, one lens, one rim light
+ * and one shadow, following the views when they move. Glass views of
+ * different `glassType` do not merge with each other, and neither do views
+ * on two sides of something that clips or fades its content.
+ *
+ * Everywhere else, and during server-side rendering, the container is a plain
+ * View and each glass view draws its own glass.
  */
 const LiquidGlassContainerComponent = forwardRef<
   LiquidGlassContainerRef,
   LiquidGlassContainerProps
->(({ spacing: _spacing, style, children, ...rest }, ref) => {
+>(({ spacing = 0, style, children, ...rest }, forwardedRef) => {
+  const route = useGlassRoute();
+  const hostRef = useRef<LiquidGlassContainerRef | null>(null);
+  const setRef = useCallback(
+    (value: LiquidGlassContainerRef | null) => {
+      hostRef.current = value;
+      if (typeof forwardedRef === 'function') forwardedRef(value);
+      else if (forwardedRef) forwardedRef.current = value;
+    },
+    [forwardedRef]
+  );
+  const group = useGlassGroup(hostRef, route === 'backdrop', spacing);
+
   return (
-    <View ref={ref} style={style} {...rest}>
-      {children}
+    <View ref={setRef} style={style} {...rest}>
+      {/* Always here, so the children keep their place when the group appears. */}
+      <GlassGroupContext.Provider value={group}>
+        {children}
+      </GlassGroupContext.Provider>
     </View>
   );
 });
