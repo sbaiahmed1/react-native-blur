@@ -154,6 +154,35 @@ describe('useLensFilter', () => {
     expect(acquire).toHaveBeenCalledTimes(2);
   });
 
+  it('makes the lens again without waiting once a side is a fifth off', () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    const pill = (width: number): LensShape => ({
+      width,
+      height: 56,
+      radii: [28, 28, 28, 28],
+    });
+    act(() => {
+      renderer = TestRenderer.create(<Probe shape={pill(56)} />);
+    });
+    // A pill that grows from 56 to 296 px, 8 px a frame.
+    for (let width = 64; width <= 296; width += 8) {
+      act(() => {
+        renderer.update(<Probe shape={pill(width)} />);
+        jest.advanceTimersByTime(16);
+      });
+      // The map in use is never stretched by more than a fifth.
+      const made = Number(/lens-(\d+)x/.exec(id!)![1]);
+      expect(width / made).toBeLessThanOrEqual(1.2 + 8 / made);
+    }
+    // And far fewer lenses than the 30 sizes it went through.
+    expect(acquire.mock.calls.length).toBeGreaterThan(3);
+    expect(acquire.mock.calls.length).toBeLessThan(14);
+    act(() => {
+      jest.advanceTimersByTime(200);
+    });
+    expect(id).toBe('lens-296x56-28');
+  });
+
   it('does not wait when only the corners change', () => {
     let renderer!: TestRenderer.ReactTestRenderer;
     act(() => {

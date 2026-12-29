@@ -111,6 +111,20 @@ const FILTER_RELEASE_DELAY_MS = 250;
 const LENS_REST_MS = 120;
 
 /**
+ * How far a side may be from the size the lens was made for, as a share of
+ * that size, before the lens is made again without waiting: a pill that
+ * grows fivefold would otherwise show its first map stretched fivefold.
+ */
+const LENS_STRETCH = 0.2;
+
+const resizedFrom = (shape: LensShape, made: LensShape): boolean =>
+  shape.width !== made.width || shape.height !== made.height;
+
+const stretchedFrom = (shape: LensShape, made: LensShape): boolean =>
+  Math.abs(shape.width - made.width) > LENS_STRETCH * made.width ||
+  Math.abs(shape.height - made.height) > LENS_STRETCH * made.height;
+
+/**
  * The id of the lens filter for `shape`, once it is in the page. Null while
  * there is no shape and where the page cannot draw one. The filter also
  * draws the glass's frost and tone and, when there is one, its tint. `pad` is
@@ -118,9 +132,10 @@ const LENS_REST_MS = 120;
  * is false for a filter that leaves the frost out.
  *
  * A glass that is changing size keeps the filter it has until the size
- * rests: the filter stretches its map over the layer, which stands in well
- * for the few frames it takes, and a map and a filter for every step of a
- * resize cost far more than a frame on a large sheet.
+ * rests, or is a fifth away from the size the filter was made for: the
+ * filter stretches its map over the layer, which stands in well for the few
+ * frames it takes, and a map and a filter for every step of a resize cost
+ * far more than a frame on a large sheet.
  */
 export function useLensFilter(
   shape: LensShape | null,
@@ -133,11 +148,12 @@ export function useLensFilter(
   const [rested, setRested] = useState(shape);
   useEffect(() => {
     if (shape === rested) return undefined;
-    const resized =
+    const held =
       !!shape &&
       !!rested &&
-      (shape.width !== rested.width || shape.height !== rested.height);
-    if (!resized) {
+      resizedFrom(shape, rested) &&
+      !stretchedFrom(shape, rested);
+    if (!held) {
       setRested(shape);
       return undefined;
     }
@@ -149,7 +165,8 @@ export function useLensFilter(
   const made =
     shape &&
     rested &&
-    (shape.width !== rested.width || shape.height !== rested.height)
+    resizedFrom(shape, rested) &&
+    !stretchedFrom(shape, rested)
       ? rested
       : shape;
   const { optics, dispersion } = look;
