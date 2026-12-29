@@ -197,19 +197,22 @@ Drawing the three views several times finds the limit. In headless Chrome at 60 
 
 `src/glassUnion.ts` joins the glass views of a `LiquidGlassContainer` by closing the gaps between them with a disc: every gap and notch too narrow for the disc is filled, which leaves round fillets. The disc's radius is `MERGE_RADIUS` × `spacing`.
 
-`node probe/merge-fit.mjs <captures folder>` scores a rule against iOS captures of two circles side by side (scenes `merge2-spacing<N>-grid`, with `bare-grid.png` next to them). It reads the outline of each group off the capture and reports how far a rule's outline is from it. On the iOS 27.3 simulator captures of 29 December 2026 (56 pt circles, gaps of 0, 8, 16 and 32 pt, spacings of 12, 24 and 40):
+`node probe/merge-fit.mjs <captures folder>` scores a rule against iOS captures of two circles side by side (scenes `merge2-spacing<N>-grid`, with `bare-grid.png` next to them). It reads the outline of each group off the capture, and reports how far a rule's outline is from it and whether the rule joins the same groups with a bridge. On the iOS 27.3 simulator captures of 29 December 2026 (56 pt circles, gaps of 0, 8, 16 and 32 pt, spacings of 12, 24 and 40):
 
-| Rule | Distance from the iOS outline, rms |
-| --- | --- |
-| No merging | 2.9 pt |
-| Smooth minimum of the distances, radius 1.0 × spacing | 2.2 pt |
-| Smooth minimum, radius 0.8 × spacing (its best) | 1.5 pt |
-| Disc of 0.38 × spacing (in use) | 1.2 pt |
+| Rule | Distance from the iOS outline, rms | Bridges |
+| --- | --- | --- |
+| No merging | 2.9 pt | Misses three. |
+| Smooth minimum of the distances, radius 1.0 × spacing | 2.2 pt | As iOS. |
+| Smooth minimum, radius 0.8 × spacing (its best) | 1.5 pt | As iOS. |
+| Disc of 0.35 × spacing (in use) | 1.2 pt | As iOS. |
+| Disc of 0.38 × spacing (the lowest distance) | 1.2 pt | Joins spacing 12 at gap 8, which iOS leaves apart. |
 
-The outline can be read off a capture to about 1.1 pt: that is what groups too far apart to merge score against plain circles. What iOS does and the rule reproduces:
+The outline can be read off a capture to about 1.1 pt: that is what groups too far apart to merge score against plain circles. So the distance does not tell 0.34 from 0.38, and the bridges do: 0.35 is the largest value that joins the same groups as iOS. The radius that fits each group best is about 0.35 of `spacing` at 12 and nearer 0.4 at 24 and 40, so the fillets iOS draws may grow a little faster than `spacing`. The groups scatter too much to fit a second number.
+
+What iOS does and the rule reproduces:
 
 - With `spacing` 0 nothing merges, not even views that touch.
-- Two views closer than about three quarters of `spacing` are pulled to a point toward each other before they join.
+- Two views closer than about 0.7 of `spacing` are pulled to a point toward each other before they join.
 - The bridge between them has the height a round fillet leaves, not the wider one of a smooth minimum.
 
 Only circles of one size were measured. Other shapes, and more than two views meeting at one place, follow the same rule unchecked.

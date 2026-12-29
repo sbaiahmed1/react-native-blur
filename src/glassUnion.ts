@@ -18,16 +18,17 @@ import type { LensMap, LensOptics, LensRadii } from './glassLens';
 /**
  * The radius of the fillet that joins two pieces, per unit of the container's
  * `spacing`. Two pieces start to reach for each other when the gap between
- * them falls under twice that radius, 0.76 of the spacing, and a bridge forms
+ * them falls under twice that radius, 0.7 of the spacing, and a bridge forms
  * once a disc of that radius no longer fits through the gap.
  *
  * Fitted to captures of UIGlassContainerEffect on the iOS 27.3 simulator: two
  * 56 pt circles at gaps of 0, 8, 16 and 32 pt, with spacings of 12, 24 and
- * 40. With 0.38 the outline is 1.2 pt from the one iOS draws, root mean
+ * 40. 0.35 is the largest value that joins the same pairs with a bridge as
+ * iOS does, and its outline is 1.2 pt from the one iOS draws, root mean
  * square, where the outline can be read off the captures to 1.1 pt. Apple
  * does not publish the rule, and no other shapes were measured.
  */
-export const MERGE_RADIUS = 0.38;
+export const MERGE_RADIUS = 0.35;
 
 /** A colour as red, green and blue from 0 to 255 and alpha from 0 to 1. */
 export type UnionColor = readonly [
@@ -412,6 +413,7 @@ export function unionField(
   // A fillet changes the distance up to this far from where two pieces face
   // each other: across the disc, and as deep as anything is drawn from it.
   const notches = findNotches(prepared, fillet, 2 * fillet + rim + 8);
+  const boxed = new Float64Array(count);
 
   for (let row = 0; row < rows; row++) {
     const y = box.y + (row + 0.5) * cell;
@@ -422,27 +424,26 @@ export function unionField(
         distance[index] = Infinity;
         continue;
       }
-      // The nearest piece.
+      // The nearest piece. A piece is never nearer than its box, so the one
+      // whose box is nearest goes first and most of the others drop out.
       let nearest = 0;
       let merged = Infinity;
       for (let n = 0; n < count; n++) {
         const piece = prepared[n]!;
-        const px = x - piece.cx;
-        const py = y - piece.cy;
-        // A piece is never nearer than its box.
-        if (
-          Math.abs(px) - piece.halfWidth >= merged ||
-          Math.abs(py) - piece.halfHeight >= merged
-        ) {
-          continue;
-        }
-        const d = boxDistance(
-          px,
-          py,
-          piece.halfWidth,
-          piece.halfHeight,
-          piece.radii[corner(px, py)]
+        const least = Math.max(
+          Math.abs(x - piece.cx) - piece.halfWidth,
+          Math.abs(y - piece.cy) - piece.halfHeight
         );
+        boxed[n] = least;
+        if (least < merged) {
+          merged = least;
+          nearest = n;
+        }
+      }
+      merged = pieceDistance(prepared[nearest]!, x, y);
+      for (let n = 0; n < count; n++) {
+        if (n === nearest || boxed[n]! >= merged) continue;
+        const d = pieceDistance(prepared[n]!, x, y);
         if (d < merged) {
           merged = d;
           nearest = n;
