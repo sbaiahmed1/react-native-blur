@@ -88,10 +88,9 @@ const LiquidGlassViewComponent = forwardRef<
       () => (lens ? readTint(glassTintColor, glassOpacity, tintRule) : null),
       [lens, glassTintColor, glassOpacity, tintRule]
     );
-    // Where the lens filters the real backdrop, it also draws the frost, on
-    // a layer that reaches past the glass for it. A copy of the backdrop ends
-    // at the outline and is blurred once.
-    const frosted = route === 'backdrop';
+    // The lens filter also draws the frost, on a layer that reaches past the
+    // glass for it: over the real backdrop and over a copy of it alike.
+    const frosted = lens;
     const pad = frosted ? frostReach(look.frost) : 0;
     const filterId = useLensFilter(
       lens ? bent : null,

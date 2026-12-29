@@ -4,9 +4,17 @@ import type {
   MirrorEvent,
   MirrorMutation,
 } from '../glassMirrorDom.web';
-import { MIRROR_LIMITS, mirrorReports, mountMirror } from '../glassMirror.web';
+import {
+  MIRROR_LIMITS,
+  mirrorReports,
+  mirrorShrink,
+  mountMirror,
+} from '../glassMirror.web';
 import type { MirrorHandle, MirrorState } from '../glassMirror.web';
-import { MIRROR_SOLID_FILTER } from '../glassMirrorFilter.web';
+import {
+  MIRROR_SOLID_FILTER,
+  acquireScaledFilter,
+} from '../glassMirrorFilter.web';
 import { MIRROR_ATTRIBUTE, SCROLL_ATTRIBUTE } from '../glassMirrorTree.web';
 
 type Listener = (event: MirrorEvent) => void;
@@ -435,6 +443,69 @@ describe('mountMirror', () => {
     page.flush();
     expect(states).toEqual(['live', 'failed', 'live']);
     expect(host.elements).toHaveLength(1);
+  });
+
+  it('makes a lens filter for a smaller copy that blurs first', () => {
+    const { mirror } = mount();
+    const part = (name: string, attributes: Record<string, string>) =>
+      new FakeElement(name, attributes);
+    const lens = part('filter', { id: 'lens-1' }).add(
+      part('feImage', { href: 'data:,', result: 'map' }),
+      part('feDisplacementMap', {
+        in: 'SourceGraphic',
+        in2: 'map',
+        scale: '80',
+        result: 'lens',
+      }),
+      part('feGaussianBlur', {
+        in: 'SourceGraphic',
+        stdDeviation: '17',
+        result: 'frost',
+      }),
+      part('feComposite', { in: 'lens', in2: 'frost', operator: 'arithmetic' }),
+      part('feComposite', { in2: 'SourceGraphic', operator: 'in' })
+    );
+    page.body.add(lens);
+    const made = acquireScaledFilter('lens-1', 4, 6)!;
+    const filter = page.body.elements
+      .find((child) => child.tagName === 'svg')!
+      .elements.find((child) => child.getAttribute('id') === made.id)!;
+    const [soft, image, bend, frost, , cut] = filter.elements;
+    // The blur the lens expects comes first, in px of the smaller copy.
+    expect(soft!.tagName).toBe('feGaussianBlur');
+    expect(soft!.getAttribute('in')).toBe('SourceGraphic');
+    expect(soft!.getAttribute('stdDeviation')).toBe('1.5');
+    // The map still fills the element: no geometry, same image.
+    expect(image!.attributes.length).toBe(2);
+    // Everything that read the picture reads the blurred one.
+    expect(bend!.getAttribute('in')).toBe(soft!.getAttribute('result'));
+    expect(bend!.getAttribute('scale')).toBe('20');
+    expect(frost!.getAttribute('in')).toBe(soft!.getAttribute('result'));
+    expect(frost!.getAttribute('stdDeviation')).toBe('4.25');
+    expect(cut!.getAttribute('in2')).toBe(soft!.getAttribute('result'));
+    // Other content, another id: Safari keeps what it drew for an id.
+    const plain = acquireScaledFilter('lens-1', 4)!;
+    const softer = acquireScaledFilter('lens-1', 4, 2.9)!;
+    expect(new Set([made.id, plain.id, softer.id]).size).toBe(3);
+    expect(acquireScaledFilter('lens-1', 4, 6)!.id).toBe(made.id);
+    expect(acquireScaledFilter('missing', 4, 6)).toBeNull();
+    made.release();
+    mirror.destroy();
+  });
+
+  it('draws frosted glass at a pixel per px at most', () => {
+    const globals = globalThis as { devicePixelRatio?: number };
+    const before = globals.devicePixelRatio;
+    globals.devicePixelRatio = 3;
+    try {
+      // A sharp picture asks for every pixel, unless it is under a frost.
+      expect(mirrorShrink(0.6)).toBe(1);
+      expect(mirrorShrink(0.6, true)).toBe(3);
+      expect(mirrorShrink(6, true)).toBe(6);
+      expect(mirrorShrink(6)).toBe(6);
+    } finally {
+      globals.devicePixelRatio = before;
+    }
   });
 
   it('gives up on a backdrop past its budget, and says so', () => {

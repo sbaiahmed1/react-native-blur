@@ -81,6 +81,8 @@ export const MIRROR_LIMITS = {
   samples: 2,
   /** The fewest pixels per CSS px a mirror is drawn with. */
   density: 0.5,
+  /** The most pixels per CSS px a mirror of frosted glass is drawn with. */
+  frostDensity: 1,
   /**
    * How much a mirror drawn smaller is taken to soften by itself, in its own
    * pixels (see `mirrorBlur`). 0 asks for the blur as it is: Safari rounds a
@@ -1540,13 +1542,16 @@ export interface MirrorReport {
  * the work. Other engines draw the filter at the final size either way, so
  * they get 1.
  */
-export function mirrorShrink(blur: number): number {
+export function mirrorShrink(blur: number, frosted = false): number {
   if ((isGecko() && !MIRROR_LIMITS.shrinkGecko) || !(blur > 0)) return 1;
   const ratio = (globalThis as { devicePixelRatio?: number }).devicePixelRatio;
   const dpr = ratio && ratio > 0 ? ratio : 1;
+  // Frosted glass shows its sharper picture at under a third of its weight,
+  // through a far wider blur. A pixel per px is all of it that can be told.
+  const most = frosted ? Math.min(MIRROR_LIMITS.frostDensity, dpr) : dpr;
   const density = Math.min(
     Math.max(MIRROR_LIMITS.samples / blur, MIRROR_LIMITS.density),
-    dpr
+    most
   );
   const shrink = Math.round((dpr / density) * 4) / 4;
   return shrink < 1.25 ? 1 : shrink;
