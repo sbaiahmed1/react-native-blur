@@ -25,7 +25,22 @@ let before: PropertyDescriptor[] = [];
 function browser(userAgent: string, without: string[] = []) {
   const all: Record<string, unknown> = {
     document: {
-      createElement: () => ({ getContext: () => ({}), toDataURL: () => '' }),
+      createElement: () => ({
+        getContext: () => ({}),
+        toDataURL: () => '',
+        setAttribute() {},
+        // A DOM that lays nothing out measures every box as zero.
+        getBoundingClientRect: () => ({
+          left: 0,
+          top: 0,
+          width: without.includes('layout') ? 0 : 8,
+          height: without.includes('layout') ? 0 : 8,
+        }),
+      }),
+      body: without.includes('body')
+        ? null
+        : { appendChild() {}, removeChild() {} },
+      documentElement: null,
     },
     navigator: { userAgent },
     CSS: { supports: () => true },
@@ -92,6 +107,29 @@ describe('glassRoute', () => {
     expect(glassRoute()).toBe('none');
     browser(FIREFOX, ['requestAnimationFrame']);
     expect(glassRoute()).toBe('none');
+  });
+
+  it('declines a DOM that lays nothing out, such as happy-dom', () => {
+    browser(SAFARI, ['layout']);
+    expect(glassRoute()).toBe('none');
+    expect(isLiquidGlassAvailable()).toBe(false);
+    // Chromium's route is not decided by this.
+    browser(CHROME, ['layout']);
+    expect(glassRoute()).toBe('backdrop');
+  });
+
+  it('asks again once there is a body to measure in', () => {
+    browser(SAFARI, ['body']);
+    expect(glassRoute()).toBe('none');
+    Object.defineProperty(globals, 'document', {
+      value: {
+        ...(globals.document as object),
+        body: { appendChild() {}, removeChild() {} },
+      },
+      configurable: true,
+      writable: true,
+    });
+    expect(glassRoute()).toBe('mirror');
   });
 
   it('remembers the route once it is detected', () => {

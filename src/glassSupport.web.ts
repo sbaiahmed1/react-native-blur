@@ -43,6 +43,33 @@ function canMirror(supports: (property: string, value: string) => boolean) {
 }
 
 /**
+ * Whether the page lays its elements out: a box of 8 px measures 8 px. A DOM
+ * written for tests, such as happy-dom, has every API the mirror asks for
+ * and gives every element a rect of zeros. The mirror places its copies by
+ * measurement and would only run a user's unit tests through work that
+ * shows nothing. Null when there is nowhere to put the box yet.
+ */
+function laysOut(): boolean | null {
+  const document = page.document;
+  const parent = document?.body ?? document?.documentElement;
+  if (!document || !parent || typeof parent.appendChild !== 'function') {
+    return null;
+  }
+  const probe = document.createElement('div');
+  probe.setAttribute(
+    'style',
+    'position:absolute;left:0;top:0;width:8px;height:8px;visibility:hidden;pointer-events:none'
+  );
+  parent.appendChild(probe);
+  const width =
+    typeof probe.getBoundingClientRect === 'function'
+      ? probe.getBoundingClientRect().width
+      : 0;
+  parent.removeChild(probe);
+  return width > 0;
+}
+
+/**
  * Detects the route once the browser globals exist. During server-side
  * rendering it reports `none` and does not remember it.
  */
@@ -64,7 +91,13 @@ export function glassRoute(): GlassRoute {
   if (!drawsMaps || typeof dom.ResizeObserver !== 'function') route = 'none';
   else if (isChromium() && supports('backdrop-filter', 'url(#a)')) {
     route = 'backdrop';
-  } else route = canMirror(supports) ? 'mirror' : 'none';
+  } else if (!canMirror(supports)) route = 'none';
+  else {
+    const drawn = laysOut();
+    // Before there is a body to measure in, say no and ask again later.
+    if (drawn === null) return 'none';
+    route = drawn ? 'mirror' : 'none';
+  }
   return route;
 }
 
