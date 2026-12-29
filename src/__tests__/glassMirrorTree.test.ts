@@ -2,6 +2,7 @@ import { FakeElement, FakeText, div, styleOf } from '../__fixtures__/fakeDom';
 import type { MirrorElement } from '../glassMirrorDom.web';
 import {
   MIRROR_ATTRIBUTE,
+  MIRROR_NO_FORM,
   MirrorTooLarge,
   SCROLL_ATTRIBUTE,
   alphaOf,
@@ -14,6 +15,7 @@ import {
   flatTransform,
   flatten,
   grown,
+  isSecret,
   paintRank,
   paintsBefore,
   reach,
@@ -272,6 +274,75 @@ describe('sanitize', () => {
     expect(copy.getAttribute('class')).toBe('one');
     expect(syncAttribute(source, copy, 'title')).toBe(true);
     expect(copy.getAttribute('title')).toBeNull();
+  });
+});
+
+describe('form controls and secrets', () => {
+  const control = (tag: string, attributes: Record<string, string> = {}) =>
+    new FakeElement(tag, attributes);
+
+  it('gives every copied control a form that does not exist', () => {
+    for (const tag of ['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON', 'FIELDSET']) {
+      const copy = control(tag, { form: 'checkout', name: 'x' });
+      sanitize(copy);
+      expect(copy.getAttribute('form')).toBe(MIRROR_NO_FORM);
+    }
+    const plain = div({}, { class: 'row' });
+    sanitize(plain);
+    expect(plain.getAttribute('form')).toBeNull();
+  });
+
+  it('does so inside a copy made whole, and when the original changes', () => {
+    const select = control('SELECT').add(control('OPTION'));
+    const field = control('FIELDSET').add(control('INPUT'), select);
+    sanitize(field, true);
+    expect(field.elements[0]!.getAttribute('form')).toBe(MIRROR_NO_FORM);
+    expect(select.getAttribute('form')).toBe(MIRROR_NO_FORM);
+    const source = control('INPUT', { form: 'checkout' });
+    expect(syncAttribute(source, field.elements[0]!, 'form')).toBe(false);
+    expect(field.elements[0]!.getAttribute('form')).toBe(MIRROR_NO_FORM);
+  });
+
+  it('never copies the value attribute of a password field', () => {
+    const source = control('INPUT', { type: 'password', value: 'hunter2' });
+    source.type = 'password';
+    const copy = control('INPUT', { type: 'password' });
+    expect(syncAttribute(source, copy, 'value')).toBe(false);
+    expect(copy.getAttribute('value')).toBeNull();
+    // One a copy had from before the field was a secret goes too.
+    copy.setAttribute('value', 'hunter2');
+    expect(syncAttribute(source, copy, 'value')).toBe(false);
+    expect(copy.getAttribute('value')).toBeNull();
+  });
+
+  it('blanks the copy of a field that turns into a password field', () => {
+    const source = control('INPUT', { type: 'text', value: 'hunter2' });
+    source.type = 'text';
+    source.value = 'hunter2';
+    const copy = source.cloneNode(false);
+    source.type = 'password';
+    source.setAttribute('type', 'password');
+    expect(syncAttribute(source, copy, 'type')).toBe(true);
+    expect(copy.getAttribute('type')).toBe('password');
+    expect(copy.getAttribute('value')).toBeNull();
+    expect(copy.value).toBe('');
+  });
+
+  it('treats one-time codes and card details as secrets, other fields not', () => {
+    expect(isSecret(control('INPUT', { autocomplete: 'one-time-code' }))).toBe(
+      true
+    );
+    expect(isSecret(control('INPUT', { autocomplete: 'cc-number' }))).toBe(
+      true
+    );
+    expect(isSecret(control('INPUT', { autocomplete: 'email' }))).toBe(false);
+    expect(isSecret(control('TEXTAREA', { autocomplete: 'cc-number' }))).toBe(
+      false
+    );
+    const source = control('INPUT', { autocomplete: 'email', value: 'a@b.c' });
+    const copy = control('INPUT');
+    expect(syncAttribute(source, copy, 'value')).toBe(true);
+    expect(copy.getAttribute('value')).toBe('a@b.c');
   });
 });
 
