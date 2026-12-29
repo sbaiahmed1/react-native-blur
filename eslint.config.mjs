@@ -44,6 +44,7 @@ export default defineConfig([
       'example/expo-env.d.ts',
       'website/',
       'scripts/web-glass/',
+      '.claude/',
     ],
   },
 ]);

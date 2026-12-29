@@ -116,7 +116,8 @@
       "<rootDir>/example/node_modules",
       "<rootDir>/lib/",
       "<rootDir>/website/",
-      "<rootDir>/scripts/web-glass/"
+      "<rootDir>/scripts/web-glass/",
+      "<rootDir>/.claude/"
     ],
     "moduleNameMapper": {
       "^react$": "<rootDir>/node_modules/react",
