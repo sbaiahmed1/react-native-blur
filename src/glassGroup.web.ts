@@ -1258,12 +1258,13 @@ export class GlassGroup {
     // the blur thins out toward the edge of the layer. The layer is wider than
     // the shape by what that takes, and by what the frost needs to take in
     // what lies around the glass. The mirror keeps its own blur whole to the
-    // edge, and every px of it is a px to copy and filter.
+    // edge, and every px of it is a px to copy and filter: there the layer is
+    // wider only by what the frost needs.
     const blur = blurFor(look.blur, side);
     const room =
       this.route === 'backdrop'
         ? Math.max(Math.ceil(BLUR_REACH * blur), frostReach(look.frost))
-        : 0;
+        : frostReach(look.frost);
     const backdrop = growBox(layer, room, cell);
     // The shadow is soft: one coarse image around the box of the glass, and
     // next to the glass a fine part drawn with the rim light.
@@ -1293,8 +1294,7 @@ export class GlassGroup {
       lensScale(unionDepth(pieces)),
       look.dispersion,
       {
-        // A copy of the backdrop is blurred once instead (`standInBlur`).
-        frost: this.route === 'backdrop' ? look.frost : null,
+        frost: look.frost,
         tone: toneFor(look.tone, look.thinTone, side),
         tint: uniform && shared ? shared.affine : null,
       }

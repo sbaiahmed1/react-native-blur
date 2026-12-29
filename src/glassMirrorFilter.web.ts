@@ -102,22 +102,34 @@ export interface ScaledFilter {
   release(): void;
 }
 
+/** The result of the blur a scaled filter starts with (`acquireScaledFilter`). */
+const SOFT = 'rnblur-soft';
+
 /**
- * A version of the filter `id` whose px lengths are divided by `shrink`, for
- * an element drawn that much smaller and scaled back up. The lens map needs no
- * change: it fills whatever element the filter is on. Returns null when the
- * filter is not in the page.
+ * A version of the filter `id` for a copy of the backdrop: its px lengths
+ * divided by `shrink`, for an element drawn that much smaller and scaled back
+ * up, and with a blur of `blur` px of the glass in front of everything else,
+ * for a filter that expects its picture blurred already. Where the lens runs
+ * as a backdrop filter that blur is a CSS `blur()` before the `url()`. On a
+ * copy the `url()` has to come first, since Safari draws an SVG filter that
+ * follows a leading blur a few px off, so the blur moves inside. The lens map
+ * needs no change: it fills whatever element the filter is on. Returns null
+ * when the filter is not in the page.
  */
 export function acquireScaledFilter(
   id: string,
-  shrink: number
+  shrink: number,
+  blur = 0
 ): ScaledFilter | null {
   const document = page.document as
     { getElementById?: (id: string) => MirrorElement | null } | undefined;
   const source = document?.getElementById?.(id);
   const host = filterHost();
   if (!source || !host) return null;
-  const scaledId = `${id}-by${String(Number(shrink.toFixed(3))).replace('.', 'p')}`;
+  const name = (value: number): string =>
+    String(Number(value.toFixed(3))).replace('.', 'p');
+  const soft = blur > 0 ? `-soft${name(blur)}` : '';
+  const scaledId = `${id}-by${name(shrink)}${soft}`;
   let entry = scaled.get(scaledId);
   if (!entry || !entry.element.parentNode) {
     const element = source.cloneNode(true) as MirrorElement;
@@ -125,11 +137,27 @@ export function acquireScaledFilter(
     for (let node = element.firstChild; node; node = node.nextSibling) {
       if (node.nodeType !== ELEMENT_NODE) continue;
       const primitive = node as MirrorElement;
-      for (const name of LENGTHS[primitive.tagName.toLowerCase()] ?? []) {
-        const value = primitive.getAttribute(name);
-        if (value !== null)
-          primitive.setAttribute(name, divided(value, shrink));
+      for (const length of LENGTHS[primitive.tagName.toLowerCase()] ?? []) {
+        const value = primitive.getAttribute(length);
+        if (value !== null) {
+          primitive.setAttribute(length, divided(value, shrink));
+        }
       }
+      if (blur > 0) {
+        // Whatever read the picture as it came now reads the blurred one.
+        for (const input of ['in', 'in2']) {
+          if (primitive.getAttribute(input) === 'SourceGraphic') {
+            primitive.setAttribute(input, SOFT);
+          }
+        }
+      }
+    }
+    if (blur > 0) {
+      const first = page.document!.createElementNS(SVG_NS, 'feGaussianBlur');
+      first.setAttribute('in', 'SourceGraphic');
+      first.setAttribute('stdDeviation', divided(String(blur), shrink));
+      first.setAttribute('result', SOFT);
+      element.insertBefore(first, element.firstChild);
     }
     host.appendChild(element);
     entry = { element, users: 0 };

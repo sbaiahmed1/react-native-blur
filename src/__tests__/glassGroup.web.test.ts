@@ -566,7 +566,7 @@ describe('GlassGroup', () => {
     ]);
   });
 
-  it('leaves the frost and its room out on the mirror route', async () => {
+  it('draws the frost on the mirror route too, with the room it needs', async () => {
     const { group } = mount(24, 'mirror');
     const a = piece(0, 52, REGULAR);
     const b = piece(60, 52, REGULAR);
@@ -574,14 +574,31 @@ describe('GlassGroup', () => {
     group.add(b.token, b.info);
     await settle();
     const cluster = group.clusterOf(a.token)!;
-    // The copy of the backdrop is blurred once, so the layer ends at the shape.
-    expect(cluster.backdrop).toEqual(cluster.layer);
+    // The frost takes in what lies around the glass: twice its sigma.
+    const room = Math.ceil(2 * REGULAR.frost.sigma);
+    expect(cluster.layer.x - cluster.backdrop.x).toBeGreaterThanOrEqual(room);
+    expect(cluster.backdrop.width).toBeGreaterThanOrEqual(
+      cluster.layer.width + 2 * room
+    );
     const [filter] = filters();
-    expect(filter!.children.map((child) => child.name)).toEqual([
+    const names = filter!.children.map((child) => child.name);
+    expect(names.slice(0, 4)).toEqual([
       'feImage',
       'feDisplacementMap',
-      'feColorMatrix',
+      'feGaussianBlur',
+      'feComposite',
     ]);
+  });
+
+  it('gives clear glass no room on the mirror route', async () => {
+    const { group } = mount(24, 'mirror');
+    const a = piece(0, 52, CLEAR);
+    const b = piece(60, 52, CLEAR);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const cluster = group.clusterOf(a.token)!;
+    expect(cluster.backdrop).toEqual(cluster.layer);
   });
 
   it('gives thick glass the wider shadow and the blur of thick glass', async () => {
