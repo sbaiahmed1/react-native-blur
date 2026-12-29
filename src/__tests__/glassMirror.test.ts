@@ -45,10 +45,24 @@ function install() {
     }
     return null;
   };
+  const draws = { count: 0 };
   const document = {
     body,
     documentElement: html,
-    createElement: (name: string) => new FakeElement(name.toUpperCase()),
+    createElement: (name: string) => {
+      const element = new FakeElement(name.toUpperCase());
+      if (name === 'canvas') {
+        Object.assign(element, {
+          getContext: () => ({
+            clearRect() {},
+            drawImage() {
+              draws.count += 1;
+            },
+          }),
+        });
+      }
+      return element;
+    },
     createElementNS: (_: string, name: string) => new FakeElement(name),
     getElementById: (id: string) => find(html, id),
     getAnimations: () => [],
@@ -76,10 +90,27 @@ function install() {
     frames.push(callback);
   globals.cancelAnimationFrame = () => frames.splice(0);
 
+  // The engine tells a burst from quiet by the clock: the tests move it.
+  let time = 1000000;
+  const now = jest.spyOn(Date, 'now').mockImplementation(() => time);
+  const precise = jest
+    .spyOn(globalThis.performance, 'now')
+    .mockImplementation(() => time);
+
   return {
     body,
     listeners,
     observers,
+    draws,
+    /** How many frames are waiting to run. */
+    waiting: () => frames.length,
+    /** Lets `ms` pass, running the frames that fall due, one every 16 ms. */
+    wait(ms: number) {
+      for (let passed = 0; passed < ms; passed += 16) {
+        time += 16;
+        for (const frame of frames.splice(0)) frame();
+      }
+    },
     /** Runs the frames that are waiting, and the ones they ask for, a few times over. */
     flush(rounds = 3) {
       for (let round = 0; round < rounds; round++) {
@@ -101,6 +132,8 @@ function install() {
       }
     },
     restore() {
+      now.mockRestore();
+      precise.mockRestore();
       names.forEach((name, index) => {
         if (before[index] === undefined) delete globals[name];
         else globals[name] = before[index];
@@ -248,6 +281,160 @@ describe('mountMirror', () => {
     page.flush();
     expect(copies.elements[1]!.getAttribute('class')).toBe('banner');
     expect(copies.elements).toHaveLength(7);
+  });
+
+  it('finds content that a class change brought behind the glass', () => {
+    const { copy, rows } = mount();
+    const copies = copy!.elements[0]!;
+    // Row 4 sits at 400, far from the glass: an empty box.
+    expect(copies.elements[4]!.elements).toHaveLength(0);
+    // A class moves it behind the glass, as a screen that is shown would.
+    rows[4]!.box.top = 110;
+    rows[4]!.setAttribute('class', 'row shown');
+    page.mutate([
+      { type: 'attributes', target: rows[4]!, attributeName: 'class' },
+    ]);
+    page.flush();
+    expect(copies.elements[4]!.getAttribute('class')).toBe('row shown');
+    expect(copies.elements[4]!.elements).toHaveLength(1);
+  });
+
+  it('looks once more when the page goes quiet after such a change', () => {
+    const { copy, rows } = mount();
+    const copies = copy!.elements[0]!;
+    page.mutate([
+      { type: 'attributes', target: rows[0]!, attributeName: 'style' },
+    ]);
+    page.flush();
+    // The original moves with no further word, as at the end of a transition.
+    rows[5]!.box.top = 120;
+    page.wait(600);
+    expect(copies.elements[5]!.elements).toHaveLength(1);
+  });
+
+  it('finds a hidden sibling of the way to the glass once it shows', () => {
+    const { app, glass, appLayer } = mount();
+    const screen = div(
+      { left: 0, top: 0, width: 0, height: 0 },
+      { class: 'screen hidden' },
+      { position: 'relative', zIndex: '0', display: 'none' }
+    ).add(div());
+    app.insertBefore(screen, glass);
+    page.mutate([{ type: 'childList', target: app }]);
+    page.flush();
+    expect(appLayer!.elements).toHaveLength(2);
+    // It is shown by its style alone, and it was never a copy.
+    screen.box = { left: 0, top: 0, width: 400, height: 300 };
+    screen.computed = { position: 'relative', zIndex: '0', display: 'flex' };
+    screen.setAttribute('class', 'screen');
+    page.mutate([
+      { type: 'attributes', target: screen, attributeName: 'class' },
+    ]);
+    page.flush();
+    expect(appLayer!.elements).toHaveLength(3);
+    expect(appLayer!.elements[1]!.getAttribute('class')).toBe('screen');
+  });
+
+  it('keeps drawing a canvas behind the glass while the page is idle', () => {
+    const tree = scene(page.body);
+    const canvas = new FakeElement(
+      'CANVAS',
+      {},
+      { left: 60, top: 110, width: 100, height: 40 }
+    );
+    tree.rows[1]!.add(canvas);
+    const mirror = mountMirror(tree.anchor, tree.host, () => {})!;
+    mounted.push(mirror);
+    page.flush();
+    page.wait(2000);
+    const before = page.draws.count;
+    expect(before).toBeGreaterThan(0);
+    page.wait(1000);
+    expect(page.draws.count).toBeGreaterThan(before + 30);
+    expect(page.waiting()).toBeGreaterThan(0);
+  });
+
+  it('goes quiet when nothing behind the glass can change by itself', () => {
+    mount();
+    page.wait(2000);
+    expect(page.waiting()).toBe(0);
+  });
+
+  it('places copies in the px of a scaled ancestor', () => {
+    const tree = scene(page.body);
+    // The app is drawn at 0.8 of its layout: every rect shrinks toward 0, 0.
+    const shrink = (element: FakeElement) => {
+      element.laid = { width: element.box.width, height: element.box.height };
+      element.box = {
+        left: element.box.left * 0.8,
+        top: element.box.top * 0.8,
+        width: element.box.width * 0.8,
+        height: element.box.height * 0.8,
+      };
+      element.elements.forEach(shrink);
+    };
+    shrink(tree.app);
+    const mirror = mountMirror(tree.anchor, tree.host, () => {})!;
+    mounted.push(mirror);
+    page.flush();
+    const appLayer = tree.host.elements[0]!.elements[1]!;
+    // The glass is at 50, 100 of the app's own px, and the mirror sits in it.
+    expect(appLayer.style.get('transform')).toBe('translate(-50px, -100px)');
+    expect(appLayer.style.get('width')).toBe('400px');
+    const copy = appLayer.elements[0]!;
+    expect(copy.style.get('left')).toBe('0px');
+    expect(copy.style.get('width')).toBe('400px');
+  });
+
+  it('keeps the backdrop its size under a glass that is pressed larger', () => {
+    const tree = scene(page.body);
+    for (const element of [tree.glass, tree.anchor, tree.host]) {
+      element.laid = { width: 200, height: 60 };
+      element.box = { left: 48, top: 99.4, width: 204, height: 61.2 };
+    }
+    const mirror = mountMirror(tree.anchor, tree.host, () => {})!;
+    mounted.push(mirror);
+    page.flush();
+    const appLayer = tree.host.elements[0]!.elements[1]!;
+    // Drawn 1.02 times larger with the glass, so made that much smaller.
+    expect(appLayer.style.get('transform')).toBe(
+      'translate(-47.059px, -97.451px) scale(0.98039)'
+    );
+    expect(appLayer.elements[1]!.style.get('transform')).toBe(
+      'translate(48px, 99.4px) scale(1.02)'
+    );
+  });
+
+  it('looks for its backdrop again when an ancestor stops being solid', () => {
+    const { app } = mount();
+    expect(mirrorReports()[0]!.layers).toBe(2);
+    app.computed = { backgroundColor: 'rgba(0, 0, 0, 0)', overflowY: 'hidden' };
+    page.mutate([{ type: 'attributes', target: app, attributeName: 'style' }]);
+    page.flush();
+    // Past the app now, up to the body.
+    expect(mirrorReports()[0]!.layers).toBe(3);
+  });
+
+  it('leaves no stage behind when a rebuild runs out of budget', () => {
+    const { app, host, states } = mount();
+    const copies = MIRROR_LIMITS.copies;
+    MIRROR_LIMITS.copies = 4;
+    try {
+      app.computed = { backgroundColor: 'rgba(0, 0, 0, 0)' };
+      page.mutate([
+        { type: 'attributes', target: app, attributeName: 'style' },
+      ]);
+      page.flush();
+      expect(states).toEqual(['live', 'failed']);
+      expect(host.elements).toHaveLength(0);
+    } finally {
+      MIRROR_LIMITS.copies = copies;
+    }
+    page.wait(4000);
+    page.send('scroll', page.body);
+    page.flush();
+    expect(states).toEqual(['live', 'failed', 'live']);
+    expect(host.elements).toHaveLength(1);
   });
 
   it('gives up on a backdrop past its budget, and says so', () => {
