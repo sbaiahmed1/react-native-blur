@@ -1,6 +1,6 @@
 {
   "updated": "29 December 2026, evening",
-  "stage": "the look is fitted to iOS and the fit holds on held-out scenes: single glass is 1.2% from iOS in Chrome, 1.7% in Safari and 1.6% in Firefox",
+  "stage": "fitted to iOS and holding on held-out scenes; docs are written; the frost of regular glass in Safari and Firefox is in progress",
   "browsers": [
     "Chrome 159",
     "Safari 27.3 (iPhone simulator)",
@@ -63,7 +63,7 @@
       "cells": [
         [
           "yes",
-          "Views closer than about half of spacing flow into one shape, with one lens, rim light and shadow. It bridges the same pairs as iOS in all 12 reference groups."
+          "Views flow into one shape, with one lens, rim light and shadow, when the gap between them is under about 0.7 of spacing for straight edges and about 0.6 for small circles. It bridges the same pairs as iOS in all 12 reference groups."
         ],
         [
           "yes",
@@ -136,12 +136,17 @@
     {
       "title": "Is the copy route acceptable in Safari and Firefox",
       "ask": "Say whether you accept its limits, or want a prop to turn it off per view.",
-      "why": "The glass keeps a hidden, inert copy of the content behind it. End-to-end tests that search by text will find that text twice. A blur view behind glass is not copied in Safari. Glass over 260,000 square px falls back to the 7.0.0 blur."
+      "why": "The glass keeps a hidden, inert copy of the content behind it. End-to-end tests that search by text will find that text twice. A blur view behind glass is not copied in Safari. Glass over 260,000 square px keeps its rim light and shadow but draws the 7.0.0 blur, and today loses its tint there, which is being fixed."
     },
     {
       "title": "Two changes outside the glass itself",
       "ask": "Say whether to keep them: a new export, useLiquidGlassAvailable, and a step after the build that marks the built modules free of side effects.",
       "why": "On the web isLiquidGlassAvailable() is false on a server and true in the browser, so reading it during render breaks hydration; the hook is the safe way. The build step is what lets a bundler drop the glass code from an app that never renders glass."
+    },
+    {
+      "title": "The version for the migration notes",
+      "ask": "Tell me the version this will ship in, and I will add its section to the migration page.",
+      "why": "The notes are ready: a tint on the web is no longer capped at 35%, isLiquidGlassAvailable() is true in browsers and false on a server, a container with a spacing now merges, text searches find copies in Safari and Firefox, and a Content-Security-Policy needs data: in img-src for the lens."
     },
     {
       "title": "A real iOS 26 phone, if you want that score",
@@ -162,13 +167,15 @@
     "Done: LiquidGlassContainer merges nearby glass in all three engines, with spacing fitted to iOS captures.",
     "Done: ProgressiveBlurView follows the iOS curve and no longer stops growing at blurAmount 48. It uses 3 to 7 layers by strength, where it always used 5.",
     "Done: a harness that captures 56 scenes in the iOS example app and in a browser and scores the difference, and a scroll frame-time page for a phone.",
-    "Not done: the docs pages, and frame time on a real phone.",
+    "Done: the docs pages for both components, the installation and troubleshooting pages, the README, the accessibility notes and the example app now describe the web glass as the code draws it. The website builds and its checks pass.",
+    "Done: on a page whose Content-Security-Policy refuses data: images, the glass draws flat (blur and tone, no lens) and does not merge.",
     "Fixed, reported by you: glass no longer jumps when views join or leave a merged shape. While a container has a spacing, one layer draws all of its views, so nothing changes hands. The same three views drawn as three shapes and as one now differ by 0.8 where they differed by 3.7 (clear) and 8.2 (regular).",
     "Fixed after an independent review, in Safari and Firefox: content switched in by a style change (such as a screen switch) now appears behind the glass, glass inside a form no longer blocks its submission, a canvas behind glass keeps moving, and the copy stays in place under a scaled parent.",
     "Fixed from the same review: merged shapes of three or more views no longer leave a slot open, glass in a Modal inside a container no longer throws, merged glass follows views that are fixed while the page scrolls, and a container at rest does no work at all.",
-    "Not done: regular glass has no frost in Safari and Firefox, and one frame at each parting of a merged shape is blurred but not bent there.",
     "Known cost: a tint is part of the filter, so animating glassOpacity or the tint colour makes a new filter for each value.",
     "Not drawn: iOS lifts light regular glass by 3 to 5 levels as it grows, and lightens tints on dark regular glass.",
+    "In progress: the frost of regular glass in Safari and Firefox, the unbent frame at a parting there, and the tint lost on glass too large to copy.",
+    "Not done: frame time on a real phone.",
     "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
   ],
   "measured": [

@@ -272,7 +272,7 @@ The web entry of the package, minified and gzipped without React, grew from 28.8
 - The GPU's own time per frame. Nothing here reads it. GPU busy is for the whole machine, and CPU time is what the browser spent asking for the work.
 - Slowing the CPU 4 times slows the renderer's main thread only: in a trace its tasks took 2 to 3 times the CPU, and the compositor thread and the GPU process, where the lens runs, took no more.
 - The scale factor in a window. Both browsers put the 390 px viewport on 780 px of this Mac's screen, so only headless Chrome is known to draw the glass at 3 times.
-- The lens in Safari and Firefox, which draw the blur today. Safari was not measured.
+- The lens in Safari and Firefox. The table above was taken while both still drew the 7.0.0 blur, and Safari was not in it. Their lens is timed under "The mirror route".
 - A picture Playwright takes of Firefox never shows a `backdrop-filter`, in a window either, although the window draws it. So Firefox has no pixel check here, and a window too short for the viewport is fitted (390×786 above), or the tab bar would be off the screen.
 
 ## What iOS glass does
