@@ -201,9 +201,10 @@ export function toneColor(tone: GlassTone, colour: Rgb): Rgb {
 }
 
 /**
- * The `values` of an feColorMatrix that applies `affine` and makes every pixel
- * opaque: a blur inside the filter leaves the edge of the glass translucent,
- * and this is what closes it again.
+ * The `values` of an feColorMatrix that applies `affine` and leaves alpha
+ * alone. Where nothing is behind the glass, as inside an ancestor that is
+ * fading in, the glass stays clear: a matrix that set alpha would draw its
+ * lift there as an opaque dark slab.
  */
 export function matrixValues(affine: ColorAffine): string {
   const cell = (value: number): string => String(Number(value.toFixed(4)));
@@ -214,7 +215,7 @@ export function matrixValues(affine: ColorAffine): string {
       `${cell(affine[at]!)} ${cell(affine[at + 1]!)} ${cell(affine[at + 2]!)} 0 ${cell(affine[at + 3]!)}`
     );
   }
-  rows.push('0 0 0 0 1');
+  rows.push('0 0 0 1 0');
   return rows.join(' ');
 }
 
@@ -225,7 +226,8 @@ export function matrixValues(affine: ColorAffine): string {
  * pictures of the backdrop: `colour` holds the saturated backdrop, halved and
  * raised by a quarter so that it stays between 0 and 1, and `through` how much
  * of it comes through at each pixel. Their product is
- * `2 * colour * through - 0.5 * through + lift`.
+ * `2 * colour * through - 0.5 * through + lift`, which the filter then keeps
+ * only where there was a backdrop: the lift would show on its own elsewhere.
  */
 export type ToneSteps =
   | { kind: 'matrix'; affine: ColorAffine }
