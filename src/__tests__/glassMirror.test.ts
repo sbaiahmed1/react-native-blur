@@ -548,6 +548,26 @@ describe('mountMirror', () => {
     }
   });
 
+  it('does not count the room of a frosted layer against the largest area', () => {
+    const tree = scene(page.body);
+    const rect = tree.anchor.getBoundingClientRect();
+    const area = MIRROR_LIMITS.area;
+    // The anchor itself is just over the limit, and the glass in it is not.
+    MIRROR_LIMITS.area = rect.width * rect.height - 1;
+    try {
+      const states: MirrorState[] = [];
+      const mirror = mountMirror(tree.anchor, tree.host, (state) =>
+        states.push(state)
+      )!;
+      mounted.push(mirror);
+      mirror.setRoom(8);
+      page.flush();
+      expect(states).toEqual(['live']);
+    } finally {
+      MIRROR_LIMITS.area = area;
+    }
+  });
+
   it('leaves nothing in the page when it is destroyed', () => {
     const { mirror, host } = mount();
     const count = (tag: string): number =>
