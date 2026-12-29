@@ -48,10 +48,12 @@ type EdgeMode = 'mirror' | 'clamp' | 'renormalize';
 
 interface EngineTraits {
   /**
-   * How much more than the root of the sum of squares a layer blurs over an
-   * already blurred backdrop: sigma^2 = under^2 + r^2 + compound * under * r.
+   * How much more than the root of the sum of squares a blur draws over an
+   * already blurred backdrop:
+   * sigma^2 = (1 + carry) * under^2 + r^2 + compound * under * r.
    */
   readonly compound: number;
+  readonly carry: number;
   /** The blurred share of a layer is its mask alpha raised to this power. */
   readonly maskPower: number;
   /** The largest sigma one blur() function draws, in device px. */
@@ -77,7 +79,8 @@ interface EngineTraits {
 //    two blur() functions, so only Firefox gets a chain.
 const ENGINE_TRAITS: Record<ProgressiveEngine, EngineTraits> = {
   blink: {
-    compound: 0.1,
+    compound: 0.09,
+    carry: 0.018,
     maskPower: 1,
     maxDeviceRadius: Infinity,
     drawn: 1.006,
@@ -86,6 +89,7 @@ const ENGINE_TRAITS: Record<ProgressiveEngine, EngineTraits> = {
   },
   webkit: {
     compound: 0,
+    carry: 0,
     maskPower: 1,
     maxDeviceRadius: Infinity,
     drawn: 0.987,
@@ -93,7 +97,8 @@ const ENGINE_TRAITS: Record<ProgressiveEngine, EngineTraits> = {
     edge: 'renormalize',
   },
   gecko: {
-    compound: 0.1,
+    compound: 0.09,
+    carry: 0.018,
     maskPower: 2.07,
     maxDeviceRadius: 98,
     drawn: 1.006,
@@ -351,11 +356,28 @@ function blurSamples(
   return out;
 }
 
-/** The radius that takes a backdrop already blurred by `under` to `wanted`, with the engine's compounding. */
-function radiusFor(wanted: number, under: number, compound: number): number {
-  if (wanted <= under) return 0;
-  const b = compound * under;
-  return (-b + Math.sqrt(b * b + 4 * (wanted * wanted - under * under))) / 2;
+/** What a blur of `radius` draws over a backdrop already blurred by `under`, with the engine's compounding. */
+function blurOver(under: number, radius: number, traits: EngineTraits): number {
+  // A blur much weaker than what is under it adds nothing but itself.
+  const carry =
+    under > 0 ? traits.carry * Math.min(1, (4 * radius) / under) : 0;
+  return Math.sqrt(
+    (1 + carry) * under * under +
+      radius * radius +
+      traits.compound * under * radius
+  );
+}
+
+/** The radius that takes a backdrop already blurred by `under` to `wanted`: blurOver the other way. */
+function radiusFor(
+  wanted: number,
+  under: number,
+  traits: EngineTraits
+): number {
+  const rest = wanted * wanted - (1 + traits.carry) * under * under;
+  if (rest <= 0) return 0;
+  const b = traits.compound * under;
+  return (-b + Math.sqrt(b * b + 4 * rest)) / 2;
 }
 
 /** Keeps the stops a straight line between their neighbours would miss by more than `tolerance`. */
@@ -418,9 +440,7 @@ export function solveProgressiveStack(
   // The sigma of `count` chained blurs of 1 px, which compound as layers do.
   const chained = (count: number): number => {
     let sigma = 0;
-    for (let i = 0; i < count; i++) {
-      sigma = Math.sqrt(sigma * sigma + 1 + traits.compound * sigma);
-    }
+    for (let i = 0; i < count; i++) sigma = blurOver(sigma, 1, traits);
     return sigma;
   };
   // The fewest chained blur() functions that draw `radius`, each within the engine's limit.
@@ -465,17 +485,22 @@ export function solveProgressiveStack(
   let variance: Float64Array = new Float64Array(n + 1);
   const layers: ProgressiveStackLayer[] = [];
 
-  // What a layer of `radius` draws where it is fully shown: the variance under it, mixed along the fade, plus its own.
+  // What a layer whose blur() functions draw `radius` together draws where it
+  // is fully shown: each function blurs what the one before drew, starting
+  // from the variance under the layer, mixed along the fade.
   const over = (radius: number): Float64Array => {
     const under = length
       ? blurSamples(variance, (radius / length) * n, traits.edge)
       : variance;
+    const count = chainFor(radius);
+    const each = radius / chained(count);
     const out = new Float64Array(n + 1);
     for (let i = 0; i <= n; i++) {
-      const u = Math.sqrt(under[i] as number);
-      out[i] = Math.sqrt(
-        radius * radius + u * u + traits.compound * u * radius
-      );
+      let sigma = Math.sqrt(under[i] as number);
+      for (let step = 0; step < count; step++) {
+        sigma = blurOver(sigma, each, traits);
+      }
+      out[i] = sigma;
     }
     return out;
   };
@@ -509,16 +534,32 @@ export function solveProgressiveStack(
         ? blurSamples(variance, (radius / length) * n, traits.edge)
         : variance;
       let next = 0;
+      // The sample that asks for the largest radius.
+      let hardest = 0;
       for (let i = 0; i <= n; i++) {
         const wanted = Math.min(target[i] as number, level);
         if (wanted - (reads[i] as number) < 0.02) continue;
-        next = Math.max(
-          next,
-          radiusFor(wanted, Math.sqrt(under[i] as number), traits.compound)
-        );
+        const needed = radiusFor(wanted, Math.sqrt(under[i] as number), traits);
+        if (needed > next) [next, hardest] = [needed, i];
       }
       radius = drawable(next);
       drawn = over(radius);
+      // A chain draws more over a blurred backdrop than one blur of its
+      // radius, so it comes down to what the hardest sample asks for.
+      if (chainFor(radius) > 1) {
+        const wanted = Math.min(target[hardest] as number, level);
+        const base = under[hardest] as number;
+        const got = drawn[hardest] as number;
+        if (got > wanted && got * got > base) {
+          radius = drawable(
+            radius *
+              Math.sqrt(
+                Math.max(wanted * wanted - base, 0) / (got * got - base)
+              )
+          );
+          drawn = over(radius);
+        }
+      }
       if (!length) break;
     }
     if (!(radius > 0.05)) {

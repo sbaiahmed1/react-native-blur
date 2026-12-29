@@ -95,6 +95,20 @@ export const SETS = {
       progressive({ amount, curve, direction: TOP, along })
     )
   ),
+  // Past amount 48 at 2 image px per CSS px, where what Chrome and Firefox do
+  // with a blur depends on its radius in device px. The view is 7 sigma
+  // across, so the stage fits a Firefox window on a 1512 pt screen.
+  strong: ['easeIn', 'smooth'].flatMap((curve) =>
+    [56, 64, 80, 100].map((amount) =>
+      progressive({
+        amount,
+        curve,
+        direction: TOP,
+        scale: 2,
+        across: Math.ceil((7 * SIGMA_PER_AMOUNT * amount) / 32) * 32,
+      })
+    )
+  ),
 };
 
 /** The scenes of a set, each with its own id. */
