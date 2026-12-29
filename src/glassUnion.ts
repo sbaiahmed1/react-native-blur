@@ -386,8 +386,8 @@ function findNotches(
  * backdrop exactly as it does outside a group. In a fillet it bends toward the
  * centre of the disc that rests there, and the two pieces' tints are mixed.
  *
- * With `lens` false only the distance is worked out, which is all a shadow
- * needs: the offsets are empty and there is no tint.
+ * With `lens` false only the distance is worked out: the offsets are empty
+ * and there is no tint.
  */
 export function unionField(
   pieces: readonly UnionPiece[],
@@ -645,32 +645,6 @@ export interface UnionImage {
   width: number;
   height: number;
   data: Uint8ClampedArray;
-}
-
-/** Reads `field.distance` at any point of the group's space, between the cell centres. */
-function distanceAt(field: UnionField): (x: number, y: number) => number {
-  const { distance, columns, rows, cell } = field;
-  const left = field.box.x;
-  const top = field.box.y;
-  const lastColumn = columns - 1;
-  const lastRow = rows - 1;
-  return (x, y) => {
-    let u = (x - left) / cell - 0.5;
-    let v = (y - top) / cell - 0.5;
-    u = u < 0 ? 0 : u > lastColumn ? lastColumn : u;
-    v = v < 0 ? 0 : v > lastRow ? lastRow : v;
-    const column = Math.min(Math.floor(u), Math.max(lastColumn - 1, 0));
-    const row = Math.min(Math.floor(v), Math.max(lastRow - 1, 0));
-    const fu = u - column;
-    const fv = v - row;
-    const a = row * columns + column;
-    const b = lastColumn > 0 ? a + 1 : a;
-    const c = lastRow > 0 ? a + columns : a;
-    const d = lastRow > 0 ? b + columns : b;
-    const upper = distance[a]! + (distance[b]! - distance[a]!) * fu;
-    const lower = distance[c]! + (distance[d]! - distance[c]!) * fu;
-    return upper + (lower - upper) * fv;
-  };
 }
 
 /** The distance of a field drawn out finer: `ratio` samples per px over a box, with a border of `pad` samples around it. */
@@ -951,17 +925,79 @@ function coverage(): (distance: number, sigma: number) => number {
   };
 }
 
-/** The shadow a merged shape casts: the distance it is read from, and the shadows. */
-export interface UnionCast {
-  /** The distance around the shape, as `unionShadow` reads it. */
-  field: UnionField;
-  shadows: readonly UnionShadow[];
+/** The shadow a group of pieces casts, at any point of the group's space. */
+export interface UnionShade {
+  /**
+   * Writes the shadow at (x, y) into `out`: red, green and blue from 0 to 255
+   * times the alpha, then the alpha from 0 to 1.
+   */
+  at(x: number, y: number, out: Float64Array): void;
+}
+
+/**
+ * The shadow `pieces` cast together: every piece's own shadows, one over the
+ * other, as CSS adds the box shadows of separate boxes. So pieces that are
+ * about to merge, or have just come apart, cast the same shadow as when each
+ * draws its own. A bridge between pieces casts none of its own: it lies where
+ * the shadows of the pieces it joins already overlap.
+ *
+ * `shadows` holds outer box shadows, drawn as CSS draws them, the first one on
+ * top. `pixel` is the size in px of the pixels the shadow is drawn on, which
+ * softens its edge by that much.
+ */
+export function unionShade(
+  pieces: readonly UnionPiece[],
+  shadows: readonly UnionShadow[],
+  pixel = 1
+): UnionShade {
+  const prepared = pieces.map(prepare);
+  const shades = lit(shadows, 1 / pixel);
+  const cover = coverage();
+  return {
+    at(x, y, out) {
+      let red = 0;
+      let green = 0;
+      let blue = 0;
+      let alpha = 0;
+      for (const piece of prepared) {
+        for (let n = shades.length - 1; n >= 0; n--) {
+          const l = shades[n]!;
+          const px = x - l.x - piece.cx;
+          const py = y - l.y - piece.cy;
+          // A piece is never nearer than its box.
+          if (
+            Math.abs(px) - piece.halfWidth >= l.reach ||
+            Math.abs(py) - piece.halfHeight >= l.reach
+          ) {
+            continue;
+          }
+          const moved = boxDistance(
+            px,
+            py,
+            piece.halfWidth,
+            piece.halfHeight,
+            piece.radii[corner(px, py)]
+          );
+          const shade = l.alpha * cover(l.spread - moved, l.sigma);
+          if (shade <= 0) continue;
+          red = l.red * shade + red * (1 - shade);
+          green = l.green * shade + green * (1 - shade);
+          blue = l.blue * shade + blue * (1 - shade);
+          alpha = shade + alpha * (1 - shade);
+        }
+      }
+      out[0] = red;
+      out[1] = green;
+      out[2] = blue;
+      out[3] = alpha;
+    },
+  };
 }
 
 /**
  * What is drawn over the merged glass inside `box`, at `ratio` pixels per px:
  * the pieces' tints, and over them the rim light, both ending at the outline.
- * With `cast`, the part of the shape's shadow that falls inside `box` is drawn
+ * With `cast`, the part of the pieces' shadow that falls inside `box` is drawn
  * too, starting at the outline: the same shadow `unionShadow` draws around the
  * box, with the edge along the glass that a coarse image cannot have.
  *
@@ -978,7 +1014,7 @@ export function unionLight(
   box: UnionBox,
   ratio: number,
   rim: readonly UnionShadow[],
-  cast?: UnionCast
+  cast?: UnionShade
 ): UnionImage {
   const lights = lit(rim, ratio);
   const innerReach = lights.reduce((reach, l) => Math.max(reach, l.reach), 0);
@@ -996,10 +1032,7 @@ export function unionLight(
     const y = Math.floor(dy);
     return { step: y * fine.width + x, fx: dx - x, fy: dy - y };
   });
-  // The shadow, read as `unionShadow` reads it so the two meet without a seam.
-  const shades = cast ? lit(cast.shadows, 1 / cast.field.cell) : [];
-  const around = cast ? distanceAt(cast.field) : null;
-  const outerReach = shades.reduce((reach, l) => Math.max(reach, l.reach), 0);
+  const shade = new Float64Array(4);
 
   for (let y = 0; y < height; y++) {
     const line = (y + fine.pad) * fine.width + fine.pad;
@@ -1057,27 +1090,13 @@ export function unionLight(
         blue *= inside;
         alpha *= inside;
       }
-      if (around && inside < 1 && d < outerReach) {
-        const px = box.x + (x + 0.5) / ratio;
-        let shadeRed = 0;
-        let shadeGreen = 0;
-        let shadeBlue = 0;
-        let shade = 0;
-        for (let n = shades.length - 1; n >= 0; n--) {
-          const l = shades[n]!;
-          const dark =
-            l.alpha * cover(l.spread - around(px - l.x, py - l.y), l.sigma);
-          if (dark <= 0) continue;
-          shadeRed = l.red * dark + shadeRed * (1 - dark);
-          shadeGreen = l.green * dark + shadeGreen * (1 - dark);
-          shadeBlue = l.blue * dark + shadeBlue * (1 - dark);
-          shade = dark + shade * (1 - dark);
-        }
+      if (cast && inside < 1) {
+        cast.at(box.x + (x + 0.5) / ratio, py, shade);
         const outside = 1 - inside;
-        red += shadeRed * outside;
-        green += shadeGreen * outside;
-        blue += shadeBlue * outside;
-        alpha += shade * outside;
+        red += shade[0]! * outside;
+        green += shade[1]! * outside;
+        blue += shade[2]! * outside;
+        alpha += shade[3]! * outside;
       }
       if (alpha <= 0) continue;
       const i = (y * width + x) * 4;
@@ -1091,76 +1110,31 @@ export function unionLight(
 }
 
 /**
- * The shadow the merged glass casts, over `box`, one pixel per cell of the
- * field. `shadows` holds outer box shadows, drawn as CSS draws them, the first
- * one on top, but around the merged outline.
+ * The shadow of a group of pieces over `box`, one pixel per `cell` px. `box`
+ * must be on whole multiples of `cell`.
  *
  * The image does not stop at the outline. What draws it shows it around the
  * box of the glass only, and `unionLight` draws the part inside that box.
  */
 export function unionShadow(
-  field: UnionField,
+  shade: UnionShade,
   box: UnionBox,
-  shadows: readonly UnionShadow[]
+  cell = 1
 ): UnionImage {
-  const { distance, columns, rows, cell } = field;
   const width = Math.max(1, Math.round(box.width / cell));
   const height = Math.max(1, Math.round(box.height / cell));
-  const left = Math.round((box.x - field.box.x) / cell);
-  const top = Math.round((box.y - field.box.y) / cell);
   const data = new Uint8ClampedArray(width * height * 4);
-  const shades = lit(shadows, 1 / cell);
-  if (shades.length === 0) return { width, height, data };
-  const outerReach = shades.reduce((reach, l) => Math.max(reach, l.reach), 0);
-  const cover = coverage();
-  const at = distanceAt(field);
-  // A shadow moved by whole cells reads the grid directly.
-  const moves = shades.map((l) => {
-    const dx = l.x / cell;
-    const dy = l.y / cell;
-    return Number.isInteger(dx) && Number.isInteger(dy) ? { dx, dy } : null;
-  });
-
+  const out = new Float64Array(4);
   for (let y = 0; y < height; y++) {
-    const row = y + top;
+    const py = box.y + (y + 0.5) * cell;
     for (let x = 0; x < width; x++) {
-      const column = x + left;
-      const d = distance[row * columns + column]!;
-      // Far outside there is no shadow left, and inside the mask hides it.
-      if (d >= outerReach || d < -2 * cell) continue;
-      let red = 0;
-      let green = 0;
-      let blue = 0;
-      let alpha = 0;
-      for (let n = shades.length - 1; n >= 0; n--) {
-        const l = shades[n]!;
-        const move = moves[n];
-        let moved: number;
-        if (move) {
-          const fromColumn = Math.min(
-            Math.max(column - move.dx, 0),
-            columns - 1
-          );
-          const fromRow = Math.min(Math.max(row - move.dy, 0), rows - 1);
-          moved = distance[fromRow * columns + fromColumn]!;
-        } else {
-          moved = at(
-            field.box.x + (column + 0.5) * cell - l.x,
-            field.box.y + (row + 0.5) * cell - l.y
-          );
-        }
-        const shade = l.alpha * cover(l.spread - moved, l.sigma);
-        if (shade <= 0) continue;
-        red = l.red * shade + red * (1 - shade);
-        green = l.green * shade + green * (1 - shade);
-        blue = l.blue * shade + blue * (1 - shade);
-        alpha = shade + alpha * (1 - shade);
-      }
+      shade.at(box.x + (x + 0.5) * cell, py, out);
+      const alpha = out[3]!;
       if (alpha <= 0) continue;
       const i = (y * width + x) * 4;
-      data[i] = red / alpha;
-      data[i + 1] = green / alpha;
-      data[i + 2] = blue / alpha;
+      data[i] = out[0]! / alpha;
+      data[i + 1] = out[1]! / alpha;
+      data[i + 2] = out[2]! / alpha;
       data[i + 3] = 255 * alpha;
     }
   }

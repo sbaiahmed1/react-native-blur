@@ -13,6 +13,7 @@ import {
   unionMap,
   unionLight,
   unionMask,
+  unionShade,
   unionShadow,
 } from '../glassUnion';
 import type { UnionBox, UnionImage, UnionPiece } from '../glassUnion';
@@ -500,16 +501,16 @@ describe('unionLight', () => {
     const pieces = [disc, circle(60, 0, 52)];
     const box = unionExtent(pieces);
     const near = unionField(pieces, 0, growBox(box, 2));
-    const far = unionField(pieces, 0, growBox(box, 20, 2), 2, false);
+    const shade = unionShade(pieces, cast, 2);
     const without = unionLight(near, box, 1, []);
-    const light = unionLight(near, box, 1, [], { field: far, shadows: cast });
+    const light = unionLight(near, box, 1, [], shade);
     // In the gap, 2.9 px from the first circle: in the band.
     expect(pixel(light, 54, 30)).toEqual([0, 0, 0, 255]);
     expect(pixel(without, 54, 30)[3]).toBe(0);
     // In the corner of the box, far from both circles: past the band.
     expect(pixel(light, 56, 0)[3]).toBe(0);
     // The shadow image has the band at the same place.
-    const image = unionShadow(far, growBox(box, 20, 2), cast);
+    const image = unionShadow(shade, growBox(box, 20, 2), 2);
     expect(pixel(image, (54 + 20) / 2, (30 + 20) / 2)[3]).toBe(255);
     // Under the glass there is no shadow, up to the antialiased edge.
     expect(pixel(light, 26, 26)[3]).toBe(0);
@@ -533,16 +534,15 @@ describe('unionLight', () => {
   });
 });
 
-describe('unionShadow', () => {
+describe('unionShade and unionShadow', () => {
   const disc = circle(0, 0, 52);
   const shadow = [
     { x: 0, y: 4, blur: 8, spread: 0, color: [0, 0, 0, 0.5] as const },
   ];
   const box = growBox(unionExtent([disc]), shadowReach(shadow));
 
-  it('draws an outer shadow around the outline, moved by its offset', () => {
-    const field = unionField([disc], 0, growBox(box, 1));
-    const image = unionShadow(field, box, shadow);
+  it('draws an outer shadow moved by its offset, under the piece too', () => {
+    const image = unionShadow(unionShade([disc], shadow), box);
     expect(image.width).toBe(box.width);
     const at = (x: number, y: number) => pixel(image, x - box.x, y - box.y);
     // Under the circle the shadow shows, darkest next to the edge.
@@ -554,14 +554,36 @@ describe('unionShadow', () => {
     expect(at(26, 60)[3]).toBeGreaterThan(0);
     // Above it there is less, since the shadow is moved down.
     expect(at(26, -3)[3]).toBeLessThan(below);
-    // Deep under the glass nothing is drawn: the outline mask hides it anyway.
-    expect(at(26, 26)[3]).toBe(0);
+    // The image does not stop at the outline: what draws it cuts it there.
+    expect(at(26, 26)[3]).toBe(128);
   });
 
-  it('has one pixel per cell of a coarser field', () => {
+  it('adds the shadows of two pieces as CSS adds those of two boxes', () => {
+    const other = circle(60, 0, 52);
+    const out = new Float64Array(4);
+    const alphaAt = (pieces: UnionPiece[], x: number, y: number) => {
+      unionShade(pieces, shadow).at(x, y, out);
+      return out[3]!;
+    };
+    // In the middle of the gap, under the widest part of both.
+    const one = alphaAt([disc], 56, 34);
+    const two = alphaAt([other], 56, 34);
+    expect(one).toBeGreaterThan(0.02);
+    expect(two).toBeCloseTo(one, 6);
+    expect(alphaAt([disc, other], 56, 34)).toBeCloseTo(
+      1 - (1 - one) * (1 - two),
+      6
+    );
+    // Far from the second piece only the first one's shadow is left.
+    expect(alphaAt([disc, other], -4, 30)).toBeCloseTo(
+      alphaAt([disc], -4, 30),
+      6
+    );
+  });
+
+  it('has one pixel per cell of a coarser image', () => {
     const coarse = growBox(box, 0, 2);
-    const field = unionField([disc], 0, growBox(coarse, 2, 2), 2);
-    const image = unionShadow(field, coarse, shadow);
+    const image = unionShadow(unionShade([disc], shadow, 2), coarse, 2);
     expect(image.width).toBe(coarse.width / 2);
     expect(image.height).toBe(coarse.height / 2);
     const middle = Math.round((26 - coarse.x) / 2);
@@ -580,8 +602,7 @@ describe('unionShadow', () => {
   });
 
   it('is empty without shadows', () => {
-    const field = unionField([disc], 0, growBox(box, 1));
-    const image = unionShadow(field, box, []);
+    const image = unionShadow(unionShade([disc], []), box);
     expect(image.data.every((byte) => byte === 0)).toBe(true);
   });
 });

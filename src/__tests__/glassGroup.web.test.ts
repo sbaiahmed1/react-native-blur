@@ -109,7 +109,16 @@ class FakeElement {
 const page = globalThis as unknown as {
   document?: unknown;
   devicePixelRatio?: number;
+  MutationObserver?: unknown;
   requestAnimationFrame: (callback: () => void) => number;
+};
+
+/** What the group asked to hear of changes to the page with. */
+let observers: Array<() => void> = [];
+
+/** Tells the group the page was written to, as a MutationObserver would. */
+const mutate = () => {
+  for (const callback of observers) callback();
 };
 
 let body: FakeElement;
@@ -177,12 +186,23 @@ beforeEach(() => {
   };
   page.devicePixelRatio = 2;
   page.requestAnimationFrame = (callback) => frames.push(callback);
+  observers = [];
+  page.MutationObserver = class {
+    constructor(private readonly callback: () => void) {}
+    observe() {
+      observers.push(this.callback);
+    }
+    disconnect() {
+      observers = observers.filter((other) => other !== this.callback);
+    }
+  };
 });
 
 afterEach(() => {
   jest.useRealTimers();
   delete page.document;
   delete page.devicePixelRatio;
+  delete page.MutationObserver;
   page.requestAnimationFrame = originalFrame;
 });
 
@@ -240,10 +260,33 @@ describe('GlassGroup', () => {
     expect(cluster.layer).toEqual({ x: 0, y: 0, width: 112, height: 52 });
   });
 
-  it('leaves pieces further apart than the spacing alone', async () => {
+  it('draws pieces further apart than the spacing each as its own shape', async () => {
     const { group, changes } = mount(24);
     const a = piece(0);
     const b = piece(80);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    frame(3);
+
+    // The group draws both, so neither changes hands when they come close.
+    expect(group.isMerged(a.token)).toBe(true);
+    expect(group.isMerged(b.token)).toBe(true);
+    expect(changes).toHaveBeenCalledTimes(1);
+    const one = group.clusterOf(a.token)!;
+    const two = group.clusterOf(b.token)!;
+    expect(one.layer).toEqual({ x: 0, y: 0, width: 52, height: 52 });
+    expect(two.layer).toEqual({ x: 80, y: 0, width: 52, height: 52 });
+    // Two of the same shape share their images and one filter.
+    expect(two.light).toBe(one.light);
+    expect(two.filterId).toBe(one.filterId);
+    expect(filters()).toHaveLength(1);
+  });
+
+  it('draws nothing while the container has no spacing', async () => {
+    const { group, changes } = mount(0);
+    const a = piece(0);
+    const b = piece(40);
     group.add(a.token, a.info);
     group.add(b.token, b.info);
     await settle();
@@ -253,6 +296,7 @@ describe('GlassGroup', () => {
     expect(group.clusterOf(a.token)).toBeNull();
     expect(changes).not.toHaveBeenCalled();
     expect(filters()).toHaveLength(0);
+    expect(frames).toHaveLength(0);
   });
 
   it('follows a piece that moves, and keeps one filter in the page', async () => {
@@ -281,21 +325,70 @@ describe('GlassGroup', () => {
     expect(changes).toHaveBeenCalledTimes(2);
   });
 
-  it('lets the pieces go when they move apart', async () => {
+  it('draws the pieces each as its own shape when they move apart', async () => {
     const { group } = mount(24);
     const a = piece(0);
     const b = piece(60);
     group.add(a.token, a.info);
     group.add(b.token, b.info);
     await settle();
+    expect(group.clusterOf(b.token)).toBeNull();
 
     b.element.rect = { ...b.element.rect, left: 90 };
     frame();
-    expect(group.isMerged(a.token)).toBe(false);
-    expect(group.isMerged(b.token)).toBe(false);
-    expect(group.clusterOf(a.token)).toBeNull();
+    expect(group.isMerged(a.token)).toBe(true);
+    expect(group.isMerged(b.token)).toBe(true);
+    expect(group.clusterOf(a.token)!.layer.width).toBe(52);
+    expect(group.clusterOf(b.token)!.layer).toEqual({
+      x: 90,
+      y: 0,
+      width: 52,
+      height: 52,
+    });
     frame();
-    expect(filters()).toHaveLength(0);
+    expect(filters()).toHaveLength(1);
+  });
+
+  it('keeps the images and the filter of a shape that only moves', async () => {
+    const { group, changes } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const first = group.clusterOf(a.token)!;
+
+    a.element.rect = { ...a.element.rect, left: 7 };
+    b.element.rect = { ...b.element.rect, left: 67 };
+    frame();
+    const second = group.clusterOf(a.token)!;
+    expect(second).not.toBe(first);
+    expect(second.layer).toEqual({ ...first.layer, x: 7 });
+    expect(second.around.x).toBe(first.around.x + 7);
+    expect(second.light).toBe(first.light);
+    expect(second.shadow).toBe(first.shadow);
+    expect(second.mask).toBe(first.mask);
+    expect(second.filterId).toBe(first.filterId);
+    expect(changes).toHaveBeenCalledTimes(2);
+    frame(2);
+    expect(filters().map((filter) => filter.id)).toEqual([first.filterId]);
+  });
+
+  it('follows a write to the page in the same frame', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const first = group.clusterOf(a.token)!;
+
+    b.element.rect = { ...b.element.rect, left: 56 };
+    mutate();
+    // No turn of the frame loop was needed.
+    const second = group.clusterOf(a.token)!;
+    expect(second).not.toBe(first);
+    expect(second.layer.width).toBe(108);
   });
 
   it('hands the layers to the next piece when the first one leaves', async () => {
@@ -328,9 +421,11 @@ describe('GlassGroup', () => {
     group.add(b.token, b.info);
     group.add(c.token, c.info);
     await settle();
-    expect(group.isMerged(a.token)).toBe(false);
-    expect(group.isMerged(b.token)).toBe(false);
-    expect(group.isMerged(c.token)).toBe(false);
+    // Each is drawn as a shape of its own, with its own look.
+    expect(group.clusterOf(a.token)!.layer.width).toBe(52);
+    expect(group.clusterOf(b.token)!.layer.width).toBe(52);
+    expect(group.clusterOf(b.token)!.look).toBe(GLASS_LOOKS.regular);
+    expect(group.clusterOf(c.token)!.layer.width).toBe(52);
   });
 
   it('merges again when the spacing grows', async () => {
@@ -355,7 +450,8 @@ describe('GlassGroup', () => {
     group.add(a.token, a.info);
     group.add(b.token, b.info);
     await settle();
-    expect(group.isMerged(a.token)).toBe(false);
+    expect(group.isMerged(b.token)).toBe(false);
+    expect(group.clusterOf(a.token)!.layer.width).toBe(52);
   });
 
   it('draws a large shape more coarsely while it moves, then in full', async () => {
