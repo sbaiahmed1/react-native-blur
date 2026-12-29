@@ -1,0 +1,1163 @@
+/**
+ * The glass mirror: a live copy of what is painted behind a piece of glass,
+ * kept inside the glass. Safari and Firefox cannot run an SVG filter on the
+ * backdrop of an element, but they run one on the element's own content, so
+ * there the lens bends this copy.
+ *
+ * A mirror holds one box per ancestor of the glass, nested like the
+ * ancestors, each with that ancestor's background, border and clipping. In
+ * each box sit copies of the ancestor's children that paint before the glass
+ * and reach it, held at the place and size measured from the page. Inside a
+ * copy, children far from the glass are empty boxes of the right size. The
+ * copies follow the page through a MutationObserver, scroll events and one
+ * measuring pass per frame while something moves.
+ */
+import { dom, SVG_NS } from './glassDom.web';
+import { ELEMENT_NODE, page } from './glassMirrorDom.web';
+import type {
+  ComputedStyle,
+  MirrorCanvas,
+  MirrorDocument,
+  MirrorElement,
+  MirrorEvent,
+  MirrorMutation,
+  MirrorMutationObserver,
+  MirrorNode,
+  MirrorRect,
+  MirrorSizeObserver,
+} from './glassMirrorDom.web';
+import {
+  MIRROR_ATTRIBUTE,
+  MirrorTooLarge,
+  SCROLL_ATTRIBUTE,
+  alphaOf,
+  arrange,
+  backdropChain,
+  backdropSources,
+  boxOf,
+  cloneKind,
+  cloneTree,
+  flatten,
+  grown,
+  holdSize,
+  layoutSize,
+  reconcile,
+  syncAttribute,
+  syncControl,
+} from './glassMirrorTree.web';
+import type {
+  Box,
+  BoxSize,
+  ChainLink,
+  CloneJob,
+  MirrorWrite,
+} from './glassMirrorTree.web';
+
+/** What a mirror is doing. Only `live` shows the copy. */
+export type MirrorState = 'pending' | 'live' | 'failed';
+
+/** The id of the filter that makes the blurred edge of a mirror solid again. */
+export const MIRROR_SOLID_FILTER = 'rnblur-mirror-solid';
+
+/** Limits and distances of a mirror, in CSS px. A lab page can change them. */
+export const MIRROR_LIMITS = {
+  /** Children of a copy that reach within this distance of the glass are copied with their content. */
+  zone: 360,
+  /** Content further than this from the glass becomes an empty box again. */
+  far: 720,
+  /** Another glass's mirror is copied when that glass is within this distance. */
+  near: 0,
+  /** The glass looks for its backdrop again after it moved this far. */
+  step: 16,
+  /** The most copies one mirror may hold. Past it the glass draws without a mirror. */
+  copies: 3000,
+  /** The largest glass that gets a mirror, as an area. */
+  area: 260000,
+  /** How long the measuring pass keeps running after the last change, in ms. */
+  burst: 320,
+  /** How long a mirror that failed waits before it tries again, in ms. */
+  retry: 1500,
+};
+
+interface Pin {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** A copy of a child of an ancestor, held where its original is. */
+interface Root {
+  source: MirrorElement;
+  node: MirrorElement;
+  pin: Pin | null;
+}
+
+/** The box that stands for one ancestor of the glass. */
+interface Layer {
+  source: MirrorElement;
+  child: MirrorElement;
+  node: MirrorElement;
+  roots: Root[];
+  pin: Pin | null;
+  decor: string;
+}
+
+const styleOf = (element: MirrorElement): ComputedStyle =>
+  page.getComputedStyle!(element);
+
+const samePin = (a: Pin | null, b: Pin): boolean =>
+  !!a &&
+  Math.abs(a.x - b.x) < 0.02 &&
+  Math.abs(a.y - b.y) < 0.02 &&
+  Math.abs(a.width - b.width) < 0.02 &&
+  Math.abs(a.height - b.height) < 0.02;
+
+const px = (value: number): string => `${Number(value.toFixed(3))}px`;
+
+const numbers = (text: string): number[] =>
+  (text.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+
+/**
+ * The top left corner of an element's box before its transform, in viewport
+ * px. The middle of a transformed box is the middle of its bounding box, so
+ * the corner follows from the size the layout gave it.
+ */
+function layoutCorner(
+  rect: MirrorRect,
+  size: BoxSize,
+  style: ComputedStyle
+): [left: number, top: number] {
+  const transform = style.transform ?? 'none';
+  const translate = style.translate ?? 'none';
+  const scale = style.scale ?? 'none';
+  const rotate = style.rotate ?? 'none';
+  if (
+    transform === 'none' &&
+    translate === 'none' &&
+    scale === 'none' &&
+    rotate === 'none'
+  ) {
+    return [rect.left, rect.top];
+  }
+  let [a, b, c, d, e, f] = [1, 0, 0, 1, 0, 0];
+  const values = numbers(transform);
+  if (transform.startsWith('matrix3d') && values.length === 16) {
+    [a, b, c, d, e, f] = [
+      values[0]!,
+      values[1]!,
+      values[4]!,
+      values[5]!,
+      values[12]!,
+      values[13]!,
+    ];
+  } else if (transform.startsWith('matrix') && values.length === 6) {
+    [a, b, c, d, e, f] = values as [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+    ];
+  }
+  if (translate !== 'none') {
+    const parts = translate.split(/\s+/);
+    const part = (text: string | undefined, side: number): number => {
+      const value = Number.parseFloat(text ?? '0') || 0;
+      return text?.endsWith('%') ? (value / 100) * side : value;
+    };
+    e += part(parts[0], size.width);
+    f += part(parts[1], size.height);
+  }
+  const origin = numbers(style.transformOrigin ?? '');
+  const ox = origin.length >= 2 ? origin[0]! : size.width / 2;
+  const oy = origin.length >= 2 ? origin[1]! : size.height / 2;
+  const dx = size.width / 2 - ox;
+  const dy = size.height / 2 - oy;
+  const middleX = rect.left + rect.width / 2;
+  const middleY = rect.top + rect.height / 2;
+  return [
+    middleX - ox - (a * dx + c * dy) - e,
+    middleY - oy - (b * dx + d * dy) - f,
+  ];
+}
+
+/** Holds a copy at a place and size in its layer, whatever its own classes say. */
+function placeRoot(node: MirrorElement, pin: Pin): void {
+  const style = node.style;
+  holdSize(node, pin);
+  style.setProperty('position', 'absolute', 'important');
+  style.setProperty('inset', 'auto', 'important');
+  style.setProperty('left', px(pin.x), 'important');
+  style.setProperty('top', px(pin.y), 'important');
+  style.setProperty('margin', '0', 'important');
+}
+
+function placeLayer(node: MirrorElement, pin: Pin): void {
+  const style = node.style;
+  style.setProperty('transform', `translate(${px(pin.x)}, ${px(pin.y)})`);
+  style.setProperty('width', px(pin.width));
+  style.setProperty('height', px(pin.height));
+}
+
+// What a layer takes from its ancestor: the paint of the ancestor's own box,
+// and the text properties its children inherit.
+const DECOR: ReadonlyArray<readonly [css: string, computed: string]> = [
+  ['background-color', 'backgroundColor'],
+  ['background-image', 'backgroundImage'],
+  ['background-size', 'backgroundSize'],
+  ['background-position', 'backgroundPosition'],
+  ['background-repeat', 'backgroundRepeat'],
+  ['background-origin', 'backgroundOrigin'],
+  ['background-clip', 'backgroundClip'],
+  ['border-top-width', 'borderTopWidth'],
+  ['border-right-width', 'borderRightWidth'],
+  ['border-bottom-width', 'borderBottomWidth'],
+  ['border-left-width', 'borderLeftWidth'],
+  ['border-top-style', 'borderTopStyle'],
+  ['border-right-style', 'borderRightStyle'],
+  ['border-bottom-style', 'borderBottomStyle'],
+  ['border-left-style', 'borderLeftStyle'],
+  ['border-top-color', 'borderTopColor'],
+  ['border-right-color', 'borderRightColor'],
+  ['border-bottom-color', 'borderBottomColor'],
+  ['border-left-color', 'borderLeftColor'],
+  ['border-top-left-radius', 'borderTopLeftRadius'],
+  ['border-top-right-radius', 'borderTopRightRadius'],
+  ['border-bottom-right-radius', 'borderBottomRightRadius'],
+  ['border-bottom-left-radius', 'borderBottomLeftRadius'],
+  ['clip-path', 'clipPath'],
+  ['color', 'color'],
+  ['font-family', 'fontFamily'],
+  ['font-size', 'fontSize'],
+  ['font-weight', 'fontWeight'],
+  ['font-style', 'fontStyle'],
+  ['line-height', 'lineHeight'],
+  ['letter-spacing', 'letterSpacing'],
+  ['text-align', 'textAlign'],
+  ['text-transform', 'textTransform'],
+  ['white-space', 'whiteSpace'],
+  ['direction', 'direction'],
+];
+
+function readDecor(source: MirrorElement): Array<[string, string]> {
+  const style = styleOf(source);
+  const decor: Array<[string, string]> = [];
+  for (const [css, computed] of DECOR) {
+    const value = style[computed];
+    if (value) decor.push([css, value]);
+  }
+  const clips =
+    (style.overflowX ?? 'visible') !== 'visible' ||
+    (style.overflowY ?? 'visible') !== 'visible';
+  decor.push(['overflow', clips ? 'hidden' : 'visible']);
+  return decor;
+}
+
+const LAYER_STYLE =
+  'position:absolute;left:0;top:0;margin:0;padding:0;box-sizing:border-box;transform-origin:0 0';
+
+/** Whether this is Firefox's engine. Every other engine on this route is treated as WebKit. */
+const isGecko = (): boolean => !!dom.CSS?.supports?.('-moz-appearance', 'none');
+
+// What every copy obeys, whatever its own classes say.
+const SHEET_RULES = [
+  // A copy of a box that scrolls is scrolled by the mirror, never by itself.
+  `[${MIRROR_ATTRIBUTE}] * { scroll-behavior: auto !important; scroll-snap-type: none !important; }`,
+];
+
+// WebKit draws some boxes in a layer of their own, and an SVG filter on an
+// ancestor does not reach those: they would show through the glass unbent.
+// These rules, and `flatten`, keep every copy out of such a layer.
+const FLAT_RULES = [
+  // A hidden overflow still scrolls from script.
+  `[${MIRROR_ATTRIBUTE}] [${SCROLL_ATTRIBUTE}] { overflow: hidden !important; }`,
+  `[${MIRROR_ATTRIBUTE}] [${SCROLL_ATTRIBUTE}="gutter"] { scrollbar-gutter: stable !important; }`,
+  `[${MIRROR_ATTRIBUTE}] * { will-change: auto !important; -webkit-backface-visibility: visible !important; backface-visibility: visible !important; perspective: none !important; transform-style: flat !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }`,
+];
+
+interface Sheet {
+  replaceSync(text: string): void;
+}
+type SheetHost = {
+  adoptedStyleSheets?: Sheet[];
+  head?: MirrorElement | null;
+};
+
+let sheet: Sheet | null = null;
+let sheetElement: MirrorElement | null = null;
+
+/** Puts the mirror's own style rules in the page while a mirror needs them. */
+function addSheet(): void {
+  const document = page.document as (MirrorDocument & SheetHost) | undefined;
+  if (!document || sheet || sheetElement) return;
+  const rules = isGecko() ? SHEET_RULES : [...SHEET_RULES, ...FLAT_RULES];
+  const text = rules.join('\n');
+  const Constructed = (globalThis as { CSSStyleSheet?: new () => Sheet })
+    .CSSStyleSheet;
+  try {
+    if (Constructed && Array.isArray(document.adoptedStyleSheets)) {
+      const made = new Constructed();
+      made.replaceSync(text);
+      document.adoptedStyleSheets = [...document.adoptedStyleSheets, made];
+      sheet = made;
+      return;
+    }
+  } catch {
+    // Older engines cannot construct a style sheet: use an element.
+  }
+  const element = document.createElement('style');
+  element.setAttribute('data-rnblur-mirror-style', '');
+  (element as unknown as { textContent: string }).textContent = text;
+  (document.head ?? document.body)?.appendChild(element);
+  sheetElement = element;
+}
+
+function removeSheet(): void {
+  const document = page.document as (MirrorDocument & SheetHost) | undefined;
+  if (sheet && document && Array.isArray(document.adoptedStyleSheets)) {
+    document.adoptedStyleSheets = document.adoptedStyleSheets.filter(
+      (other) => other !== sheet
+    );
+  }
+  sheet = null;
+  sheetElement?.parentNode?.removeChild(sheetElement);
+  sheetElement = null;
+}
+
+let defs: MirrorElement | null = null;
+
+/** Puts the solid-edge filter in the page while a mirror needs it. */
+function addSolidFilter(): void {
+  const document = page.document;
+  if (!document?.body || (defs && defs.parentNode)) return;
+  const svg = document.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('width', '0');
+  svg.setAttribute('height', '0');
+  svg.setAttribute(
+    'style',
+    'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none'
+  );
+  const filter = document.createElementNS(SVG_NS, 'filter');
+  filter.setAttribute('id', MIRROR_SOLID_FILTER);
+  filter.setAttribute('x', '0');
+  filter.setAttribute('y', '0');
+  filter.setAttribute('width', '100%');
+  filter.setAttribute('height', '100%');
+  filter.setAttribute('color-interpolation-filters', 'sRGB');
+  // A blur fades the edge of the copy toward transparent. Scaling the alpha
+  // back up keeps the colour, which is the blur of what is inside the edge.
+  const transfer = document.createElementNS(SVG_NS, 'feComponentTransfer');
+  const alpha = document.createElementNS(SVG_NS, 'feFuncA');
+  alpha.setAttribute('type', 'linear');
+  alpha.setAttribute('slope', '8');
+  alpha.setAttribute('intercept', '0');
+  transfer.appendChild(alpha);
+  filter.appendChild(transfer);
+  svg.appendChild(filter);
+  document.body.appendChild(svg);
+  defs = svg;
+}
+
+function removeSolidFilter(): void {
+  defs?.parentNode?.removeChild(defs);
+  defs = null;
+}
+
+class Mirror {
+  private stage: MirrorElement | null = null;
+  private backing: MirrorElement | null = null;
+  private backingColor = '';
+  private layers: Layer[] = [];
+  private layerOf = new Map<MirrorElement, Layer>();
+  private rootOf = new Map<MirrorElement, Root>();
+  private job: CloneJob;
+  private pictures: Array<[MirrorCanvas, MirrorCanvas]> = [];
+  private observer: MirrorMutationObserver | null = null;
+  private sizes: MirrorSizeObserver | null = null;
+  private sight: MirrorSizeObserver | null = null;
+  private state: MirrorState = 'pending';
+  private inSight = true;
+  /** The layers and their copies must be found again. */
+  private stale = true;
+  /** The copies must be pruned again around where the glass is now. */
+  private rescan = false;
+  private dirtyParents = new Set<MirrorElement>();
+  private dirtyWholes = new Set<MirrorElement>();
+  private dirtyDecor = new Set<Layer>();
+  private scanBox: Box | null = null;
+  private drift = 0;
+  private retryAt = 0;
+  private size: BoxSize = { width: 0, height: 0 };
+  private lastGlass: Box | null = null;
+  /** Whether the copies were all counted in this pass. */
+  private counted = false;
+  private watchedTargets: MirrorElement[] = [];
+
+  constructor(
+    readonly anchor: MirrorElement,
+    readonly host: MirrorElement,
+    private readonly onState: (state: MirrorState) => void
+  ) {
+    this.job = {
+      styleOf,
+      zone: { left: 0, top: 0, right: 0, bottom: 0 },
+      far: { left: 0, top: 0, right: 0, bottom: 0 },
+      near: { left: 0, top: 0, right: 0, bottom: 0 },
+      copies: new WeakMap(),
+      stubs: new WeakMap(),
+      budget: { left: MIRROR_LIMITS.copies },
+      scrolled: [],
+      pictures: [],
+      flat: !isGecko(),
+      createElement: (name) => page.document!.createElement(name),
+    };
+    const Sight = page.IntersectionObserver;
+    if (typeof Sight === 'function') {
+      this.sight = new Sight(
+        (entries) => {
+          const last = entries[entries.length - 1];
+          if (!last || last.isIntersecting === this.inSight) return;
+          this.inSight = last.isIntersecting;
+          if (this.inSight) this.stale = true;
+          else this.clear('pending');
+          wake();
+        },
+        { rootMargin: '96px' }
+      );
+      this.sight.observe(anchor);
+    }
+  }
+
+  destroy(): void {
+    this.sight?.disconnect();
+    this.sight = null;
+    this.clear('pending', false);
+  }
+
+  /** Drops every copy and stops watching the page. */
+  private clear(state: MirrorState, report = true): void {
+    this.observer?.disconnect();
+    this.observer = null;
+    this.sizes?.disconnect();
+    this.sizes = null;
+    this.watchedTargets = [];
+    this.stage?.parentNode?.removeChild(this.stage);
+    this.stage = null;
+    this.backing = null;
+    this.backingColor = '';
+    this.layers = [];
+    this.layerOf.clear();
+    this.rootOf.clear();
+    this.pictures = [];
+    this.job.copies = new WeakMap();
+    this.job.stubs = new WeakMap();
+    this.dirtyParents.clear();
+    this.dirtyWholes.clear();
+    this.dirtyDecor.clear();
+    this.scanBox = null;
+    this.drift = 0;
+    this.stale = true;
+    this.setState(state, report);
+  }
+
+  private setState(state: MirrorState, report = true): void {
+    if (state === this.state) return;
+    this.state = state;
+    if (report) this.onState(state);
+  }
+
+  private fail(now: number): void {
+    this.clear('failed');
+    this.retryAt = now + MIRROR_LIMITS.retry;
+  }
+
+  report(): MirrorReport {
+    return {
+      state: this.state,
+      layers: this.layers.length,
+      roots: this.layers.reduce((sum, layer) => sum + layer.roots.length, 0),
+      budget: this.job.budget.left,
+    };
+  }
+
+  /** Whether anything is still due after the page went quiet. */
+  unsettled(): boolean {
+    if (!this.inSight || !this.stage || !this.scanBox) return false;
+    const moved =
+      !!this.lastGlass &&
+      (Math.abs(this.lastGlass.left - this.scanBox.left) >= 1 ||
+        Math.abs(this.lastGlass.top - this.scanBox.top) >= 1);
+    if (this.drift < 1 && !moved) return false;
+    this.stale = true;
+    this.rescan = true;
+    return true;
+  }
+
+  /** A scroll event from anywhere in the page. */
+  scrolled(target: MirrorNode): boolean {
+    // A mirror that gave up tries again once the page moves.
+    if (!this.stage) return this.state === 'failed';
+    let pass = false;
+    if (target.nodeType === ELEMENT_NODE) {
+      const source = target as MirrorElement;
+      const copy = this.job.copies.get(source) as MirrorElement | undefined;
+      if (copy) {
+        const top = source.scrollTop;
+        const left = source.scrollLeft;
+        this.drift += Math.abs(top - copy.scrollTop);
+        this.drift += Math.abs(left - copy.scrollLeft);
+        copy.scrollTop = top;
+        copy.scrollLeft = left;
+        if (this.drift >= MIRROR_LIMITS.zone / 2) {
+          this.rescan = true;
+          pass = true;
+        }
+      }
+      // The glass itself moved with what scrolled.
+      if (source.contains(this.anchor)) pass = true;
+    } else {
+      pass = true;
+    }
+    return pass;
+  }
+
+  /** A form control changed under the user's hands. */
+  typed(target: MirrorNode): void {
+    const copy = this.job.copies.get(target);
+    if (copy && target.nodeType === ELEMENT_NODE) {
+      syncControl(target as MirrorElement, copy as MirrorElement);
+    }
+  }
+
+  /** The layout of the page may have changed without a mutation. */
+  touch(structure: boolean): void {
+    if (structure) this.stale = true;
+    this.rescan = true;
+  }
+
+  private onMutations = (records: MirrorMutation[]): void => {
+    const { copies, stubs } = this.job;
+    for (const record of records) {
+      const target = record.target;
+      if (record.type === 'characterData') {
+        const copy = copies.get(target);
+        if (copy) copy.data = target.data;
+        else this.touchWhole(target);
+        continue;
+      }
+      const element = target as MirrorElement;
+      const layer = this.layerOf.get(element);
+      if (record.type === 'attributes') {
+        if (layer) {
+          this.dirtyDecor.add(layer);
+          continue;
+        }
+        const copy = copies.get(element) as MirrorElement | undefined;
+        const name = record.attributeName;
+        if (!copy) {
+          this.touchWhole(element);
+        } else if (name && syncAttribute(element, copy, name)) {
+          if (name === 'style' || name === 'class') {
+            if (cloneKind(element) === 'element') {
+              flatten(element, copy, this.job);
+            }
+          }
+          if (name === 'style') {
+            // The copied style replaced what holds the copy in place.
+            const size = stubs.get(copy);
+            if (size) holdSize(copy, size);
+            const root = this.rootOf.get(element);
+            if (root?.pin) placeRoot(copy, root.pin);
+          }
+        }
+        continue;
+      }
+      const removed = record.removedNodes;
+      for (let index = 0; index < removed.length; index++) {
+        const node = removed[index];
+        if (node) copies.delete(node);
+      }
+      if (layer) {
+        this.stale = true;
+        continue;
+      }
+      const copy = copies.get(element);
+      if (!copy) this.touchWhole(element);
+      else if (!stubs.has(copy) && cloneKind(element) === 'element') {
+        this.dirtyParents.add(element);
+      }
+    }
+    wake();
+  };
+
+  /** Something changed inside an element that is copied whole: copy it again. */
+  private touchWhole(node: MirrorNode): void {
+    let up: MirrorNode | null = node;
+    for (let depth = 0; up && depth < 48; depth++) {
+      if (this.job.copies.has(up)) {
+        const element = up as MirrorElement;
+        if (up.nodeType === ELEMENT_NODE && cloneKind(element) === 'whole') {
+          this.dirtyWholes.add(element);
+        }
+        return;
+      }
+      up = up.parentNode;
+    }
+  }
+
+  /** Watches the originals of every copy, and the ancestors of the glass. */
+  private watch(): void {
+    const Observer = page.MutationObserver;
+    if (typeof Observer !== 'function') return;
+    const targets: MirrorElement[] = [];
+    for (const layer of this.layers) {
+      targets.push(layer.source);
+      for (const root of layer.roots) targets.push(root.source);
+    }
+    if (this.observer && this.sameTargets(targets)) return;
+    this.watchedTargets = targets;
+    if (this.observer) {
+      const pending = this.observer.takeRecords();
+      this.observer.disconnect();
+      if (pending.length) this.onMutations(pending);
+    } else {
+      this.observer = new Observer(this.onMutations);
+    }
+    this.sizes?.disconnect();
+    const Sizes = page.ResizeObserver;
+    // A ResizeObserver reports every element once when it starts watching.
+    let armed = false;
+    this.sizes =
+      typeof Sizes === 'function'
+        ? new Sizes(() => {
+            if (!armed) {
+              armed = true;
+              return;
+            }
+            this.rescan = true;
+            wake();
+          })
+        : null;
+    this.sizes?.observe(this.anchor);
+    for (const layer of this.layers) {
+      this.observer.observe(layer.source, {
+        childList: true,
+        attributes: true,
+        attributeFilter: ['class', 'style'],
+      });
+      this.sizes?.observe(layer.source);
+      for (const root of layer.roots) {
+        this.observer.observe(root.source, {
+          subtree: true,
+          childList: true,
+          attributes: true,
+          characterData: true,
+        });
+        this.sizes?.observe(root.source);
+      }
+    }
+  }
+
+  private sameTargets(targets: MirrorElement[]): boolean {
+    const before = this.watchedTargets;
+    return (
+      before.length === targets.length &&
+      before.every((target, index) => target === targets[index])
+    );
+  }
+
+  /**
+   * Reads the page and returns the changes the copies need, or null when
+   * there are none. Nothing is written here, so a frame measures every mirror
+   * before it changes any of them.
+   */
+  measure(now: number): MirrorWrite[] | null {
+    if (!this.inSight) return null;
+    if (this.state === 'failed' && now < this.retryAt) return null;
+    const rect = this.anchor.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) {
+      return this.stage ? [() => this.clear('pending')] : null;
+    }
+    if (rect.width * rect.height > MIRROR_LIMITS.area) {
+      return this.state === 'failed' ? null : [() => this.fail(now)];
+    }
+    const glass = boxOf(rect);
+    this.lastGlass = glass;
+    const job = this.job;
+    job.zone = grown(glass, MIRROR_LIMITS.zone);
+    job.far = grown(glass, MIRROR_LIMITS.far);
+    job.near = grown(glass, MIRROR_LIMITS.near);
+    job.scrolled = [];
+    job.pictures = [];
+    const writes: MirrorWrite[] = [];
+    try {
+      const moved = this.scanBox
+        ? Math.max(
+            Math.abs(glass.left - this.scanBox.left),
+            Math.abs(glass.top - this.scanBox.top),
+            Math.abs(glass.right - this.scanBox.right),
+            Math.abs(glass.bottom - this.scanBox.bottom)
+          )
+        : Infinity;
+      if (moved > MIRROR_LIMITS.step) this.stale = true;
+      if (moved > MIRROR_LIMITS.zone / 2) this.rescan = true;
+      // A stage built in this pass is pruned as it is copied.
+      const rescan = this.rescan && !!this.stage;
+      this.counted = rescan || !this.stage;
+      if (rescan) job.budget.left = MIRROR_LIMITS.copies;
+      if (this.stale || !this.stage) {
+        this.discover(glass, writes);
+        this.scanBox = glass;
+        this.drift = 0;
+      }
+      for (const source of this.dirtyParents) {
+        const copy = job.copies.get(source) as MirrorElement | undefined;
+        if (copy && !job.stubs.has(copy)) {
+          reconcile(source, copy, job, writes, false);
+        }
+      }
+      for (const source of this.dirtyWholes) this.recopy(source, writes);
+      if (rescan) {
+        for (const layer of this.layers) {
+          for (const root of layer.roots) {
+            if (cloneKind(root.source) !== 'element') continue;
+            reconcile(root.source, root.node, job, writes, true);
+          }
+        }
+        this.scanBox = glass;
+        this.drift = 0;
+      }
+      this.dirtyParents.clear();
+      this.dirtyWholes.clear();
+      this.stale = false;
+      this.rescan = false;
+      this.decorate(glass, writes);
+      this.pin(glass, writes);
+    } catch (error) {
+      if (!(error instanceof MirrorTooLarge)) throw error;
+      if (this.counted) return [() => this.fail(now)];
+      // The budget only counts down between full passes. Count again before
+      // giving up: the next pass prunes and counts every copy.
+      this.stale = true;
+      this.rescan = true;
+      return null;
+    }
+    const scrolls = job.scrolled.map(
+      ([source, copy]) => [copy, source.scrollTop, source.scrollLeft] as const
+    );
+    if (job.pictures.length) this.pictures.push(...job.pictures);
+    const pictures = (this.pictures = this.pictures.filter(
+      ([source, copy]) => source.isConnected !== false && !!copy.parentNode
+    ));
+    if (!writes.length && !scrolls.length && !pictures.length) {
+      if (this.state !== 'live') return [() => this.setState('live')];
+      return null;
+    }
+    writes.push(() => {
+      for (const [copy, top, left] of scrolls) {
+        copy.scrollTop = top;
+        copy.scrollLeft = left;
+      }
+      for (const [source, copy] of pictures) {
+        try {
+          const context = copy.getContext('2d');
+          context?.clearRect(0, 0, copy.width, copy.height);
+          context?.drawImage(source, 0, 0, copy.width, copy.height);
+        } catch {
+          // A canvas that cannot be read stays an empty box.
+        }
+      }
+      this.watch();
+      this.setState('live');
+    });
+    return writes;
+  }
+
+  private recopy(source: MirrorElement, writes: MirrorWrite[]): void {
+    const old = this.job.copies.get(source);
+    const parent = old?.parentNode;
+    if (!old || !parent) return;
+    const fresh = cloneTree(source, this.job);
+    if (!fresh) return;
+    const root = this.rootOf.get(source);
+    if (root) {
+      root.node = fresh;
+      root.pin = null;
+    }
+    writes.push(() => {
+      if (old.parentNode !== parent) return;
+      parent.insertBefore(fresh, old);
+      parent.removeChild(old);
+    });
+  }
+
+  /** Finds the ancestors of the glass and the children of each that paint behind it. */
+  private discover(glass: Box, writes: MirrorWrite[]): void {
+    const document = page.document!;
+    const chain = backdropChain(this.anchor, styleOf, glass);
+    const same =
+      !!this.stage &&
+      chain.length === this.layers.length &&
+      chain.every(
+        (link, index) =>
+          this.layers[index]!.source === link.ancestor &&
+          this.layers[index]!.child === link.child
+      );
+    if (!same) this.rebuild(chain, writes);
+    const zone = this.job.zone;
+    const kept = new Map<MirrorElement, Root>();
+    this.layers.forEach((layer, index) => {
+      const link: ChainLink = { ancestor: layer.source, child: layer.child };
+      const roots: Root[] = [];
+      for (const source of backdropSources(link, styleOf, zone)) {
+        let root = this.rootOf.get(source);
+        if (!root || !layer.roots.includes(root)) {
+          const node = cloneTree(source, this.job);
+          if (!node) continue;
+          root = { source, node, pin: null };
+        }
+        roots.push(root);
+        kept.set(source, root);
+      }
+      const changed =
+        roots.length !== layer.roots.length ||
+        roots.some((root, at) => root !== layer.roots[at]);
+      layer.roots = roots;
+      if (changed || !same) {
+        const inner = index > 0 ? this.layers[index - 1]!.node : null;
+        const node = layer.node;
+        writes.push(() => {
+          const wanted: MirrorNode[] = roots.map((root) => root.node);
+          if (inner) wanted.push(inner);
+          arrange(node, wanted);
+        });
+      }
+    });
+    this.rootOf = kept;
+
+    // Behind the outermost ancestor: the page's own colour, when the chain
+    // reaches the page.
+    const top = this.layers[this.layers.length - 1];
+    const tag = top?.source.tagName.toUpperCase();
+    let color = '';
+    if (tag === 'BODY' || tag === 'HTML') {
+      const rootColor = document.documentElement
+        ? styleOf(document.documentElement).backgroundColor
+        : undefined;
+      const bodyColor = document.body
+        ? styleOf(document.body).backgroundColor
+        : undefined;
+      color =
+        alphaOf(rootColor) > 0
+          ? rootColor!
+          : alphaOf(bodyColor) > 0
+            ? bodyColor!
+            : 'Canvas';
+    }
+    if (color !== this.backingColor) {
+      this.backingColor = color;
+      const backing = this.backing;
+      if (backing) {
+        writes.push(() => {
+          backing.style.setProperty('background-color', color || 'transparent');
+        });
+      }
+    }
+  }
+
+  /** Starts over with a fresh stage and one layer per ancestor. */
+  private rebuild(chain: ChainLink[], writes: MirrorWrite[]): void {
+    const document = page.document!;
+    const old = this.stage;
+    const stage = document.createElement('div');
+    stage.setAttribute(MIRROR_ATTRIBUTE, '');
+    stage.setAttribute('aria-hidden', 'true');
+    stage.setAttribute('inert', '');
+    stage.setAttribute(
+      'style',
+      'position:absolute;left:0;top:0;width:0;height:0;contain:layout style;pointer-events:none;user-select:none;-webkit-user-select:none'
+    );
+    const backing = document.createElement('div');
+    backing.setAttribute('style', 'position:absolute;left:0;top:0');
+    stage.appendChild(backing);
+    this.layers = chain.map((link) => {
+      const node = document.createElement('div');
+      node.setAttribute('style', LAYER_STYLE);
+      return {
+        source: link.ancestor,
+        child: link.child,
+        node,
+        roots: [],
+        pin: null,
+        decor: '',
+      };
+    });
+    this.layerOf.clear();
+    for (const layer of this.layers) this.layerOf.set(layer.source, layer);
+    this.rootOf.clear();
+    this.job.copies = new WeakMap();
+    this.job.stubs = new WeakMap();
+    this.job.budget.left = MIRROR_LIMITS.copies;
+    this.pictures = [];
+    this.dirtyParents.clear();
+    this.dirtyWholes.clear();
+    this.dirtyDecor.clear();
+    this.stage = stage;
+    this.backing = backing;
+    this.backingColor = '\u0000';
+    this.size = { width: 0, height: 0 };
+    const top = this.layers[this.layers.length - 1];
+    if (top) stage.appendChild(top.node);
+    const host = this.host;
+    writes.push(() => {
+      old?.parentNode?.removeChild(old);
+      host.appendChild(stage);
+    });
+  }
+
+  /** Gives each layer the paint of its ancestor. */
+  private decorate(glass: Box, writes: MirrorWrite[]): void {
+    const width = glass.right - glass.left;
+    const height = glass.bottom - glass.top;
+    if (width !== this.size.width || height !== this.size.height) {
+      this.size = { width, height };
+      const backing = this.backing;
+      if (backing) {
+        writes.push(() => {
+          backing.style.setProperty('width', px(width));
+          backing.style.setProperty('height', px(height));
+        });
+      }
+    }
+    for (const layer of this.layers) {
+      if (layer.decor && !this.dirtyDecor.has(layer)) continue;
+      const decor = readDecor(layer.source);
+      const key = decor.map(([name, value]) => `${name}:${value}`).join(';');
+      if (key === layer.decor) continue;
+      layer.decor = key;
+      const node = layer.node;
+      writes.push(() => {
+        for (const [name, value] of decor) node.style.setProperty(name, value);
+      });
+    }
+    this.dirtyDecor.clear();
+  }
+
+  /** Measures where every layer and copy belongs, and moves the ones that are elsewhere. */
+  private pin(glass: Box, writes: MirrorWrite[]): void {
+    let originLeft = glass.left;
+    let originTop = glass.top;
+    for (let index = this.layers.length - 1; index >= 0; index--) {
+      const layer = this.layers[index]!;
+      const source = layer.source;
+      const rect = source.getBoundingClientRect();
+      const size = layoutSize(source);
+      const pin: Pin = {
+        x: rect.left - originLeft,
+        y: rect.top - originTop,
+        width: size.width,
+        height: size.height,
+      };
+      if (!samePin(layer.pin, pin)) {
+        layer.pin = pin;
+        const node = layer.node;
+        writes.push(() => placeLayer(node, pin));
+      }
+      // Children are placed from the inside of the ancestor's border.
+      originLeft = rect.left + (source.clientLeft || 0);
+      originTop = rect.top + (source.clientTop || 0);
+      for (const root of layer.roots) {
+        const box = root.source.getBoundingClientRect();
+        const held = layoutSize(root.source);
+        const [left, top] = layoutCorner(box, held, styleOf(root.source));
+        const place: Pin = {
+          x: left - originLeft,
+          y: top - originTop,
+          width: held.width,
+          height: held.height,
+        };
+        if (samePin(root.pin, place)) continue;
+        root.pin = place;
+        const node = root.node;
+        writes.push(() => placeRoot(node, place));
+      }
+    }
+  }
+}
+
+const mirrors = new Set<Mirror>();
+let frame = 0;
+let quietAt = 0;
+let listening = false;
+
+function tick(): void {
+  frame = 0;
+  const now = Date.now();
+  const plans: Array<[Mirror, MirrorWrite[] | null]> = [];
+  for (const mirror of mirrors) {
+    try {
+      plans.push([mirror, mirror.measure(now)]);
+    } catch {
+      // A page the mirror cannot read draws its glass without one.
+      plans.push([mirror, null]);
+    }
+  }
+  for (const [, writes] of plans) {
+    if (!writes) continue;
+    for (const write of writes) {
+      try {
+        write();
+      } catch {
+        // One failed change must not stop the others.
+      }
+    }
+  }
+  if (now < quietAt) {
+    schedule();
+    return;
+  }
+  // The page went quiet. Tidy up what moved since the last full pass.
+  let more = false;
+  for (const mirror of mirrors) more = mirror.unsettled() || more;
+  if (more) {
+    quietAt = now + 1;
+    schedule();
+  }
+}
+
+function schedule(): void {
+  if (frame || !mirrors.size) return;
+  const raf = page.requestAnimationFrame;
+  frame =
+    typeof raf === 'function'
+      ? raf(tick)
+      : (page.setTimeout(tick, 16) as unknown as number);
+}
+
+/** Runs the measuring pass on the next frame, and for a short while after. */
+function wake(): void {
+  quietAt = Date.now() + MIRROR_LIMITS.burst;
+  schedule();
+}
+
+const onScroll = (event: MirrorEvent): void => {
+  const target = event.target as MirrorNode | null;
+  if (!target) return;
+  let pass = false;
+  for (const mirror of mirrors) pass = mirror.scrolled(target) || pass;
+  if (pass) wake();
+};
+
+const onInput = (event: MirrorEvent): void => {
+  const target = event.target as MirrorNode | null;
+  if (!target) return;
+  for (const mirror of mirrors) mirror.typed(target);
+};
+
+const onLayout = (): void => {
+  for (const mirror of mirrors) mirror.touch(true);
+  wake();
+};
+
+const onSettle = (): void => {
+  for (const mirror of mirrors) mirror.touch(false);
+  wake();
+};
+
+const CAPTURE = { capture: true, passive: true };
+
+function listen(): void {
+  const document = page.document;
+  if (listening || !document) return;
+  listening = true;
+  document.addEventListener('scroll', onScroll, CAPTURE);
+  document.addEventListener('input', onInput, CAPTURE);
+  document.addEventListener('change', onInput, CAPTURE);
+  document.addEventListener('load', onSettle, CAPTURE);
+  document.addEventListener('transitionend', onSettle, CAPTURE);
+  document.addEventListener('animationend', onSettle, CAPTURE);
+  page.addEventListener?.('resize', onLayout, { passive: true });
+}
+
+function unlisten(): void {
+  const document = page.document;
+  if (!listening || !document) return;
+  listening = false;
+  document.removeEventListener('scroll', onScroll, CAPTURE);
+  document.removeEventListener('input', onInput, CAPTURE);
+  document.removeEventListener('change', onInput, CAPTURE);
+  document.removeEventListener('load', onSettle, CAPTURE);
+  document.removeEventListener('transitionend', onSettle, CAPTURE);
+  document.removeEventListener('animationend', onSettle, CAPTURE);
+  page.removeEventListener?.('resize', onLayout);
+  if (frame) {
+    if (typeof page.cancelAnimationFrame === 'function') {
+      page.cancelAnimationFrame(frame);
+    }
+    frame = 0;
+  }
+}
+
+/** A mirror in the page. */
+export interface MirrorHandle {
+  /** Removes every copy and stops watching the page. */
+  destroy(): void;
+}
+
+/**
+ * Starts mirroring what is behind `anchor` into `host`, an element that fills
+ * the anchor. `onState` hears when the copy is ready to show and when the
+ * mirror gives up, which it does for a glass or a backdrop too large to copy.
+ * Returns null where the page cannot hold a mirror.
+ */
+export function mountMirror(
+  anchor: unknown,
+  host: unknown,
+  onState: (state: MirrorState) => void
+): MirrorHandle | null {
+  if (
+    !page.document?.body ||
+    typeof page.getComputedStyle !== 'function' ||
+    typeof page.MutationObserver !== 'function'
+  ) {
+    return null;
+  }
+  const mirror = new Mirror(
+    anchor as MirrorElement,
+    host as MirrorElement,
+    onState
+  );
+  mirrors.add(mirror);
+  addSolidFilter();
+  addSheet();
+  listen();
+  wake();
+  return {
+    destroy() {
+      if (!mirrors.delete(mirror)) return;
+      mirror.destroy();
+      if (mirrors.size) return;
+      unlisten();
+      removeSolidFilter();
+      removeSheet();
+    },
+  };
+}
+
+/** What one mirror holds, for tests and the lab page. */
+export interface MirrorReport {
+  state: MirrorState;
+  /** The ancestors of the glass the mirror has a layer for. */
+  layers: number;
+  /** The children of those ancestors it copies. */
+  roots: number;
+  /** How many copies it may still make before it is too large. */
+  budget: number;
+}
+
+/** A report for every mirror in the page. */
+export const mirrorReports = (): MirrorReport[] =>
+  Array.from(mirrors, (mirror) => mirror.report());

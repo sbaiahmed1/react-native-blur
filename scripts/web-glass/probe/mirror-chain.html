@@ -1,0 +1,173 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>mirror chain probe</title>
+<!--
+  Which element structure draws "lens, then blur, then saturation" over a copy
+  of the backdrop, with solid edges, in Safari and Firefox. The lens filter is
+  the library's recipe: a raster map in an feImage with no x, y, width or
+  height, and three displacement passes for the colour fringe.
+  ?only=a,b limits the cases, ?sigma=10 sets the blur.
+-->
+<style>
+  body { margin: 0; font: 12px/1.3 -apple-system, system-ui, sans-serif; background: #fff; color: #111; }
+  #grid { display: grid; grid-template-columns: repeat(auto-fill, 300px); gap: 8px; padding: 8px; }
+  .cell { position: relative; width: 300px; height: 230px; }
+  .cell > h3 { margin: 0; font-size: 12px; height: 30px; overflow: hidden; }
+  .stage { position: relative; width: 300px; height: 200px; overflow: hidden; isolation: isolate; }
+  .bg { position: absolute; inset: 0;
+    background:
+      repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 20px),
+      repeating-linear-gradient(0deg, #000 0 2px, transparent 2px 20px),
+      linear-gradient(135deg, #ff9a3d, #e0457b 50%, #3f2bb5);
+  }
+  .bg span { position: absolute; left: 6px; top: 70px; font: 800 44px/1 system-ui; color: #fff; white-space: nowrap; }
+  .glass { position: absolute; left: 40px; top: 40px; width: 220px; height: 120px; border-radius: 40px; overflow: hidden; }
+  .fill { position: absolute; inset: 0; border-radius: 40px; overflow: hidden; }
+  .copy { position: absolute; left: -40px; top: -40px; width: 300px; height: 200px; }
+  pre { margin: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<svg id="defs" width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden" aria-hidden="true"></svg>
+<div id="grid"></div>
+<pre id="out"></pre>
+<script>
+const params = new URLSearchParams(location.search);
+const SIGMA = Number(params.get('sigma') ?? 10);
+const SAT = 1.8;
+const W = 220, H = 120, R = 40, BEZEL = 16, D = 40, DISPERSION = 0.14;
+const NS = 'http://www.w3.org/2000/svg', XL = 'http://www.w3.org/1999/xlink';
+const defs = document.getElementById('defs');
+
+function sdf(px, py, hw, hh, r) {
+  const qx = Math.abs(px) - (hw - r), qy = Math.abs(py) - (hh - r);
+  const ox = Math.max(qx, 0), oy = Math.max(qy, 0);
+  const sd = Math.hypot(ox, oy) - r + Math.min(Math.max(qx, qy), 0);
+  let nx, ny;
+  if (qx > 0 && qy > 0) { const l = Math.hypot(ox, oy) || 1; nx = Math.sign(px) * ox / l; ny = Math.sign(py) * oy / l; }
+  else if (qx > qy) { nx = Math.sign(px) || 1; ny = 0; }
+  else { nx = 0; ny = Math.sign(py) || 1; }
+  return [sd, nx, ny];
+}
+const profile = (t) => 1 - Math.sqrt(1 - (1 - t) * (1 - t));
+function pngMap(w, h, r, bezel) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d'); const img = g.createImageData(w, h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const [sd, nx, ny] = sdf(x + 0.5 - w / 2, y + 0.5 - h / 2, w / 2, h / 2, r);
+    const t = Math.min(Math.max(-sd / bezel, 0), 1);
+    const m = sd > 0 ? 0 : profile(t);
+    const i = (y * w + x) * 4;
+    img.data[i] = 128 + Math.round(-127 * m * nx);
+    img.data[i + 1] = 128 + Math.round(-127 * m * ny);
+    img.data[i + 2] = 128; img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  return c.toDataURL('image/png');
+}
+function el(name, attrs, parent) {
+  const e = document.createElementNS(NS, name);
+  for (const k in attrs) {
+    if (k === 'href') { e.setAttribute('href', attrs[k]); e.setAttributeNS(XL, 'xlink:href', attrs[k]); }
+    else e.setAttribute(k, attrs[k]);
+  }
+  parent.appendChild(e); return e;
+}
+const CHANNEL = {
+  r: '1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 1 0',
+  g: '0 0 0 0 0  0 1 0 0 0  0 0 0 0 0  0 0 0 1 0',
+  b: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0',
+};
+// The library's lens filter (src/glassFilter.web.ts).
+{
+  const scale = (2 * 255 * D) / 254;
+  const f = el('filter', { id: 'lens', x: '0', y: '0', width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB' }, defs);
+  el('feImage', { href: pngMap(W, H, R, BEZEL), preserveAspectRatio: 'none', result: 'map' }, f);
+  for (const [ch, factor] of [['r', 1 - DISPERSION / 2], ['g', 1], ['b', 1 + DISPERSION / 2]]) {
+    el('feDisplacementMap', { in: 'SourceGraphic', in2: 'map', scale: (scale * factor).toFixed(3), xChannelSelector: 'R', yChannelSelector: 'G', result: 'bent-' + ch }, f);
+    el('feColorMatrix', { in: 'bent-' + ch, type: 'matrix', values: CHANNEL[ch], result: 'only-' + ch }, f);
+  }
+  el('feBlend', { in: 'only-r', in2: 'only-g', mode: 'screen', result: 'rg' }, f);
+  el('feBlend', { in: 'rg', in2: 'only-b', mode: 'screen' }, f);
+}
+// Makes a blurred edge solid again: alpha times 8, colour kept.
+{
+  const f = el('filter', { id: 'solid', x: '0', y: '0', width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB' }, defs);
+  const t = el('feComponentTransfer', {}, f);
+  el('feFuncA', { type: 'linear', slope: '8', intercept: '0' }, t);
+}
+// Blur, solid edge and saturation in one filter.
+{
+  const f = el('filter', { id: 'post', x: '0', y: '0', width: '100%', height: '100%', 'color-interpolation-filters': 'sRGB' }, defs);
+  el('feGaussianBlur', { in: 'SourceGraphic', stdDeviation: SIGMA, result: 'soft' }, f);
+  const t = el('feComponentTransfer', { in: 'soft', result: 'solid' }, f);
+  el('feFuncA', { type: 'linear', slope: '8', intercept: '0' }, t);
+  el('feColorMatrix', { in: 'solid', type: 'saturate', values: SAT }, f);
+}
+
+const blur = `blur(${SIGMA}px) saturate(${SAT})`;
+const bg = '<div class="bg"><span>Liquid Glass</span></div>';
+const copy = `<div class="copy">${bg}</div>`;
+const M = Math.ceil(SIGMA * 3);
+const cases = [
+  ['ref', 'reference, no glass', ''],
+  ['floor', `backdrop-filter ${blur}`,
+    `<div class="glass" style="-webkit-backdrop-filter:${blur};backdrop-filter:${blur}"></div>`],
+  ['lensOnly', 'filter url(lens) on a copy',
+    `<div class="glass"><div class="fill" style="filter:url(#lens)">${copy}</div></div>`],
+  ['chain', 'one element: url(lens) blur saturate',
+    `<div class="glass"><div class="fill" style="filter:url(#lens) ${blur}">${copy}</div></div>`],
+  ['chainSolid', 'one element: url(lens) blur url(solid) saturate',
+    `<div class="glass"><div class="fill" style="filter:url(#lens) blur(${SIGMA}px) url(#solid) saturate(${SAT})">${copy}</div></div>`],
+  ['chainPost', 'one element: url(lens) url(post)',
+    `<div class="glass"><div class="fill" style="filter:url(#lens) url(#post)">${copy}</div></div>`],
+  ['blurThenLens', 'outer url(lens), inner bigger blur saturate',
+    `<div class="glass"><div class="fill" style="filter:url(#lens)"><div style="position:absolute;inset:-${M}px;filter:${blur}"><div class="copy" style="left:${M - 40}px;top:${M - 40}px">${bg}</div></div></div></div>`],
+  ['lensThenBlurNested', 'outer blur url(solid) saturate, inner url(lens)',
+    `<div class="glass"><div class="fill" style="filter:blur(${SIGMA}px) url(#solid) saturate(${SAT})"><div class="fill" style="filter:url(#lens)">${copy}</div></div></div>`],
+  ['lensUnderBackdrop', 'url(lens) copy under a backdrop-filter layer',
+    `<div class="glass"><div class="fill" style="filter:url(#lens)">${copy}</div><div class="fill" style="-webkit-backdrop-filter:${blur};backdrop-filter:${blur}"></div></div>`],
+  // Safari draws an element in a compositing layer of its own when it has a
+  // 3D transform, scrolls, or overlaps such an element.
+  ['layerSelf', 'the filtered element is its own layer (translateZ)',
+    `<div class="glass"><div class="fill" style="filter:url(#lens);transform:translateZ(0)">${copy}</div></div>`],
+  ['layerParent', 'the glass is its own layer (translateZ)',
+    `<div class="glass" style="transform:translateZ(0)"><div class="fill" style="filter:url(#lens)">${copy}</div></div>`],
+  ['layerChild', 'the copy is its own layer (translateZ)',
+    `<div class="glass"><div class="fill" style="filter:url(#lens)"><div class="copy" style="transform:translateZ(0)">${bg}</div></div></div>`],
+  ['overScroller', 'the glass sits over a box that scrolls',
+    `<div style="position:absolute;inset:0;overflow:auto"><div style="height:600px"></div></div><div class="glass"><div class="fill" style="filter:url(#lens)">${copy}</div></div>`],
+  ['overScrollerChain', 'over a box that scrolls: url(lens) blur url(solid) saturate',
+    `<div style="position:absolute;inset:0;overflow:auto"><div style="height:600px"></div></div><div class="glass"><div class="fill" style="filter:url(#lens) blur(${SIGMA}px) url(#solid) saturate(${SAT})">${copy}</div></div>`],
+  ['overScrollerIsolated', 'over a box that scrolls, glass with isolation:isolate',
+    `<div style="position:absolute;inset:0;overflow:auto"><div style="height:600px"></div></div><div class="glass" style="isolation:isolate"><div class="fill" style="filter:url(#lens)">${copy}</div></div>`],
+];
+const grid = document.getElementById('grid');
+const only = params.get('only')?.split(',');
+for (const [id, label, glass] of cases) {
+  if (only && !only.includes(id)) continue;
+  const cell = document.createElement('div'); cell.className = 'cell';
+  cell.innerHTML = `<h3>${id}: ${label}</h3><div class="stage" id="stage-${id}">${bg}${glass}</div>`;
+  grid.appendChild(cell);
+}
+// ?poke=1 changes something inside every copy twice a second, to see whether
+// a filter that drew once still draws after a repaint.
+if (params.get('poke')) {
+  let n = 0;
+  setInterval(() => {
+    n += 1;
+    document.querySelectorAll('.copy .bg span').forEach((span) => { span.textContent = 'Liquid ' + n; });
+  }, 500);
+}
+// ?shift=1 moves the whole grid down after a second, as a layout change above the glass would.
+if (params.get('shift')) {
+  setTimeout(() => { grid.style.marginTop = '37px'; }, 1000);
+}
+window.__probe = { ua: navigator.userAgent, dpr: devicePixelRatio, sigma: SIGMA, inert: 'inert' in HTMLElement.prototype };
+document.getElementById('out').textContent = JSON.stringify(window.__probe, null, 1);
+</script>
+</body>
+</html>
