@@ -107,19 +107,19 @@ On the web, the view shows what's behind it bent at its rim, the way `UIGlassEff
 - `isInteractive` scales the view to 102% while it's pressed and draws a light under the pointer.
 - The web accepts and ignores `ignoreSafeArea`, `androidFallback` and `reducedTransparencyFallbackColor`.
 
+The frost of regular glass is a much stronger blur of what's behind and around the view, mixed into the bent picture. Text behind a small regular view, such as a button or a tab bar, stays faintly readable, and text behind a large one doesn't.
+
 The glass follows the radius of each corner. A view with an elliptical corner, as `borderRadius: '50%'` gives on a view that isn't square, has no bent rim: the web blurs and colors it up to its outline. For a pill, set `borderRadius` to a number, such as half of the smaller side.
 
 ### Chromium browsers
 
 Chrome, Edge and other Chromium browsers blur, bend and color the page behind the view with one CSS `backdrop-filter`. The filter reads the page as the browser draws it, so nothing is copied.
 
-Regular glass also mixes in a much stronger blur of what's behind and around it. Text behind a small regular view, such as a button or a tab bar, stays faintly readable, and text behind a large one doesn't.
-
 In Chrome 159, a glass view with four different corner radii draws no glass inside an ancestor that clips its content to four different corner radii.
 
 ### Safari, Firefox and other browsers
 
-Safari and Firefox don't draw this filter in `backdrop-filter`. There, the view keeps a copy of the elements behind it inside itself and bends the copy with a CSS `filter`. The copy follows the page when it scrolls, animates or changes. Chrome on iPhone and iPad uses Safari's engine, and the view draws the glass this way there too.
+Safari and Firefox don't draw this filter in `backdrop-filter`. There, the view keeps a copy of the elements behind it inside itself and runs the same filter over the copy with CSS `filter`. The copy follows the page when it scrolls, animates or changes. Chrome on iPhone and iPad uses Safari's engine, and the view draws the glass this way there too.
 
 The copy has these limits:
 
@@ -127,8 +127,8 @@ The copy has these limits:
 - An `iframe`, an embedded object and a custom element show behind the glass as an empty box. A `dialog` and an `audio` element don't show at all. A canvas and a playing video show as a picture that the view takes again on every frame.
 - In Safari, a `BlurView` or anything else with a `backdrop-filter` shows behind the glass without its blur.
 - What's typed into a password field, a one-time code field or a payment card field isn't copied. Those fields show empty behind the glass.
-- A view larger than 260,000 square points, such as one of 400 by 700 points, is too large to copy. So is a view with more than 3,000 elements behind and around it. Such a view draws the blur of the fallback, with no bent rim and no tint.
-- Regular glass has no frost. One blur replaces it, and text behind a small regular view isn't readable as it is in Chromium.
+- The copy covers 260,000 square points at most. For clear glass it covers the view, so a clear view of 400 by 700 points is too large. For regular glass it also covers the 34 points around the view that the frost takes in, or 32 in Dark Mode, so a regular view of 400 by 520 points is too large. A view with more than 3,000 elements behind and around it is too large as well. A view that's too large keeps its tint, its line of light and its shadow, and draws the blur of the fallback in place of the bent backdrop.
+- Safari draws regular glass at one pixel per point at most, also on a display with more pixels, and at normal size it doesn't look coarser than in Chrome. A measurement finds the frost slightly softer, with a little less of the bent detail.
 - While a page scrolls under the glass in Safari, the picture in the glass can trail the page by a few device pixels. The median was 3 device pixels during a fling on an iPhone simulator.
 
 [Accessibility](https://github.com/sbaiahmed1/react-native-blur/blob/main/ACCESSIBILITY.md) says how the library keeps the copy away from screen readers and the keyboard.
@@ -149,10 +149,12 @@ The look is fitted to `UIGlassEffect` as this library's example app draws it on 
 
 | Scenes | Chrome 159 | Safari 27.3 | Firefox 162 |
 | --- | --- | --- | --- |
-| 28 scenes of glass views on their own | 1.2 | 1.7 | 1.6 |
-| 7 scenes of glass in a `LiquidGlassContainer` | 1.3 | 1.8 | 1.7 |
+| 28 scenes of glass views on their own | 1.16 (0.96 to 1.39) | 1.45 (1.20 to 1.74) | 1.30 (1.08 to 1.56) |
+| 7 scenes of glass in a `LiquidGlassContainer` | 1.31 (1.02 to 1.60) | 1.69 (1.20 to 2.19) | 1.63 (1.17 to 2.10) |
 
-On the same scenes, the blur fallback scores 8.5 and 7.5. Regular glass in Dark Mode is the furthest from iOS, at 1.5 in Chrome and 2.2 in Safari.
+The range after each number is its 95% interval. On the same scenes, the blur fallback scores 8.5 and 7.5.
+
+Among the views on their own, regular glass scores 1.26 in Chrome, 1.30 in Safari and 1.31 in Firefox, and clear glass 1.05, 1.53 and 1.26. Clear glass merged in a container is the furthest from iOS: there Safari is 0.68 and Firefox 0.55 behind Chrome.
 
 Chrome ran on a Mac, Safari on an iPhone simulator, and Firefox without a window. The same bent rim also draws in Chrome 113, 130 and 140 and in Chrome 159 on an Android 17 emulator, where nothing compared it with iOS. Desktop Safari, Chrome on iPhone and earlier versions of Safari and Firefox weren't run: they get the glass when they have [what it needs](#blur-fallback-and-flat-glass). No phone was measured, and neither was iOS 26.
 
@@ -160,7 +162,7 @@ The response to a press wasn't compared with iOS. The line of light along the ed
 
 ### Cost
 
-In Chrome 159 on a Mac with an Apple M6 chip, three glass views over a scrolling page held 60 frames a second. Clear glass took 1 to 1.4 times the CPU time of the blur fallback, and regular glass 1.5 to 1.8 times. In Safari on an iPhone simulator, three glass views kept a mean frame time of 16.7 ms during two flings. In Firefox 162 without a window, they took 8.5 ms a frame at 120 Hz, and glass cards that scroll with their content took 15 to 19 ms. These numbers don't come from a phone, so check your screens on the phones you support.
+In Chrome 159 on a Mac with an Apple M6 chip, three glass views over a scrolling page held 60 frames a second. Clear glass took 1 to 1.4 times the CPU time of the blur fallback, and regular glass 1.5 to 1.8 times. In Safari on an iPhone simulator, three regular glass views over a scrolling page kept a mean frame time of 16.7 ms, and 95% of the frames took 17.0 ms or less. In Firefox 162 without a window, they took 8.3 to 8.6 ms a frame at 120 Hz. These numbers don't come from a phone, so check your screens on the phones you support.
 
 The tint is part of the filter that draws the glass. Each new value of `glassTintColor` or `glassOpacity` makes a new filter, so an animation of either one makes a filter for every frame. Change them in a few steps instead.
 
