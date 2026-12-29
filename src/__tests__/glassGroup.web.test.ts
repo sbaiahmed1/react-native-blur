@@ -346,9 +346,10 @@ describe('GlassGroup', () => {
       width: 118,
       height: 58,
     });
-    // Clear glass casts no shadow: only its hairline needs room around it.
+    // Clear glass casts no shadow: its hairline needs room around it, and the
+    // light image its margin, and no more.
     expect(cluster.around.width).toBeGreaterThan(cluster.layer.width);
-    expect(cluster.around.width).toBeLessThan(cluster.layer.width + 10);
+    expect(cluster.around.width).toBeLessThan(cluster.layer.width + 20);
     expect(cluster.mask).toMatch(/^url\(data:image\/png/);
     // Two pixels per px on this screen.
     // The light image goes a margin past the layer, where the shadow's two
@@ -535,7 +536,7 @@ describe('GlassGroup', () => {
     // Each is drawn as a shape of its own, with its own look.
     expect(group.clusterOf(a.token)!.layer.width).toBe(52);
     expect(group.clusterOf(b.token)!.layer.width).toBe(52);
-    expect(group.clusterOf(b.token)!.look).toBe(GLASS_LOOKS.regular);
+    expect(group.clusterOf(b.token)!.look).toBe(REGULAR);
     expect(group.clusterOf(c.token)!.layer.width).toBe(52);
   });
 
