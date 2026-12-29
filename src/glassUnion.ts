@@ -233,11 +233,15 @@ const SIGN_Y = [-1, -1, 1, 1] as const;
  * the outline in `out` when one is given.
  *
  * A corner's arc is around a centre that lies its radius in from both edges.
- * A point further out than that centre both ways is in the corner, and its
- * distance is to the arc. Every other point is nearest to a straight edge.
- * Which corner a point is in is not a matter of which quarter of the box it
- * is in: a radius can be more than half a side, as on a tab that is rounded
- * on top only, and its arc then runs past the middle of the box.
+ * A point further out than that centre both ways is in the corner, and the
+ * arc is what bounds the box there. Which corner a point is in is not a
+ * matter of which quarter of the box it is in: a radius can be more than half
+ * a side, as on a tab that is rounded on top only, and its arc then runs past
+ * the middle of the box. Two corners across from each other can even both
+ * hold a point, as on a leaf with radii 30, 0, 30, 0 on 40 px. The box is
+ * what lies inside its four edges and inside the arc of every corner a point
+ * is in, so the distance is the largest of those: the one bound that is
+ * nearest, or the one the point is outside of.
  */
 function cornerDistance(
   px: number,
@@ -247,27 +251,30 @@ function cornerDistance(
   radii: readonly [number, number, number, number],
   out?: Float64Array
 ): number {
+  const beyondX = Math.abs(px) - halfWidth;
+  const beyondY = Math.abs(py) - halfHeight;
+  let most = beyondX > beyondY ? beyondX : beyondY;
+  if (out) {
+    const sideways = beyondX > beyondY;
+    out[0] = sideways ? (px < 0 ? -1 : 1) : 0;
+    out[1] = sideways ? 0 : py < 0 ? -1 : 1;
+  }
   for (let k = 0; k < 4; k++) {
     const radius = radii[k]!;
     const dx = px * SIGN_X[k]! - (halfWidth - radius);
     const dy = py * SIGN_Y[k]! - (halfHeight - radius);
     if (dx > 0 && dy > 0) {
       const away = Math.sqrt(dx * dx + dy * dy);
-      if (out) {
-        out[0] = (dx / away) * SIGN_X[k]!;
-        out[1] = (dy / away) * SIGN_Y[k]!;
+      if (away - radius >= most) {
+        most = away - radius;
+        if (out) {
+          out[0] = (dx / away) * SIGN_X[k]!;
+          out[1] = (dy / away) * SIGN_Y[k]!;
+        }
       }
-      return away - radius;
     }
   }
-  const beyondX = Math.abs(px) - halfWidth;
-  const beyondY = Math.abs(py) - halfHeight;
-  if (out) {
-    const sideways = beyondX > beyondY;
-    out[0] = sideways ? (px < 0 ? -1 : 1) : 0;
-    out[1] = sideways ? 0 : py < 0 ? -1 : 1;
-  }
-  return beyondX > beyondY ? beyondX : beyondY;
+  return most;
 }
 
 /** The signed distance from (x, y) to one piece. */
