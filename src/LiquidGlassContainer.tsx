@@ -5,11 +5,13 @@ import { isLiquidGlassAvailable } from './platformSupport';
 
 export interface LiquidGlassContainerProps extends ViewProps {
   /**
-   * @description The spacing value for the glass container effect
+   * @description How close two glass views must come to merge into one shape.
+   * On the web they start to reach for each other when the gap between them
+   * is under 0.7 of it. With 0 nothing merges, not even views that touch
    *
    * @default 0
    *
-   * @platform iOS 26+
+   * @platform iOS 26+, Web
    */
   spacing?: number;
 }
@@ -24,12 +26,15 @@ export type LiquidGlassContainerRef = React.ComponentRef<
 /**
  * LiquidGlassContainer component
  *
- * A UIKit-based container that applies the iOS 26+ UIGlassContainerEffect.
- * This component uses the liquid glass container effect with configurable spacing.
+ * A container whose LiquidGlassView children merge into one shape when they
+ * come closer than `spacing` allows. On iOS 26+ it applies UIKit's
+ * UIGlassContainerEffect. On the web (`LiquidGlassContainer.web.tsx`) it
+ * draws the merged shape itself, wherever LiquidGlassView draws glass.
  *
- * Platform: iOS only (iOS 26+)
+ * On Android, on iOS < 26 and in a browser that cannot draw the glass it is a
+ * plain View, and each LiquidGlassView inside draws its own glass.
  *
- * @platform iOS 26+
+ * @platform iOS 26+, Web
  *
  * @example
  * ```tsx

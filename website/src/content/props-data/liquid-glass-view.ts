@@ -5,29 +5,32 @@ export const liquidGlassViewProps: PropRow[] = [
     name: 'glassType',
     type: 'GlassType',
     default: "'clear'",
-    platform: ['iOS 26+', 'Android 13+'],
-    description: 'Sets the kind of glass: `clear` or `regular`.',
+    platform: ['iOS 26+', 'Android 13+', 'Web'],
+    description: 'Sets the kind of glass: `clear` or `regular`. The blur fallback ignores it.',
   },
   {
     name: 'glassTintColor',
     type: 'ColorValue',
     default: "'transparent'",
-    platform: ['iOS 26+', 'Android 13+'],
-    description: 'Sets the tint of the glass, as `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` or a color name. Where the view draws its blur fallback, it tints the blur instead.',
+    platform: ['iOS 26+', 'Android 13+', 'Web'],
+    description:
+      'Sets the tint of the glass, as `#RGB`, `#RGBA`, `#RRGGBB`, `#RRGGBBAA` or a color name. The web takes any CSS color string. Where the view draws its blur fallback, it tints the blur instead.',
   },
   {
     name: 'glassOpacity',
     type: 'number',
     default: '1.0',
-    platform: ['iOS 26+', 'Android 13+'],
-    description: 'Sets the opacity of the glass, from 0 to 1. It also scales the tint of the blur fallback.',
+    platform: ['iOS 26+', 'Android 13+', 'Web'],
+    description:
+      'Sets how strongly the tint colors the glass, from 0 to 1, by multiplying the alpha of `glassTintColor`. It also scales the tint of the blur fallback.',
   },
   {
     name: 'isInteractive',
     type: 'boolean',
     default: 'true',
-    platform: ['iOS 26+', 'Android 13+'],
-    description: 'Makes the glass react to touch: the system response on iOS 26 and a scale on press on Android 13. The blur fallback ignores it.',
+    platform: ['iOS 26+', 'Android 13+', 'Web'],
+    description:
+      'Makes the glass react to touch: the system response on iOS 26, a scale on press on Android 13, and a scale with a light under the pointer on the web. The blur fallback ignores it.',
   },
   {
     name: 'ignoreSafeArea',
