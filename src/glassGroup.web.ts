@@ -496,11 +496,11 @@ function askForMaskImages(): void {
 // while goes to sleep and asks for no more frames: it is woken by what can
 // move its pieces. Those are a write to the page under the container, a
 // change of size of the container, of a piece or of what a piece is in, a
-// CSS transition or animation, an image that loads, a scroll and a resize of
-// the window. Nothing runs on a timer. What moves the pieces without any of
-// these, such as a style rule that starts to match somewhere above the
-// container and shifts them without resizing anything, is seen at the next
-// one.
+// CSS transition or animation, an image that loads, a resize of the window,
+// and for a group with fixed or sticky pieces a scroll. What moves a piece
+// without any of these, such as an animation started from script, sets off
+// the watch a sleeping group keeps on where each piece is (`arm`). Nothing
+// runs on a timer.
 const groups = new Set<GlassGroup>();
 let frame: number | null = null;
 

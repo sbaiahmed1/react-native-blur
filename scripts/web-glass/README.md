@@ -263,15 +263,19 @@ Measured in Chrome 159 at 2 device px per px on 29 December 2026, three 52 px vi
 
 For scale, one step of a 600 ms slide changes the same box by 5 to 9. What is left at the switch is the lens map of a view that sits half a px off the 1 px grid of the shape it joins.
 
-The glass of a view inside a container with a `spacing` is not the picture the same view draws outside one: 3.9 (`clear`), 8.8 (`regular`) and 2.6 (plain backdrop) on the same measure. That shows when `spacing` goes from 0 to more.
+The glass of a view inside a container with a `spacing` is not the picture the same view draws outside one: 3.9 (`clear`), 8.8 (`regular`) and 2.6 (plain backdrop) on the same measure. That shows when `spacing` goes from 0 to more: on the trial page, the step of the spacing slider from 0 to 1 changes the box by 4.7 (`clear`) and 10.0 (`regular`). Every other step of that slider changes it by 1.2 at most, and the steps of the gap slider from 40 to 0 by 4.6 to 6.5 (`clear`) and 2.5 to 3.7 (`regular`), with none that stands out where the views join.
 
 A view is put on whole device pixels of the space its layers are laid out in, as the browser puts a box. So is a view that draws itself: stepped by a tenth of a px, both stay put and then jump by one device pixel.
 
 ### What wakes a group
 
-A group measures its views on every frame while something moves, and stops after 30 frames without a change. It is woken by a write to the page under the container (which it follows in the same frame), a change of size of the container, a view or what a view is in, a CSS transition or animation, an image that loads, a scroll and a resize of the window. While an animation runs on a view or on what holds one, it stays awake. Nothing runs on a timer.
+A group measures its views on every frame while something moves, and stops after 30 frames without a change. It is woken by a write to the page under the container (which it follows in the same frame), a change of size of the container, a view or what a view is in, a CSS transition or animation, an image that loads and a resize of the window. While an animation runs on a view or on what holds one, it stays awake. Nothing runs on a timer.
 
-What moves the views without any of these is seen at the next one: a style rule that starts to match above the container and shifts the views against each other without resizing anything.
+Some things move a view without any of these: an animation started from script with `element.animate()`, or a style rule that starts to match above the container. So a group that goes to sleep sets a watch on each view, an intersection observer whose root is the container, cut down to the view's own box. It reports when the view leaves that box, about two frames after it starts to. A page that scrolls does not set it off, since the view stays where it is in the container. It misses a move of less than 1 px, and a view drawn through a portal has none. With the watch, glass merged from three views followed an `element.animate()` on what holds them to within 0.6 px on every frame. Without it the glass stayed where it was.
+
+A scroll wakes only a group with a fixed, sticky or portalled view. Ten views in a container measured nothing and asked for no frame while the page scrolled 1,600 px by wheel.
+
+A write that comes before the group's turn of its frame is left to that turn. One that comes after is followed at once, and the group then takes its turns after the page's own frame callbacks. Three views each moved from a frame callback of its own are measured and drawn once a frame that way, where they were once for each callback: 3.8 ms of script a frame against 4.7.
 
 Views that are `position: fixed` get fixed layers, so the page scrolls under glass and views alike. A scroll of 720 px by wheel moved the glass 420 px away from two fixed views before, and 0 px now.
 
@@ -283,13 +287,13 @@ The maths of one drawing, in Node 26 on an Apple M6, without the PNG of the mask
 
 | Layout | Before | Now |
 | --- | --- | --- |
-| Three 52 px buttons | 3.7 ms | about 4 ms |
-| Two panels of 714 by 900 px | 51 ms | 5 ms |
-| 30 chips in 5 rows | 56 ms | 18 ms |
+| Three 52 px buttons | 3.7 ms | 3.4 to 4.5 ms |
+| Two panels of 714 by 900 px | 51 ms | 4.4 ms, on cells of 5 px with one image pixel for 4 px |
+| 30 chips in 5 rows | 56 ms | 15 to 18 ms |
 | 50 list rows | 107 ms | 8 ms |
-| 100 chips in 10 rows | 162 ms | 32 ms |
+| 100 chips in 10 rows | 162 ms | 37 ms |
 
-So two screen-sized panels that slide against each other have an edge about 4 px soft while they do, and a grid of dozens of chips that keeps changing is drawn on every second or third frame.
+The second column is one run, the third the range of four. So two screen-sized panels that slide against each other have an edge about 4 px soft while they do, and a grid of dozens of chips that keeps changing is drawn on every second or third frame.
 
 ## A blur after the lens filter thins out at the edge
 
