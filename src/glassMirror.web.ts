@@ -1316,13 +1316,14 @@ function tick(): void {
   }
 }
 
-function runPass(framed = true): void {
-  // A pass run outside the frame loop leaves the frame that is waiting be.
-  if (framed) frame = 0;
-  const now = Date.now();
+/**
+ * Measures the given mirrors, all of them before any writes, then writes
+ * what they found. Returns whether an animation runs on the page.
+ */
+function measureAndWrite(these: Iterable<Mirror>, now: number): boolean {
   const plans: Array<[Mirror, MirrorWrite[] | null]> = [];
   const { moving, running } = movingElements();
-  for (const mirror of mirrors) {
+  for (const mirror of these) {
     try {
       plans.push([mirror, mirror.measure(now, moving)]);
     } catch (error) {
@@ -1342,6 +1343,13 @@ function runPass(framed = true): void {
       }
     }
   }
+  return running;
+}
+
+function runPass(): void {
+  frame = 0;
+  const now = Date.now();
+  const running = measureAndWrite(mirrors, now);
   // An animation one of the copies follows keeps the pass running.
   if (running) {
     for (const mirror of mirrors) {
@@ -1533,9 +1541,10 @@ export function mountMirror(
   return {
     prime() {
       if (!mirrors.has(mirror)) return;
-      // The pass of this frame is done here. One that is waiting has
-      // nothing left to do and costs a few reads.
-      runPass(false);
+      // Only this mirror: many glass views that come to the page together
+      // would otherwise each measure all the others again. The pass that
+      // waits for the next frame looks after the rest.
+      measureAndWrite([mirror], Date.now());
     },
     setShrink: (shrink) => mirror.setShrink(shrink),
     setRoom: (room) => mirror.setRoom(room),

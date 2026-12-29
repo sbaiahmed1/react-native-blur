@@ -463,6 +463,29 @@ describe('mountMirror', () => {
     expect(tree.host.elements).toHaveLength(1);
   });
 
+  it('measures only its own glass when it is primed', () => {
+    const first = scene(page.body);
+    const one = mountMirror(first.anchor, first.host, () => {})!;
+    mounted.push(one);
+    one.prime();
+    page.flush();
+    const reads = jest.spyOn(first.anchor, 'getBoundingClientRect');
+    // Another glass comes to the page: the first is not measured again for it.
+    const second = scene(page.body);
+    const states: MirrorState[] = [];
+    const two = mountMirror(second.anchor, second.host, (state) =>
+      states.push(state)
+    )!;
+    mounted.push(two);
+    two.prime();
+    expect(states).toEqual(['live']);
+    expect(reads).not.toHaveBeenCalled();
+    // The pass of the next frame still looks after every mirror.
+    page.flush();
+    expect(reads).toHaveBeenCalled();
+    reads.mockRestore();
+  });
+
   it('makes a lens filter for a smaller copy that blurs first', () => {
     const { mirror } = mount();
     const part = (name: string, attributes: Record<string, string>) =>
