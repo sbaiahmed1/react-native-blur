@@ -1,6 +1,6 @@
 {
-  "updated": "29 December 2026, afternoon",
-  "stage": "the lens and merging work in Chromium, Safari and Firefox, and progressive blur follows the iOS curve; fitting the look to iOS is in progress",
+  "updated": "29 December 2026, evening",
+  "stage": "the look is fitted to iOS and the fit holds on held-out scenes: single glass is 1.2% from iOS in Chrome, 1.7% in Safari and 1.6% in Firefox",
   "browsers": [
     "Chrome 159",
     "Safari 27.3 (iPhone simulator)",
@@ -12,7 +12,7 @@
       "cells": [
         [
           "yes",
-          "The live backdrop itself is bent. Same result in Chrome 113, 130 and 140, and in Chrome 159 on an Android emulator."
+          "The live backdrop is bent with the rim profile measured on iOS, including its mirrored band. Sampling offsets are within 0.5 pt of iOS over 700 readings. Same route in Chrome 113, 130 and 140, and in Chrome 159 on an Android emulator."
         ],
         [
           "yes",
@@ -28,16 +28,16 @@
       "name": "Dispersion (colour fringe)",
       "cells": [
         [
-          "part",
-          "Drawn, but iOS shows no fringe on still glass. The fit will set it to what iOS shows."
+          "yes",
+          "iOS shows no colour fringe on still glass: red, green and blue are equal in its rim. The web now draws none, to match. The three-pass fringe stays in the code, switched off."
         ],
         [
-          "part",
-          "Same filter as Chrome."
+          "yes",
+          "Same as Chrome."
         ],
         [
-          "part",
-          "Same filter as Chrome."
+          "yes",
+          "Same as Chrome."
         ]
       ]
     },
@@ -45,15 +45,15 @@
       "name": "Rim highlight",
       "cells": [
         [
-          "part",
-          "Drawn from the top left. On iOS the light runs along the top and bottom edges. Being fitted."
+          "yes",
+          "Fitted to iOS: light along the top and bottom edges, a dark hairline on the left and right."
         ],
         [
-          "part",
+          "yes",
           "Same as Chrome."
         ],
         [
-          "part",
+          "yes",
           "Same as Chrome."
         ]
       ]
@@ -80,15 +80,15 @@
       "cells": [
         [
           "part",
-          "All four respond. Their values are being fitted to iOS now."
+          "glassType, tint and opacity are fitted to iOS per glass type and colour scheme. The press response is not in the captures and is not fitted."
         ],
         [
           "part",
-          "Same as Chrome. Clear glass is a little softer here."
+          "Same look, but regular glass has no frost on this route: it scores 2.6% where Chrome scores 1.6%."
         ],
         [
           "part",
-          "Same as Chrome."
+          "Same as Safari."
         ]
       ]
     },
@@ -156,42 +156,51 @@
   ],
   "notes": [
     "Done: LiquidGlassView is a lens in Chromium, Safari and Firefox. isLiquidGlassAvailable() returns true in all three, and false during server rendering.",
+    "Done: the look is fitted to iOS. Every value of the lens, the blur, the tone, the frost, the rim light, the shadow and the tint comes from measurements of the iOS example app.",
+    "Checked on held-out scenes: the fit generalises. None of the four groups (clear or regular, light or dark) is clearly worse than on the dev scenes. Regular glass in the dark scheme is the highest, at 1.5% in Chrome and 2.2% in Safari.",
+    "Fixed, reported by you: the Drag me card in regular mode is now evenly frosted to its edge. Dragging it shows no lag, seam or flash in Chrome.",
     "Done: LiquidGlassContainer merges nearby glass in all three engines, with spacing fitted to iOS captures.",
     "Done: ProgressiveBlurView follows the iOS curve and no longer stops growing at blurAmount 48. It uses 3 to 7 layers by strength, where it always used 5.",
     "Done: a harness that captures 56 scenes in the iOS example app and in a browser and scores the difference, and a scroll frame-time page for a phone.",
-    "In progress: fitting the lens, blur, veil, rim light, shadow and tint to the iOS captures. A separate grader scores scenes the working agents never see.",
     "Not done: the docs pages, and frame time on a real phone.",
     "Fixed, reported by you: glass no longer jumps when views join or leave a merged shape. While a container has a spacing, one layer draws all of its views, so nothing changes hands. The same three views drawn as three shapes and as one now differ by 0.8 where they differed by 3.7 (clear) and 8.2 (regular).",
     "Fixed after an independent review, in Safari and Firefox: content switched in by a style change (such as a screen switch) now appears behind the glass, glass inside a form no longer blocks its submission, a canvas behind glass keeps moving, and the copy stays in place under a scaled parent.",
     "Fixed from the same review: merged shapes of three or more views no longer leave a slot open, glass in a Modal inside a container no longer throws, merged glass follows views that are fixed while the page scrolls, and a container at rest does no work at all.",
-    "Being fixed: the Drag me card in regular mode is unevenly frosted, sharp toward its edges. The fit that is landing frosts it evenly.",
+    "Not done: regular glass has no frost in Safari and Firefox, and one frame at each parting of a merged shape is blurred but not bent there.",
+    "Known cost: a tint is part of the filter, so animating glassOpacity or the tint colour makes a new filter for each value.",
+    "Not drawn: iOS lifts light regular glass by 3 to 5 levels as it grows, and lightens tints on dark regular glass.",
     "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
   ],
   "measured": [
     {
-      "what": "Difference from iOS, single glass views (33 scenes)",
-      "value": "7.2%",
-      "how": "Chrome 159 before fitting. The 7.0.0 blur scores 9.2%. Mean CIEDE2000 over the glass and 24 pt around it, against the example app on an iOS 27.3 simulator. The capture method's own noise is 0."
-    },
-    {
-      "what": "Held-out single glass views (28), per browser",
-      "value": "6.7%",
-      "how": "Scored by a separate grader on scenes the working agents never see, before fitting: Chrome 6.7% (95% interval 5.8 to 7.5), Safari on the simulator 6.8%, headless Firefox 6.7%. The 7.0.0 blur scores 8.5%. Held-out containers: 5.4%, 5.5% and 5.4%, against 7.5%."
+      "what": "Difference from iOS, single glass views (33)",
+      "value": "1.3%",
+      "how": "Chrome 159 after fitting, on the dev scenes it was fitted to. It was 7.2% before, and the 7.0.0 blur scores 9.2%. Clear glass 1.1%, regular 1.6%. One scene of 41 is above 3% (3.5%). The bar was 3%."
     },
     {
       "what": "Difference from iOS, container scenes (8)",
-      "value": "4.9%",
-      "how": "Chrome 159 before merging landed. The 7.0.0 blur scores 5.3%."
+      "value": "1.0%",
+      "how": "Chrome 159 after fitting. It was 4.9%, and the 7.0.0 blur scores 5.3%."
+    },
+    {
+      "what": "Fitted glass in Firefox and WebKit, dev scenes",
+      "value": "2.0%",
+      "how": "Playwright Firefox 162; Playwright WebKit reads 2.2%. Both were 7.2 to 7.4% before. Regular glass is 2.6 to 2.7% there because that route draws no frost. Playwright WebKit is not Safari."
+    },
+    {
+      "what": "Held-out single glass views (28), per browser",
+      "value": "1.2%",
+      "how": "Scored by a separate grader on scenes the working agents never see. Chrome 1.2% (95% interval 1.0 to 1.4), Safari on the simulator 1.7% (1.4 to 2.1), headless Firefox 1.6% (1.3 to 2.0). Before fitting they were 6.7%, 6.8% and 6.7%, and the 7.0.0 blur scores 8.5%."
+    },
+    {
+      "what": "Held-out containers (7), per browser",
+      "value": "1.3%",
+      "how": "Chrome 1.3%, Safari 1.8%, Firefox 1.7%; before fitting 5.4 to 5.5%, and 7.5% for the 7.0.0 blur. Clear glass merged in containers is furthest from iOS, and is 0.5 to 0.7 points worse here than on the dev scenes."
     },
     {
       "what": "Scroll frame time, three glass views",
       "value": "16.7 ms",
       "how": "Chrome 159 on this Mac at 60 Hz, also with the main thread slowed 4 times: no frame missed with the lens, the 7.0.0 blur or no glass. A Mac is not a mid-range phone."
-    },
-    {
-      "what": "Cost of the lens per frame",
-      "value": "3.5 ms",
-      "how": "CPU time in Chrome for three views, against 2.1 ms for the 7.0.0 blur and 1.0 ms with no glass. The lens keeps 60 Hz up to 12 views on this Mac and misses frames at 24; the blur holds to 48."
     },
     {
       "what": "Safari scroll, two real flings",
@@ -204,26 +213,31 @@
       "how": "Headless Firefox 162 at 120 Hz, against 8.4 ms with no glass. Glass cards that scroll with their content are slower: 15 to 19 ms."
     },
     {
-      "what": "Web bundle of an app that renders glass",
-      "value": "16.8 KB",
-      "how": "Minified and gzipped, without React. An app that imports only BlurView now pays 1.7 KB, less than the 3.8 KB every app paid in 7.0.0, because the built modules are marked free of side effects. The whole web entry is 28.9 KB."
-    },
-    {
       "what": "Progressive blur, worst gap from the iOS curve",
       "value": "1.4 px",
       "how": "Chrome 159 up to blurAmount 48, both fade curves, from the blur radius recovered off an edge target. Safari 1.1 px, Firefox 2.4 px. Above 48 the web now keeps growing as iOS does: within 3.2 px in Chrome and 2.7 px in Safari at 80 and 100. The iOS target above 110 pt of blur is not confirmed. On held-out scenes the error in recovered blur strength fell from 0.47 to 0.065 in Chrome and to 0.060 in Safari (mean absolute log ratio to iOS)."
+    },
+    {
+      "what": "Cost of the glass per frame",
+      "value": "3.3 ms",
+      "how": "CPU time in Chrome for three clear views; 4.3 ms for regular, against 2.4 ms for the 7.0.0 blur. All hold 60 Hz on this Mac, measured while it was busy. A phone is not measured."
+    },
+    {
+      "what": "Web bundle of an app that renders glass",
+      "value": "21.3 KB",
+      "how": "Minified and gzipped, without React. An app that imports only BlurView pays 1.7 KB, less than the 3.8 KB every app paid in 7.0.0. The whole web entry is 35.9 KB."
     }
   ],
   "images": [
     {
-      "src": "compare-clear-corner.png",
-      "alt": "The corner of a clear glass card over a grid, on iOS and in Chrome",
-      "caption": "Clear glass over a grid, before fitting. iOS on the left, Chrome on the right. iOS bends about twice as hard, barely blurs, and shows no colour fringe."
+      "src": "compare-clear-card-after.png",
+      "alt": "A clear glass card over a grid on iOS, in Chrome after fitting, and their difference",
+      "caption": "Clear glass over a grid after fitting: iOS, Chrome, and where they differ (brighter is further apart)."
     },
     {
-      "src": "compare-regular-panel.png",
-      "alt": "A regular glass panel on iOS, in Chrome, and their difference",
-      "caption": "Regular glass, before fitting: iOS, Chrome, and where they differ (brighter is further apart). iOS lays a heavy white veil over the blur."
+      "src": "compare-regular-panel-after.png",
+      "alt": "A regular glass panel on iOS, in Chrome after fitting, and their difference",
+      "caption": "Regular glass after fitting: iOS, Chrome, and their difference. This is the worst of the 41 scenes, at 3.5%. Before fitting it was 17.3%."
     }
   ]
 }
