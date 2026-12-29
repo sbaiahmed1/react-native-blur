@@ -61,6 +61,8 @@ const IMAGE_PIXELS = 1_500_000;
  */
 const HURRIED_CELLS = 40_000;
 const HURRIED_PIXELS = 100_000;
+/** How far the blur of the glass thins out from the edge of its layer, in standard deviations. */
+const BLUR_REACH = 2.5;
 /** Frames without a change after which a shape drawn in a hurry is drawn again in full. */
 const REFINE_FRAMES = 3;
 /** How many finished shapes keep their images, so a layout seen before is not drawn again. */
@@ -81,11 +83,16 @@ export interface GlassPieceInfo {
 /** One merged shape, as its layers are drawn. Boxes are in the px of the first piece's offset parent. */
 export interface GlassCluster {
   look: GlassLook;
-  /** The id of the lens filter of the whole shape. */
+  /** The id of the lens filter of the whole shape, made for `backdrop`. */
   filterId: string;
-  /** Where the backdrop layer and the rim light are. */
+  /**
+   * Where the backdrop layer is: `layer` and enough room around it for the
+   * blur of the glass, so the blur is whole everywhere inside the outline.
+   */
+  backdrop: UnionBox;
+  /** The box the outline and the rim light are drawn in. */
   layer: UnionBox;
-  /** The outline of the shape as a CSS mask image, stretched over `layer`. */
+  /** The outline of the shape as a CSS mask image, the size of `layer`. */
   mask: string;
   /** The tints and the rim light, drawn over `layer`. */
   light: UnionImage;
@@ -318,7 +325,7 @@ function shadowsOf(css: string, inset: boolean): UnionShadow[] {
 
 /** Every value of a look that changes how a merged shape is drawn. */
 const lookKey = (look: GlassLook): string =>
-  `${look.optics.bezel}_${look.optics.depth}_${look.optics.lean}_${look.dispersion}_${look.rim}_${look.shadow}`;
+  `${look.optics.bezel}_${look.optics.depth}_${look.optics.lean}_${look.dispersion}_${look.blur}_${look.rim}_${look.shadow}`;
 
 const images = new Map<
   string,
@@ -690,6 +697,10 @@ export class GlassGroup {
     const [cell, sharp] = hurried ? draft : full;
     const key = `${shapeKey}_${cell}_${sharp}`;
     const layer = growBox(extent, 0, cell);
+    // Chromium blurs what the lens filter hands it with nothing around it, so
+    // the blur thins out toward the edge of the layer. The layer is wider than
+    // the shape by what that takes.
+    const backdrop = growBox(layer, Math.ceil(BLUR_REACH * look.blur), cell);
     const far = Math.max(cell, SHADOW_CELL);
     const around = growBox(layer, shadowReach(shadow), far);
     // The lens, the outline and the rim light need every cell of the shape,
@@ -705,7 +716,7 @@ export class GlassGroup {
 
     const filter = acquireMapFilter(
       `u${shapeKey}_${cell}`,
-      () => unionMap(shape(), layer),
+      () => unionMap(shape(), backdrop),
       lensScale(unionDepth(pieces)),
       look.dispersion
     );
@@ -747,6 +758,7 @@ export class GlassGroup {
       filter,
       look,
       filterId: filter.id,
+      backdrop,
       layer,
       around,
       ...drawn,
