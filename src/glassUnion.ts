@@ -259,17 +259,6 @@ interface Cusp {
   b: number;
 }
 
-/** The part of the group where the fillets between two pieces can be. */
-interface Notch {
-  a: number;
-  b: number;
-  left: number;
-  top: number;
-  right: number;
-  bottom: number;
-  cusps: Cusp[];
-}
-
 const CUSP_STEPS = 128;
 
 /**
@@ -313,10 +302,14 @@ function findCusps(
     return pieceDistance(other, x, y) < radius;
   };
   const cusps: Cusp[] = [];
-  let before = inside(0);
+  // The walk ends where it began. Asked twice, the same point can answer
+  // differently when it lies right on the other outline, and a crossing next
+  // to it would be counted once too often or not at all.
+  const start = inside(0);
+  let before = start;
   for (let step = 1; step <= CUSP_STEPS; step++) {
     const angle = (step / CUSP_STEPS) * 2 * Math.PI;
-    const now = inside(angle);
+    const now = step === CUSP_STEPS ? start : inside(angle);
     if (now !== before) {
       let low = ((step - 1) / CUSP_STEPS) * 2 * Math.PI;
       let high = angle;
@@ -339,14 +332,13 @@ function findCusps(
   return cusps;
 }
 
-/** The pairs of pieces close enough to be joined, with where their fillets rest. */
-function findNotches(
-  prepared: readonly Prepared[],
-  radius: number,
-  margin: number
-): Notch[] {
-  const notches: Notch[] = [];
-  if (!(radius > 0)) return notches;
+/**
+ * Every place a disc of `radius` rests on two of the pieces and on no third
+ * one: the corners of the room such a disc's centre has around the group.
+ */
+function allCusps(prepared: readonly Prepared[], radius: number): Cusp[] {
+  const cusps: Cusp[] = [];
+  if (!(radius > 0)) return cusps;
   for (let a = 0; a < prepared.length; a++) {
     for (let b = a + 1; b < prepared.length; b++) {
       const one = prepared[a]!;
@@ -356,23 +348,10 @@ function findNotches(
         Math.abs(one.cy - two.cy) - one.halfHeight - two.halfHeight
       );
       if (apart >= 2 * radius) continue;
-      const cusps = findCusps(prepared, a, b, radius);
-      if (cusps.length === 0) continue;
-      notches.push({
-        a,
-        b,
-        cusps,
-        left: Math.max(one.cx - one.halfWidth, two.cx - two.halfWidth) - margin,
-        top:
-          Math.max(one.cy - one.halfHeight, two.cy - two.halfHeight) - margin,
-        right:
-          Math.min(one.cx + one.halfWidth, two.cx + two.halfWidth) + margin,
-        bottom:
-          Math.min(one.cy + one.halfHeight, two.cy + two.halfHeight) + margin,
-      });
+      for (const cusp of findCusps(prepared, a, b, radius)) cusps.push(cusp);
     }
   }
-  return notches;
+  return cusps;
 }
 
 /**
@@ -384,7 +363,15 @@ function findNotches(
  * to its outline. Outside those fillets the lens of each cell is the lens of
  * the piece it belongs to (`lensOffset`), so one piece alone bends the
  * backdrop exactly as it does outside a group. In a fillet it bends toward the
- * centre of the disc that rests there, and the two pieces' tints are mixed.
+ * centre of the disc that rests there, and the tints of the two pieces
+ * nearest to the cell are mixed.
+ *
+ * A cell is in the shape when no disc that is clear of every piece reaches
+ * it. Straight out from the nearest piece, the nearest place for such a
+ * disc's centre is `radius` from that piece. If a disc there is clear of the
+ * other pieces, the outline here is the piece's own. If not, the nearest
+ * clear disc rests on two pieces at once, at a cusp: which two does not
+ * matter, so a gap closed in by three pieces or more is filled as well.
  *
  * With `lens` false only the distance is worked out: the offsets are empty
  * and there is no tint.
@@ -410,9 +397,7 @@ export function unionField(
   const depth = unionDepth(pieces);
   let rim = 0;
   for (const piece of prepared) rim = Math.max(rim, piece.bezel);
-  // A fillet changes the distance up to this far from where two pieces face
-  // each other: across the disc, and as deep as anything is drawn from it.
-  const notches = findNotches(prepared, fillet, 2 * fillet + rim + 8);
+  const cusps = allCusps(prepared, fillet);
   const boxed = new Float64Array(count);
 
   for (let row = 0; row < rows; row++) {
@@ -452,57 +437,59 @@ export function unionField(
 
       // Inside a fillet the nearest point of the outline is not on a piece.
       // The disc that rests on the nearest piece straight out from here would
-      // lie on the other piece too, so the outline here is the disc that
-      // rests on both, whose centre is a cusp.
+      // lie on another piece too, so the outline here is the disc nearest to
+      // this cell that is clear of them all, whose centre is a cusp.
       let cusp: Cusp | null = null;
       let first = Infinity;
       let second = Infinity;
       let other: Cusp | null = null;
-      if (merged < fillet) {
-        let footX = 0;
-        let footY = 0;
-        let footed = false;
-        for (const notch of notches) {
-          if (nearest !== notch.a && nearest !== notch.b) continue;
-          if (
-            x < notch.left ||
-            x > notch.right ||
-            y < notch.top ||
-            y > notch.bottom
-          ) {
-            continue;
-          }
-          if (!footed) {
-            const piece = prepared[nearest]!;
-            const px = x - piece.cx;
-            const py = y - piece.cy;
-            const [, nx, ny] = roundedBox(
-              px,
-              py,
-              piece.halfWidth,
-              piece.halfHeight,
-              piece.radii[corner(px, py)]
-            );
-            footX = x + (fillet - merged) * nx;
-            footY = y + (fillet - merged) * ny;
-            footed = true;
-          }
-          const partner = prepared[nearest === notch.a ? notch.b : notch.a]!;
-          if (pieceDistance(partner, footX, footY) >= fillet - 1e-4) continue;
-          for (const candidate of notch.cusps) {
-            const away = Math.hypot(x - candidate.x, y - candidate.y);
-            if (away < first) {
-              second = first;
-              other = cusp;
-              first = away;
-              cusp = candidate;
-            } else if (away < second) {
-              second = away;
-              other = candidate;
-            }
+      if (merged < fillet && cusps.length > 0) {
+        // Only a piece this near can hold that disc.
+        const within = 2 * fillet - merged;
+        let crowded = false;
+        for (let n = 0; n < count; n++) {
+          if (n !== nearest && boxed[n]! < within) {
+            crowded = true;
+            break;
           }
         }
-        if (cusp) merged = fillet - first;
+        if (crowded) {
+          const piece = prepared[nearest]!;
+          const px = x - piece.cx;
+          const py = y - piece.cy;
+          const [, nx, ny] = roundedBox(
+            px,
+            py,
+            piece.halfWidth,
+            piece.halfHeight,
+            piece.radii[corner(px, py)]
+          );
+          const footX = x + (fillet - merged) * nx;
+          const footY = y + (fillet - merged) * ny;
+          let clear = true;
+          for (let n = 0; n < count; n++) {
+            if (n === nearest || boxed[n]! >= within) continue;
+            if (pieceDistance(prepared[n]!, footX, footY) < fillet - 1e-4) {
+              clear = false;
+              break;
+            }
+          }
+          if (!clear) {
+            for (const candidate of cusps) {
+              const away = Math.hypot(x - candidate.x, y - candidate.y);
+              if (away < first) {
+                second = first;
+                other = cusp;
+                first = away;
+                cusp = candidate;
+              } else if (away < second) {
+                second = away;
+                other = candidate;
+              }
+            }
+            if (cusp) merged = fillet - first;
+          }
+        }
       }
       distance[index] = merged;
       if (!lens) continue;
@@ -546,12 +533,22 @@ export function unionField(
         continue;
       }
 
-      // In a fillet: how much of this cell is each of the two pieces.
-      const one = prepared[cusp.a]!;
-      const two = prepared[cusp.b]!;
-      const lead =
-        (pieceDistance(one, x, y) - pieceDistance(two, x, y)) /
-        Math.max(fillet, 1);
+      // In a fillet: how much of this cell is each of the two pieces nearest
+      // to it. They are not always the two the disc rests on, which can be
+      // far from a cell in a gap that three pieces close in.
+      const one = prepared[nearest]!;
+      const fromOne = pieceDistance(one, x, y);
+      let two = one;
+      let fromTwo = Infinity;
+      for (let n = 0; n < count; n++) {
+        if (n === nearest) continue;
+        const d = pieceDistance(prepared[n]!, x, y);
+        if (d < fromTwo) {
+          fromTwo = d;
+          two = prepared[n]!;
+        }
+      }
+      const lead = (fromOne - fromTwo) / Math.max(fillet, 1);
       const share = 0.5 + 0.5 * Math.min(Math.max(lead, -1), 1);
       if (coloured) {
         let red = 0;

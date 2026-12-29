@@ -2,6 +2,7 @@ import { fitOptics, lensMap, lensOffset } from '../glassLens';
 import type { LensOptics } from '../glassLens';
 import { GLASS_LOOKS } from '../glassLook';
 import {
+  MERGE_RADIUS,
   clusterPieces,
   growBox,
   parseColor,
@@ -17,7 +18,12 @@ import {
   unionShade,
   unionShadow,
 } from '../glassUnion';
-import type { UnionBox, UnionImage, UnionPiece } from '../glassUnion';
+import type {
+  UnionBox,
+  UnionColor,
+  UnionImage,
+  UnionPiece,
+} from '../glassUnion';
 
 const OPTICS: LensOptics = GLASS_LOOKS.clear.optics;
 
@@ -604,6 +610,204 @@ describe('unionLight', () => {
     expect([r, g, b]).toEqual([0, 122, 255]);
     expect(a).toBe(128);
     expect(pixel(light, 1, 1)[3]).toBe(0);
+  });
+});
+
+/**
+ * How many cells `unionField` puts on the wrong side of the outline, counted
+ * by a search that knows nothing of how the field is worked out: a cell is
+ * outside the shape when a disc of `radius` that is clear of every piece
+ * reaches it. Cells within 1 px of the outline are not counted.
+ */
+function wrongCells(pieces: UnionPiece[], radius: number): number {
+  const distanceTo = (x: number, y: number): number => {
+    let least = Infinity;
+    for (const piece of pieces) {
+      const px = x - (piece.x + piece.width / 2);
+      const py = y - (piece.y + piece.height / 2);
+      // A piece is never nearer than its box.
+      if (
+        Math.abs(px) - piece.width / 2 >= least ||
+        Math.abs(py) - piece.height / 2 >= least
+      ) {
+        continue;
+      }
+      const r = piece.radii[px < 0 ? (py < 0 ? 0 : 3) : py < 0 ? 1 : 2];
+      const qx = Math.abs(px) - (piece.width / 2 - r);
+      const qy = Math.abs(py) - (piece.height / 2 - r);
+      const d =
+        Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) -
+        r +
+        Math.min(Math.max(qx, qy), 0);
+      least = Math.min(least, d);
+    }
+    return least;
+  };
+  const box = growBox(unionExtent(pieces), Math.ceil(radius) + 4);
+  const field = unionField(pieces, radius, box, 1, false);
+  // Where the centre of a clear disc can be, two samples per px.
+  const fine = 2;
+  const pad = Math.ceil(radius) + 1;
+  const width = (box.width + 2 * pad) * fine;
+  const height = (box.height + 2 * pad) * fine;
+  const clear = new Uint8Array(width * height);
+  const sample = (index: number) => box.x - pad + (index + 0.5) / fine;
+  const sampleY = (index: number) => box.y - pad + (index + 0.5) / fine;
+  for (let j = 0; j < height; j++) {
+    for (let i = 0; i < width; i++) {
+      if (distanceTo(sample(i), sampleY(j)) >= radius) clear[j * width + i] = 1;
+    }
+  }
+  const open = new Uint8Array(field.columns * field.rows);
+  for (let row = 0; row < field.rows; row++) {
+    for (let column = 0; column < field.columns; column++) {
+      if (distanceTo(box.x + column + 0.5, box.y + row + 0.5) >= radius) {
+        open[row * field.columns + column] = 1;
+      }
+    }
+  }
+  for (let j = 1; j < height - 1; j++) {
+    for (let i = 1; i < width - 1; i++) {
+      const at = j * width + i;
+      // Only the edge of the room matters: what is deeper in reaches no further.
+      if (
+        !clear[at] ||
+        (clear[at - 1] &&
+          clear[at + 1] &&
+          clear[at - width] &&
+          clear[at + width])
+      ) {
+        continue;
+      }
+      const cx = sample(i);
+      const cy = sampleY(j);
+      const top = Math.max(0, Math.floor(cy - radius - box.y));
+      const bottom = Math.min(field.rows - 1, Math.ceil(cy + radius - box.y));
+      const left = Math.max(0, Math.floor(cx - radius - box.x));
+      const right = Math.min(field.columns - 1, Math.ceil(cx + radius - box.x));
+      for (let row = top; row <= bottom; row++) {
+        for (let column = left; column <= right; column++) {
+          const dx = box.x + column + 0.5 - cx;
+          const dy = box.y + row + 0.5 - cy;
+          if (dx * dx + dy * dy < radius * radius) {
+            open[row * field.columns + column] = 1;
+          }
+        }
+      }
+    }
+  }
+  let wrong = 0;
+  for (let index = 0; index < open.length; index++) {
+    const d = field.distance[index]!;
+    if (Math.abs(d) > 1 && d < 0 === (open[index] === 1)) wrong += 1;
+  }
+  return wrong;
+}
+
+describe('unionField with three pieces or more', () => {
+  const box = (x: number, y: number, w: number, h: number, r: number) =>
+    ({
+      x,
+      y,
+      width: w,
+      height: h,
+      radii: [r, r, r, r],
+      optics: OPTICS,
+    }) as UnionPiece;
+  // A search bar over three chips, all 8 px apart.
+  const chips = [
+    box(0, 0, 320, 48, 24),
+    box(0, 56, 96, 44, 22),
+    box(104, 56, 96, 44, 22),
+    box(208, 56, 96, 44, 22),
+  ];
+  const keypad = (columns: number, rows: number) =>
+    Array.from({ length: columns * rows }, (_, n) =>
+      box((n % columns) * 72, Math.floor(n / columns) * 72, 64, 64, 16)
+    );
+
+  it('fills a gap that a third piece sits next to', () => {
+    // No disc of radius 14 fits anywhere between the bar and the chips, but
+    // every place one would rest on the bar and the middle chip lies on a
+    // chip next to it.
+    const radius = 40 * MERGE_RADIUS;
+    const area = growBox(unionExtent(chips), 4);
+    const field = unionField(chips, radius, area, 1, false);
+    const at = (x: number, y: number) =>
+      field.distance[
+        Math.floor(y - area.y) * field.columns + Math.floor(x - area.x)
+      ]!;
+    expect(at(48.5, 52.5)).toBeLessThan(-1);
+    expect(at(152.5, 52.5)).toBeLessThan(-1);
+    expect(at(256.5, 52.5)).toBeLessThan(-1);
+    expect(at(100.5, 78.5)).toBeLessThan(-1);
+    expect(wrongCells(chips, radius)).toBe(0);
+  });
+
+  it('agrees with a search for clear discs on layouts off one line', () => {
+    expect(wrongCells(chips, 28 * MERGE_RADIUS)).toBe(0);
+    expect(wrongCells(keypad(3, 2), 40 * MERGE_RADIUS)).toBe(0);
+    expect(wrongCells(keypad(3, 3), 24 * MERGE_RADIUS)).toBe(0);
+    // Chips that wrap onto a second line.
+    expect(
+      wrongCells(
+        [
+          box(0, 0, 78, 36, 18),
+          box(90, 0, 98, 36, 18),
+          box(200, 0, 58, 36, 18),
+          box(0, 48, 68, 36, 18),
+        ],
+        60 * MERGE_RADIUS
+      )
+    ).toBe(0);
+    // Circles with room for a disc between four of them.
+    expect(
+      wrongCells(
+        Array.from({ length: 6 }, (_, n) =>
+          box((n % 3) * 72, Math.floor(n / 3) * 72, 64, 64, 32)
+        ),
+        40 * MERGE_RADIUS
+      )
+    ).toBe(0);
+  });
+
+  it('agrees with it on rows and pairs too', () => {
+    expect(wrongCells([circle(0, 0, 52), circle(60, 0, 52)], 8.4)).toBe(0);
+    expect(
+      wrongCells([circle(0, 0, 52), circle(58, 0, 52), circle(116, 0, 52)], 8.4)
+    ).toBe(0);
+    expect(
+      wrongCells([box(0, 0, 160, 56, 28), box(40, 66, 90, 40, 12)], 14)
+    ).toBe(0);
+  });
+
+  it('does not lose the fillet that starts where the walk around a piece starts', () => {
+    // A round button, and a bar up and to the right of it whose lower edge is
+    // one fillet radius above the line through the middle of the button.
+    const pieces = [box(0, 0, 56, 56, 28), box(60, -30, 200, 44, 8)];
+    expect(wrongCells(pieces, 14)).toBe(0);
+    // And mirrored.
+    expect(
+      wrongCells([box(144, 0, 56, 56, 28), box(-60, -30, 200, 44, 8)], 14)
+    ).toBe(0);
+  });
+
+  it('tints a filled gap with the pieces next to it, not with those its fillet rests on', () => {
+    const red: UnionColor = [255, 0, 0, 1];
+    const blue: UnionColor = [0, 0, 255, 1];
+    const tinted = chips.map((piece, n) => ({
+      ...piece,
+      tint: n === 0 || n === 2 ? red : blue,
+    }));
+    const area = growBox(unionExtent(tinted), 4);
+    const field = unionField(tinted, 40 * MERGE_RADIUS, area);
+    // In the gap between the bar and the middle chip, which are both red.
+    const index =
+      (Math.floor(52.5 - area.y) * field.columns + Math.floor(152.5 - area.x)) *
+      4;
+    expect(field.tint![index + 3]).toBeCloseTo(1, 5);
+    expect(field.tint![index]).toBeCloseTo(255, 3);
+    expect(field.tint![index + 2]).toBeCloseTo(0, 3);
   });
 });
 
