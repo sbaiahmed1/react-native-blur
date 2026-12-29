@@ -789,6 +789,26 @@ describe('GlassGroup', () => {
     expect(group.clusterOf(a.token)!.layer.width).toBe(107);
   });
 
+  it('follows every write at once on the mirror route, where a new mirror must not start late', async () => {
+    const timeline = { currentTime: 100 };
+    (page.document as { timeline?: unknown }).timeline = timeline;
+    const { group } = mount(24, 'mirror');
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    frame();
+    const turns = frames.map((entry) => entry.id);
+    // A new frame, and a write before the loop's turn of it.
+    timeline.currentTime = 116;
+    b.element.rect = { ...b.element.rect, left: 58 };
+    mutate();
+    expect(group.clusterOf(a.token)!.layer.width).toBe(110);
+    // And the loop keeps its place among the frame callbacks.
+    expect(frames.map((entry) => entry.id)).toEqual(turns);
+  });
+
   it('watches where the pieces are while it sleeps, and wakes when one moves', async () => {
     page.IntersectionObserver = class {
       private readonly entry: (typeof sentries)[number];

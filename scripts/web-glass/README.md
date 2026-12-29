@@ -275,7 +275,7 @@ Some things move a view without any of these: an animation started from script w
 
 A scroll wakes only a group with a fixed, sticky or portalled view. Ten views in a container measured nothing and asked for no frame while the page scrolled 1,600 px by wheel.
 
-A write that comes before the group's turn of its frame is left to that turn. One that comes after is followed at once, and the group then takes its turns after the page's own frame callbacks. Three views each moved from a frame callback of its own are measured and drawn once a frame that way, where they were once for each callback: 3.8 ms of script a frame against 4.7.
+In Chromium, a write that comes before the group's turn of its frame is left to that turn. One that comes after is followed at once, and the group then takes its turns after the page's own frame callbacks. Three views each moved from a frame callback of its own are measured and drawn once a frame that way, where they were once for each callback: 3.2 ms of script a frame against 4.7. On the mirror route every write is followed at once: a mirror starts in a frame callback of its own, and layers that came after it in the frame started a frame late, which doubled the frames a parting shows unbent.
 
 Views that are `position: fixed` get fixed layers, so the page scrolls under glass and views alike. A scroll of 720 px by wheel moved the glass 420 px away from two fixed views before, and 0 px now.
 

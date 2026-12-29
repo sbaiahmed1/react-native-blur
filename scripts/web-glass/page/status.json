@@ -67,11 +67,11 @@
         ],
         [
           "yes",
-          "The merged shape is drawn on the copy route. Checked on the simulator against Chrome. For about two frames at each merge and split the glass is blurred but not bent."
+          "The merged shape is drawn on the copy route. Checked on the simulator against Chrome. One frame at each parting is blurred but not bent."
         ],
         [
           "yes",
-          "Same as Safari. The top highlight thins slightly when views merge."
+          "Same as Safari."
         ]
       ]
     },
@@ -161,9 +161,10 @@
     "Done: a harness that captures 56 scenes in the iOS example app and in a browser and scores the difference, and a scroll frame-time page for a phone.",
     "In progress: fitting the lens, blur, veil, rim light, shadow and tint to the iOS captures. A separate grader scores scenes the working agents never see.",
     "Not done: the docs pages, and frame time on a real phone.",
+    "Fixed, reported by you: glass no longer jumps when views join or leave a merged shape. While a container has a spacing, one layer draws all of its views, so nothing changes hands. The same three views drawn as three shapes and as one now differ by 0.8 where they differed by 3.7 (clear) and 8.2 (regular).",
     "Fixed after an independent review, in Safari and Firefox: content switched in by a style change (such as a screen switch) now appears behind the glass, glass inside a form no longer blocks its submission, a canvas behind glass keeps moving, and the copy stays in place under a scaled parent.",
-    "Being fixed, from the same review: merged shapes of three or more views that are not in one line can leave a slot open, and glass in a Modal inside a container throws.",
-    "Being fixed, reported by you: a visible jump when views join or leave a merged shape.",
+    "Fixed from the same review: merged shapes of three or more views no longer leave a slot open, glass in a Modal inside a container no longer throws, merged glass follows views that are fixed while the page scrolls, and a container at rest does no work at all.",
+    "Being fixed: the Drag me card in regular mode is unevenly frosted, sharp toward its edges. The fit that is landing frosts it evenly.",
     "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
   ],
   "measured": [

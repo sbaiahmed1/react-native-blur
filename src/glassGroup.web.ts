@@ -655,14 +655,18 @@ export class GlassGroup {
             this.watchStale = true;
           }
           this.wake();
+          // A mirror starts in a frame callback of its own. Layers that are
+          // new must be in the page before that, or the mirror starts a
+          // frame late: there every write is followed at once.
+          const ordered = this.route === 'backdrop';
           // The loop's turn of this frame is still to come and will see it.
-          if (groups.has(this) && turnAhead()) {
+          if (ordered && groups.has(this) && turnAhead()) {
             this.looked = null;
             return;
           }
           this.look();
           // The page wrote after the loop's turn: next time the loop goes last.
-          turnLast();
+          if (ordered) turnLast();
         })
       : null;
     // A change of size is known after layout, in time to draw in its frame.
