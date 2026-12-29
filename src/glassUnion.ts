@@ -997,9 +997,10 @@ export function unionShade(
 /**
  * What is drawn over the merged glass inside `box`, at `ratio` pixels per px:
  * the pieces' tints, and over them the rim light, both ending at the outline.
- * With `cast`, the part of the pieces' shadow that falls inside `box` is drawn
- * too, starting at the outline: the same shadow `unionShadow` draws around the
- * box, with the edge along the glass that a coarse image cannot have.
+ * With `cast`, the image is `cast.margin` px larger than `box` on every side
+ * and holds the fine part of the pieces' shadow too: inside `box` the shadow
+ * from the outline on, with the edge along the glass that a coarse image
+ * cannot have, and around `box` what `cast.image` leaves out of it.
  *
  * `rim` holds inset box shadows, drawn as CSS draws them on a rounded
  * rectangle, the first one on top, but along the merged outline: a shadow of
@@ -1014,14 +1015,17 @@ export function unionLight(
   box: UnionBox,
   ratio: number,
   rim: readonly UnionShadow[],
-  cast?: UnionShade
+  cast?: UnionCast
 ): UnionImage {
   const lights = lit(rim, ratio);
   const innerReach = lights.reduce((reach, l) => Math.max(reach, l.reach), 0);
   const fine = fineDistance(field, box, ratio, Math.ceil(shadowShift(rim)) + 1);
   const width = fine.width - 2 * fine.pad;
   const height = fine.height - 2 * fine.pad;
-  const data = new Uint8ClampedArray(width * height * 4);
+  // The image is wider than the box by the margin of the shadow's fine part.
+  const edge = cast ? Math.round(cast.margin * ratio) : 0;
+  const stride = width + 2 * edge;
+  const data = new Uint8ClampedArray(stride * (height + 2 * edge) * 4);
   const cover = coverage();
   const { tint, columns, rows, cell } = field;
   // Each light reads the distance at the pixel its offset points back to.
@@ -1091,7 +1095,7 @@ export function unionLight(
         alpha *= inside;
       }
       if (cast && inside < 1) {
-        cast.at(box.x + (x + 0.5) / ratio, py, shade);
+        cast.shade.at(box.x + (x + 0.5) / ratio, py, shade);
         const outside = 1 - inside;
         red += shade[0]! * outside;
         green += shade[1]! * outside;
@@ -1099,22 +1103,167 @@ export function unionLight(
         alpha += shade[3]! * outside;
       }
       if (alpha <= 0) continue;
-      const i = (y * width + x) * 4;
+      const i = ((y + edge) * stride + x + edge) * 4;
       data[i] = red / alpha;
       data[i + 1] = green / alpha;
       data[i + 2] = blue / alpha;
       data[i + 3] = 255 * alpha;
     }
   }
-  return { width, height, data };
+  if (cast && edge > 0) {
+    // Around the box the coarse image fades in. This one lies over it and
+    // adds what is still missing, so the two make the whole shadow together.
+    const whole = new Float64Array(4);
+    const coarse = new Float64Array(4);
+    for (let y = 0; y < height + 2 * edge; y++) {
+      const inRow = y >= edge && y < height + edge;
+      const py = box.y + (y - edge + 0.5) / ratio;
+      for (let x = 0; x < stride; x++) {
+        if (inRow && x === edge) {
+          // The box itself is drawn already.
+          x += width - 1;
+          continue;
+        }
+        const px = box.x + (x - edge + 0.5) / ratio;
+        castAt(cast, cast.whole, px, py, whole);
+        castAt(cast, cast.shown, px, py, coarse);
+        // What must lie over the coarse part for the two to add up to the whole.
+        const alpha = (whole[3]! - coarse[3]!) / (1 - coarse[3]!);
+        if (!(alpha > 0)) continue;
+        const i = (y * stride + x) * 4;
+        const under = 1 - alpha;
+        data[i] = (whole[0]! - coarse[0]! * under) / alpha;
+        data[i + 1] = (whole[1]! - coarse[1]! * under) / alpha;
+        data[i + 2] = (whole[2]! - coarse[2]! * under) / alpha;
+        data[i + 3] = 255 * alpha;
+      }
+    }
+  }
+  return { width: stride, height: height + 2 * edge, data };
+}
+
+/**
+ * How many cells of its coarse part the fine part of a cast shadow goes past
+ * the box of the glass. Four, so it is a whole number of image pixels at any
+ * sharpness that is a multiple of a quarter.
+ */
+export const CAST_MARGIN = 4;
+
+/** The shadow around a shape, drawn in two parts that fade into each other. */
+export interface UnionCast {
+  shade: UnionShade;
+  /**
+   * The coarse part: the shadow over `box`, one pixel per `cell` px, without
+   * the box of the glass and what is next to it. It is stretched over `box`
+   * under the image of `unionLight`, which holds the rest.
+   */
+  image: UnionImage;
+  box: UnionBox;
+  cell: number;
+  /** How far past the box of the glass the fine part goes. */
+  margin: number;
+  columns: number;
+  rows: number;
+  /** The whole shadow at every pixel of `image`: red, green and blue times the alpha, then the alpha, 0 to 1. */
+  whole: Float32Array;
+  /** The same for what `image` shows of it. */
+  shown: Float32Array;
+}
+
+/**
+ * Reads one of the grids of a cast shadow between its pixels, as a browser
+ * does when it stretches the image over its box.
+ */
+function castAt(
+  cast: UnionCast,
+  grid: Float32Array,
+  x: number,
+  y: number,
+  out: Float64Array
+): void {
+  const { columns, rows } = cast;
+  const u = (x - cast.box.x) / cast.cell - 0.5;
+  const v = (y - cast.box.y) / cast.cell - 0.5;
+  const left = Math.floor(u);
+  const top = Math.floor(v);
+  const fx = u - left;
+  const fy = v - top;
+  const x0 = Math.min(Math.max(left, 0), columns - 1);
+  const x1 = Math.min(Math.max(left + 1, 0), columns - 1);
+  const y0 = Math.min(Math.max(top, 0), rows - 1) * columns;
+  const y1 = Math.min(Math.max(top + 1, 0), rows - 1) * columns;
+  for (let channel = 0; channel < 4; channel++) {
+    const a = grid[(y0 + x0) * 4 + channel]!;
+    const b = grid[(y0 + x1) * 4 + channel]!;
+    const c = grid[(y1 + x0) * 4 + channel]!;
+    const d = grid[(y1 + x1) * 4 + channel]!;
+    const upper = a + (b - a) * fx;
+    out[channel] = upper + (c + (d - c) * fx - upper) * fy;
+  }
+}
+
+/**
+ * The shadow of a group of pieces around `glass`, the box their glass is drawn
+ * in. `box` is where the shadow reaches, on whole multiples of `cell`.
+ *
+ * The shadow is soft, so most of it is one coarse image, one pixel per `cell`
+ * px. Along the glass it needs a fine edge, which `unionLight` draws. The two
+ * parts do not meet at a line, which would show as a seam wherever the
+ * browser does not draw both on the same pixels: the coarse part is empty up
+ * to `cell` px from `glass` and whole from three on, and the fine part goes
+ * on to `CAST_MARGIN` cells and holds the difference.
+ */
+export function unionCast(
+  shade: UnionShade,
+  box: UnionBox,
+  cell: number,
+  glass: UnionBox
+): UnionCast {
+  const image = unionShadow(shade, box, cell);
+  const { width: columns, height: rows } = image;
+  const whole = new Float32Array(columns * rows * 4);
+  const shown = new Float32Array(columns * rows * 4);
+  const right = glass.x + glass.width;
+  const bottom = glass.y + glass.height;
+  for (let y = 0; y < rows; y++) {
+    const py = box.y + (y + 0.5) * cell;
+    const beyondY = Math.max(glass.y - py, py - bottom, 0);
+    for (let x = 0; x < columns; x++) {
+      const i = (y * columns + x) * 4;
+      const alpha = image.data[i + 3]! / 255;
+      if (alpha <= 0) continue;
+      const px = box.x + (x + 0.5) * cell;
+      const beyond = Math.max(glass.x - px, px - right, beyondY);
+      const share = Math.min(Math.max((beyond / cell - 1) / 2, 0), 1);
+      // Read back from the image, so the grids hold what a browser draws.
+      const kept = Math.round(255 * alpha * share);
+      image.data[i + 3] = kept;
+      for (let channel = 0; channel < 3; channel++) {
+        whole[i + channel] = image.data[i + channel]! * alpha;
+        shown[i + channel] = image.data[i + channel]! * (kept / 255);
+      }
+      whole[i + 3] = alpha;
+      shown[i + 3] = kept / 255;
+    }
+  }
+  return {
+    shade,
+    image,
+    box,
+    cell,
+    margin: CAST_MARGIN * cell,
+    columns,
+    rows,
+    whole,
+    shown,
+  };
 }
 
 /**
  * The shadow of a group of pieces over `box`, one pixel per `cell` px. `box`
  * must be on whole multiples of `cell`.
  *
- * The image does not stop at the outline. What draws it shows it around the
- * box of the glass only, and `unionLight` draws the part inside that box.
+ * The image does not stop at the outline: see `unionCast`.
  */
 export function unionShadow(
   shade: UnionShade,

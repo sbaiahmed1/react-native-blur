@@ -13,6 +13,7 @@ import {
   unionMap,
   unionLight,
   unionMask,
+  unionCast,
   unionShade,
   unionShadow,
 } from '../glassUnion';
@@ -495,28 +496,100 @@ describe('unionLight', () => {
 
   it('draws the shadow next to the glass when it is given one', () => {
     // A hard band 6 px wide around the outline.
-    const cast = [
+    const band = [
       { x: 0, y: 0, blur: 0, spread: 6, color: [0, 0, 0, 1] as const },
     ];
     const pieces = [disc, circle(60, 0, 52)];
     const box = unionExtent(pieces);
     const near = unionField(pieces, 0, growBox(box, 2));
-    const shade = unionShade(pieces, cast, 2);
+    const shade = unionShade(pieces, band, 2);
+    const cast = unionCast(shade, growBox(box, 20, 2), 2, box);
     const without = unionLight(near, box, 1, []);
-    const light = unionLight(near, box, 1, [], shade);
+    const light = unionLight(near, box, 1, [], cast);
+    // The image is a margin wider than the box on every side.
+    expect(cast.margin).toBe(8);
+    expect(light.width).toBe(box.width + 16);
+    expect(light.height).toBe(box.height + 16);
+    const at = (x: number, y: number) => pixel(light, x + 8, y + 8);
     // In the gap, 2.9 px from the first circle: in the band.
-    expect(pixel(light, 54, 30)).toEqual([0, 0, 0, 255]);
+    expect(at(54, 30)).toEqual([0, 0, 0, 255]);
     expect(pixel(without, 54, 30)[3]).toBe(0);
     // In the corner of the box, far from both circles: past the band.
-    expect(pixel(light, 56, 0)[3]).toBe(0);
-    // The shadow image has the band at the same place.
-    const image = unionShadow(shade, growBox(box, 20, 2), 2);
-    expect(pixel(image, (54 + 20) / 2, (30 + 20) / 2)[3]).toBe(255);
+    expect(at(56, 0)[3]).toBe(0);
     // Under the glass there is no shadow, up to the antialiased edge.
-    expect(pixel(light, 26, 26)[3]).toBe(0);
-    expect(pixel(light, 86, 30)[3]).toBe(0);
-    expect(pixel(light, 51, 26)[3]).toBeLessThan(3);
-    expect(pixel(light, 52, 26)[3]).toBe(255);
+    expect(at(26, 26)[3]).toBe(0);
+    expect(at(86, 30)[3]).toBe(0);
+    expect(at(51, 26)[3]).toBeLessThan(3);
+    expect(at(52, 26)[3]).toBe(255);
+  });
+
+  it('fades the fine part of the shadow into the coarse part without a line', () => {
+    const soft = [
+      { x: 0, y: 4, blur: 16, spread: 2, color: [20, 30, 40, 0.5] as const },
+    ];
+    const box = unionExtent([disc]);
+    const around = growBox(box, shadowReach(soft), 2);
+    const shade = unionShade([disc], soft, 2);
+    const cast = unionCast(shade, around, 2, box);
+    const light = unionLight(
+      unionField([disc], 0, growBox(box, 2)),
+      box,
+      1,
+      [],
+      cast
+    );
+    // The coarse image is empty over the glass and just next to its box.
+    const coarse = (x: number, y: number) =>
+      pixel(cast.image, (x - around.x) / 2, (y - around.y) / 2)[3]!;
+    expect(coarse(26, 26)).toBe(0);
+    expect(coarse(26, 52)).toBe(0);
+    expect(coarse(26, 60)).toBeGreaterThan(40);
+    // One over the other, as the page draws them, they are the whole shadow
+    // at every pixel of the fine image, with no step where one ends.
+    const out = new Float64Array(4);
+    const over = new Float64Array(4);
+    let worst = 0;
+    for (let y = 0; y < light.height; y++) {
+      for (let x = 0; x < light.width; x++) {
+        const px = box.x - 8 + x + 0.5;
+        const py = box.y - 8 + y + 0.5;
+        const inBox = px > 0 && px < 52 && py > 0 && py < 52;
+        // Along the glass the fine part has an edge the whole shadow has not.
+        if (inBox && Math.hypot(px - 26, py - 26) < 27) continue;
+        shade.at(px, py, out);
+        // The coarse image, stretched as a browser stretches it.
+        const u = (px - around.x) / 2 - 0.5;
+        const v = (py - around.y) / 2 - 0.5;
+        const read = (cx: number, cy: number) =>
+          pixel(
+            cast.image,
+            Math.min(Math.max(cx, 0), cast.image.width - 1),
+            Math.min(Math.max(cy, 0), cast.image.height - 1)
+          )[3]! / 255;
+        const left = Math.floor(u);
+        const top = Math.floor(v);
+        const fx = u - left;
+        const fy = v - top;
+        const under =
+          (read(left, top) * (1 - fx) + read(left + 1, top) * fx) * (1 - fy) +
+          (read(left, top + 1) * (1 - fx) + read(left + 1, top + 1) * fx) * fy;
+        const fine = pixel(light, x, y)[3]! / 255;
+        over[3] = fine + under * (1 - fine);
+        worst = Math.max(worst, Math.abs(over[3] - out[3]!));
+      }
+    }
+    // To within what 8 bits and a coarse grid can hold.
+    expect(worst).toBeLessThan(0.02);
+    // And the fine image ends where it adds nothing.
+    let rim = 0;
+    for (let x = 0; x < light.width; x++) {
+      rim = Math.max(
+        rim,
+        pixel(light, x, 0)[3]!,
+        pixel(light, x, light.height - 1)[3]!
+      );
+    }
+    expect(rim).toBeLessThanOrEqual(2);
   });
 
   it('fills the outline with the tint under the rim light', () => {

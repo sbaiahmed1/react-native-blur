@@ -107,25 +107,12 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
   }, [cluster]);
   const css = useMemo(() => {
     if (!cluster) return null;
-    const { backdrop, layer, around } = cluster;
-    // The shadow canvas shows around the box of the glass only. The part of
-    // the shadow inside that box is on the light canvas, cut along the glass.
-    // A mask with the outline taken out of it would do both, but Safari
-    // draws such a mask wrongly on a canvas added after the page has loaded.
-    const left = layer.x - around.x;
-    const top = layer.y - around.y;
-    const right = left + layer.width;
-    const bottom = top + layer.height;
-    const shadow: CSSProperties = {
-      ...place(around),
-      clipPath:
-        `polygon(evenodd, 0 0, ${around.width}px 0, ${around.width}px ${around.height}px, ` +
-        `0 ${around.height}px, 0 0, ${left}px ${top}px, ${right}px ${top}px, ` +
-        `${right}px ${bottom}px, ${left}px ${bottom}px, ${left}px ${top}px)`,
-    };
+    const { backdrop, layer, around, lit } = cluster;
     return {
-      shadow,
-      light: place(layer),
+      // The two canvases overlap and fade into each other, so there is no
+      // line between them to show as a seam: see `unionCast`.
+      shadow: place(around),
+      light: place(lit),
       backdrop: {
         left: backdrop.x,
         top: backdrop.y,
