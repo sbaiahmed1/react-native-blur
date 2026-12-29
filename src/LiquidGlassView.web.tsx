@@ -79,6 +79,8 @@ const LiquidGlassViewComponent = forwardRef<
     const look =
       GLASS_LOOKS[glassType === 'regular' ? 'regular' : 'clear'][scheme];
     const shape = useGlassShape(hostRef, lens, radiiKey);
+    // A view with an elliptical corner is drawn flat, by itself.
+    const bent = shape && !shape.elliptical ? shape : null;
     // The tint is part of the lens filter: how dark it reads depends on what
     // is under it, which a layer of one colour cannot follow.
     const tintRule = look.tint;
@@ -92,7 +94,7 @@ const LiquidGlassViewComponent = forwardRef<
     const frosted = route === 'backdrop';
     const pad = frosted ? frostReach(look.frost) : 0;
     const filterId = useLensFilter(
-      lens ? shape : null,
+      lens ? bent : null,
       look,
       tint ? tint.affine : null,
       pad,
@@ -113,7 +115,7 @@ const LiquidGlassViewComponent = forwardRef<
     const pressed = useGlassPress(hostRef, lens && isInteractive);
     // Inside a LiquidGlassContainer, glass that merges with its neighbours is
     // drawn once for the whole shape, by `group.layers`.
-    const group = useGlassGroupPiece(hostRef, shape, look, tint);
+    const group = useGlassGroupPiece(hostRef, bent, look, tint);
     const merged = group.merged;
 
     const tintStyle = useMemo(() => {

@@ -163,17 +163,19 @@ On 29 December 2026, Chrome 159 against the iOS 27.3 simulator, mean `glass%`:
 | Scenes | The 7.0.0 blur | The lens before the fit | The fitted glass |
 | --- | --- | --- | --- |
 | Glass, all 33 | 9.21 | 7.22 | 1.32 |
-| Container, all 8 | 5.30 | 4.88 | 0.96 |
+| Container, all 8 | 5.30 | 4.88 | 1.00 |
 | Glass, the 26 fitted | | 7.32 | 1.32 |
 | Glass, the 7 held out | | 6.84 | 1.33 |
-| Container, the 2 held out | | 4.91 | 1.00 |
+| Container, the 2 held out | | 4.91 | 1.05 |
+
+The container rows are from after the group came to draw each view's own shadow: before that they read 0.96 and 1.00, and the difference is outside the glass.
 
 The mirror route draws the same look without the frost, with one blur in its place. The same scenes in Playwright's Firefox 162 and WebKit 27.2, the lens before the fit and after:
 
 | Scenes | Firefox before | Firefox fitted | WebKit before | WebKit fitted |
 | --- | --- | --- | --- | --- |
 | Glass, all 33 | 7.17 | 2.01 | 7.43 | 2.21 |
-| Container, all 8 | 4.88 | 1.77 | 5.01 | 1.87 |
+| Container, all 8 | 4.88 | 1.82 | 5.01 | 1.93 |
 | Regular glass, 14 | 8.37 | 2.67 | 8.52 | 2.63 |
 
 Chrome was also checked against the probes themselves, not only against the dev scenes. Over the ramps, the offsets it draws on the left and right ends of ten clear shapes are within 0.50 pt of those of iOS, root mean square over 700 readings. Over 30 flat patches its colours are those of iOS exactly for clear glass, within 1.0 level for light regular glass and 1.4 for dark. Over a step from dark to bright, the edge under regular glass is as wide as on iOS to about 1 pt at each of 19 sizes, and the levels either side of it are within 4.
@@ -262,7 +264,7 @@ Measured on 29 December 2026 with `node perf/run.mjs --browsers chrome-headless 
 
 Every mode held 60 Hz in both runs (p95 16.67 ms). The runs were single and the Mac was busy: between the two, the mode with no glass read 1.45 and 1.6 ms. A later run of the finished branch, two traces a mode, read 2.43 ms for the 7.0.0 blur, 3.34 for clear glass and 4.30 (3.65 and 4.95) for regular glass, again at 60 Hz. So clear glass costs between 1 and 1.4 times the 7.0.0 blur and regular glass between 1.5 and 1.8 times: the table's 2.79 for clear glass is the low end of what this Mac reads. The dark scheme, a phone and Safari were not measured.
 
-The web entry of the package, minified and gzipped without React, grew from 28.8 KB to 31.5 KB with the fitted glass.
+The web entry of the package, minified and gzipped without React, grew from 28.8 KB to 31.5 KB with the fitted glass. On top of the group that draws every view of a spaced container (31.9 KB without the fitted glass) it is 35.1 KB.
 
 ### What these numbers do not show
 
@@ -341,7 +343,7 @@ Measured in Chrome 159 at 2 device px per px on 29 December 2026, three 52 px vi
 
 For scale, one step of a 600 ms slide changes the same box by 5 to 9. What is left at the switch is the lens map of a view that sits half a px off the 1 px grid of the shape it joins.
 
-The glass of a view inside a container with a `spacing` is not the picture the same view draws outside one: 3.9 (`clear`), 8.8 (`regular`) and 2.6 (plain backdrop) on the same measure. That shows when `spacing` goes from 0 to more: on the trial page, the step of the spacing slider from 0 to 1 changes the box by 4.7 (`clear`) and 10.0 (`regular`). Every other step of that slider changes it by 1.2 at most, and the steps of the gap slider from 40 to 0 by 4.6 to 6.5 (`clear`) and 2.5 to 3.7 (`regular`), with none that stands out where the views join.
+Before the glass was fitted to iOS, the glass of a view inside a container with a `spacing` was not the picture the same view draws outside one: 3.9 (`clear`), 8.8 (`regular`) and 2.6 (plain backdrop) on the same measure. With the fitted glass the view alone blurs before the lens, and frosts on a larger layer of its own, as the group's layer does. Six views drawn alone and each in a container with `spacing` 24 now differ by 0.11 to 0.13 (`clear`) and 0.17 to 0.37 (`regular`) in Chrome, over the detail and photo backdrops in both schemes, and by 0.12 to 0.30 in Firefox. The numbers that follow are from before that, when the difference showed as `spacing` went from 0 to more: on the trial page, the step of the spacing slider from 0 to 1 changes the box by 4.7 (`clear`) and 10.0 (`regular`). Every other step of that slider changes it by 1.2 at most, and the steps of the gap slider from 40 to 0 by 4.6 to 6.5 (`clear`) and 2.5 to 3.7 (`regular`), with none that stands out where the views join.
 
 A view is put on whole device pixels of the space its layers are laid out in, as the browser puts a box. So is a view that draws itself: stepped by a tenth of a px, both stay put and then jump by one device pixel.
 
