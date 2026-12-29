@@ -430,6 +430,28 @@ describe('parseShadows and parseColor', () => {
     expect(parseColor('rebeccapurple')).toBeNull();
   });
 
+  it('keeps a colour within what CSS draws', () => {
+    // CSS clamps the alpha and the channels.
+    expect(parseColor('rgba(0, 0, 255, 2)')).toEqual([0, 0, 255, 1]);
+    expect(parseColor('rgb(300, -5, 0)')).toEqual([255, 0, 0, 1]);
+    expect(parseColor('rgb(10 20 30 / 150%)')).toEqual([10, 20, 30, 1]);
+    expect(parseColor('rgba(10, 20, 30, -1)')).toEqual([10, 20, 30, 0]);
+    expect(parseColor('rgb(50%, 0%, 100%)')).toEqual([127.5, 0, 255, 1]);
+  });
+
+  it('reads nothing from what CSS does not take for a colour', () => {
+    // A view on its own shows no tint for these, and neither may a group.
+    expect(parseColor('rgb(10 20 30 40)')).toBeNull();
+    expect(parseColor('rgb(10, 20 30)')).toBeNull();
+    expect(parseColor('rgb(10, 20, 30, 0.5, 1)')).toBeNull();
+    expect(parseColor('rgb(10, 20, 30,)')).toBeNull();
+    expect(parseColor('rgb(10 20 30 / 0.5 / 1)')).toBeNull();
+    expect(parseColor('rgb(10px 20 30)')).toBeNull();
+    expect(parseColor('rgb(10 20)')).toBeNull();
+    expect(parseColor('rgb(1, 2, 3 / 0.5)')).toBeNull();
+    expect(parseColor('rgb(50%, 20, 30)')).toBeNull();
+  });
+
   it.each(Object.entries(GLASS_LOOKS))(
     'reads the whole rim light and shadow of the %s glass',
     (_type, look) => {

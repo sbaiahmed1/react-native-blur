@@ -776,6 +776,9 @@ export function parseShadows(css: string): CssShadow[] {
   return shadows;
 }
 
+/** A number or a percentage, as CSS writes one. */
+const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)(e[+-]?\d+)?%?$/;
+
 /** Reads `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` and `rgba()`. Null for anything else. */
 export function parseColor(css: string): UnionColor | null {
   const value = css.trim().toLowerCase();
@@ -794,23 +797,51 @@ export function parseColor(css: string): UnionColor | null {
   }
   const call = /^rgba?\(([^)]*)\)$/.exec(value)?.[1];
   if (call === undefined) return null;
-  const parts = call.split(/[\s,/]+/).filter(Boolean);
-  if (parts.length < 3 || parts.length > 4) return null;
+  // Only what CSS reads as a colour: three channels with commas between them
+  // and the alpha after a fourth, or with spaces and the alpha after a slash.
+  let channels: string[];
+  let alphaText: string | undefined;
+  if (call.includes(',')) {
+    if (call.includes('/')) return null;
+    const parts = call.split(',').map((part) => part.trim());
+    if (parts.length !== 3 && parts.length !== 4) return null;
+    channels = parts.slice(0, 3);
+    alphaText = parts[3];
+    // Written with commas, the channels are all numbers or all percentages.
+    const percent = channels.filter((part) => part.endsWith('%')).length;
+    if (percent !== 0 && percent !== 3) return null;
+  } else {
+    const sides = call.split('/');
+    if (sides.length > 2) return null;
+    channels = sides[0]!.trim().split(/\s+/);
+    alphaText = sides[1]?.trim();
+  }
+  const texts = alphaText === undefined ? channels : [...channels, alphaText];
+  if (channels.length !== 3 || !texts.every((text) => NUMBER.test(text))) {
+    return null;
+  }
+  const clamp = (amount: number, most: number): number =>
+    Math.min(Math.max(amount, 0), most);
   const channel = (text: string): number =>
-    text.endsWith('%')
-      ? (Number.parseFloat(text) / 100) * 255
-      : Number.parseFloat(text);
-  const alphaText = parts[3];
+    clamp(
+      text.endsWith('%')
+        ? (Number.parseFloat(text) / 100) * 255
+        : Number.parseFloat(text),
+      255
+    );
   const alpha =
     alphaText === undefined
       ? 1
-      : alphaText.endsWith('%')
-        ? Number.parseFloat(alphaText) / 100
-        : Number.parseFloat(alphaText);
+      : clamp(
+          alphaText.endsWith('%')
+            ? Number.parseFloat(alphaText) / 100
+            : Number.parseFloat(alphaText),
+          1
+        );
   const colour: UnionColor = [
-    channel(parts[0]!),
-    channel(parts[1]!),
-    channel(parts[2]!),
+    channel(channels[0]!),
+    channel(channels[1]!),
+    channel(channels[2]!),
     alpha,
   ];
   return colour.every((part) => Number.isFinite(part)) ? colour : null;
