@@ -19,6 +19,10 @@ interface Rect {
 
 class FakeElement {
   nodeType = 1;
+  /** Whether the test wants it to be `position: fixed`. */
+  fixed = false;
+  listeners: Record<string, Array<() => void>> = {};
+  getAnimations?: () => unknown[];
   // An image.
   src = '';
   onload: (() => void) | null = null;
@@ -81,14 +85,23 @@ class FakeElement {
   getAttribute(name: string) {
     return this.attributes[name] ?? null;
   }
-  contains() {
+  contains(other: FakeElement | null): boolean {
+    for (let node = other; node; node = node.parentNode) {
+      if (node === this) return true;
+    }
     return false;
   }
   getBoundingClientRect() {
     return this.rect;
   }
-  addEventListener() {}
-  removeEventListener() {}
+  addEventListener(type: string, listener: () => void) {
+    (this.listeners[type] ??= []).push(listener);
+  }
+  removeEventListener(type: string, listener: () => void) {
+    this.listeners[type] = (this.listeners[type] ?? []).filter(
+      (other) => other !== listener
+    );
+  }
   compareDocumentPosition(other: FakeElement) {
     const siblings = this.parentNode?.children ?? [];
     return siblings.indexOf(other) > siblings.indexOf(this) ? 4 : 2;
@@ -116,7 +129,10 @@ const page = globalThis as unknown as {
   document?: unknown;
   devicePixelRatio?: number;
   MutationObserver?: unknown;
+  ResizeObserver?: unknown;
   getComputedStyle?: unknown;
+  addEventListener?: (type: string, listener: () => void) => void;
+  removeEventListener?: (type: string, listener: () => void) => void;
   requestAnimationFrame: (callback: () => void) => number;
 };
 
@@ -128,8 +144,22 @@ let observers: Array<() => void> = [];
 
 /** Tells the group the page was written to, as a MutationObserver would. */
 const mutate = () => {
-  for (const callback of observers) callback();
+  for (const callback of [...observers]) callback();
 };
+
+/** What the group watches for writes. */
+let observed: FakeElement[] = [];
+
+/** What the group asked to hear of changes of size with. */
+let resizers: Array<() => void> = [];
+
+/** Tells the group something changed size, as a ResizeObserver would. */
+const resize = () => {
+  for (const callback of [...resizers]) callback();
+};
+
+/** What the group listens to on the window. */
+let windowListeners: Record<string, Array<() => void>> = {};
 
 let body: FakeElement;
 let container: FakeElement;
@@ -202,14 +232,35 @@ beforeEach(() => {
   page.devicePixelRatio = 2;
   page.requestAnimationFrame = (callback) => frames.push(callback);
   observers = [];
+  observed = [];
   page.MutationObserver = class {
     constructor(private readonly callback: () => void) {}
-    observe() {
-      observers.push(this.callback);
+    observe(target: FakeElement) {
+      observed.push(target);
+      if (!observers.includes(this.callback)) observers.push(this.callback);
     }
     disconnect() {
       observers = observers.filter((other) => other !== this.callback);
     }
+  };
+  resizers = [];
+  page.ResizeObserver = class {
+    constructor(private readonly callback: () => void) {}
+    observe() {
+      if (!resizers.includes(this.callback)) resizers.push(this.callback);
+    }
+    disconnect() {
+      resizers = resizers.filter((other) => other !== this.callback);
+    }
+  };
+  windowListeners = {};
+  page.addEventListener = (type, listener) => {
+    (windowListeners[type] ??= []).push(listener);
+  };
+  page.removeEventListener = (type, listener) => {
+    windowListeners[type] = (windowListeners[type] ?? []).filter(
+      (other) => other !== listener
+    );
   };
 });
 
@@ -218,6 +269,9 @@ afterEach(() => {
   delete page.document;
   delete page.devicePixelRatio;
   delete page.MutationObserver;
+  delete page.ResizeObserver;
+  delete page.addEventListener;
+  delete page.removeEventListener;
   delete page.getComputedStyle;
   page.requestAnimationFrame = originalFrame;
 });
@@ -512,21 +566,156 @@ describe('GlassGroup', () => {
     expect(filters()).toHaveLength(0);
   });
 
-  it('stops asking for frames once the pieces have been still for a while', async () => {
+  it('stops asking for frames once the pieces have been still, with no timer left', async () => {
     const { group } = mount(24);
     const a = piece(0);
     const b = piece(60);
     group.add(a.token, a.info);
     group.add(b.token, b.info);
     await settle();
+    const measured = jest.spyOn(a.element, 'getBoundingClientRect');
     frame(40);
     expect(frames).toHaveLength(0);
-    // It looks again a few times a second.
-    jest.advanceTimersByTime(300);
+    // Nothing looks again by itself: no timer, no frame, no measuring.
+    expect(jest.getTimerCount()).toBe(0);
+    const before = measured.mock.calls.length;
+    jest.advanceTimersByTime(10_000);
+    expect(frames).toHaveLength(0);
+    expect(measured.mock.calls.length).toBe(before);
+  });
+
+  it('wakes for a write to the page, a change of size, an event and a scroll', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const asleep = () => {
+      frame(40);
+      expect(frames).toHaveLength(0);
+    };
+    asleep();
+
+    // A change of size is drawn at once, as a write to the page is.
+    b.element.rect = { ...b.element.rect, left: 58 };
+    resize();
+    expect(group.clusterOf(a.token)!.layer.width).toBe(110);
     expect(frames).toHaveLength(1);
+    asleep();
+
+    // A transition that starts under the container.
+    expect(container.listeners.transitionrun).toHaveLength(1);
+    container.listeners.transitionrun![0]!();
+    expect(frames).toHaveLength(1);
+    b.element.rect = { ...b.element.rect, left: 56 };
+    frame();
+    expect(group.clusterOf(a.token)!.layer.width).toBe(108);
+    asleep();
+
+    // A scroll of anything wakes it for one frame, in which it measures.
+    b.element.rect = { ...b.element.rect, left: 54 };
+    expect(windowListeners.scroll).toHaveLength(1);
+    windowListeners.scroll![0]!();
+    expect(frames).toHaveLength(1);
+    frame();
+    expect(group.clusterOf(a.token)!.layer.width).toBe(106);
+    asleep();
+    // Nothing had moved: one frame and back to sleep.
+    windowListeners.scroll![0]!();
     frame();
     expect(frames).toHaveLength(0);
   });
+
+  it('stays awake while an animation runs on something a piece is in', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    let running = true;
+    container.getAnimations = () => [
+      // One inside a piece cannot move it, one on the container can.
+      { playState: 'running', effect: { target: new FakeElement() } },
+      {
+        playState: running ? 'running' : 'finished',
+        effect: { target: container },
+      },
+    ];
+    frame(100);
+    expect(frames).toHaveLength(1);
+    running = false;
+    frame(40);
+    expect(frames).toHaveLength(0);
+  });
+
+  it('gives fixed pieces fixed layers, placed in the window', async () => {
+    page.getComputedStyle = (node: FakeElement) => ({
+      position: node.fixed ? 'fixed' : 'static',
+    });
+    container.rect = { left: 0, top: -300, width: 400, height: 2000 };
+    const { group } = mount(24);
+    const a = piece(40);
+    const b = piece(100);
+    for (const item of [a, b]) {
+      item.element.fixed = true;
+      item.element.rect = { ...item.element.rect, top: 100 };
+    }
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const cluster = group.clusterOf(a.token)!;
+    expect(cluster.fixed).toBe(true);
+    // Where the pieces are in the window, whatever the page has scrolled to.
+    expect(cluster.layer).toEqual({ x: 40, y: 100, width: 112, height: 52 });
+
+    // The page scrolls on: the pieces stay, and so do the layers.
+    container.rect = { ...container.rect, top: -700 };
+    windowListeners.scroll![0]!();
+    frame();
+    expect(group.clusterOf(a.token)).toBe(cluster);
+  });
+
+  it('does not merge a fixed piece with one that scrolls', async () => {
+    page.getComputedStyle = (node: FakeElement) => ({
+      position: node.fixed ? 'fixed' : 'static',
+    });
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    a.element.fixed = true;
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    expect(group.clusterOf(a.token)!.layer.width).toBe(52);
+    expect(group.clusterOf(a.token)!.fixed).toBe(true);
+    expect(group.clusterOf(b.token)!.layer.width).toBe(52);
+    expect(group.clusterOf(b.token)!.fixed).toBe(false);
+  });
+
+  it('follows a write to the page around a piece that is drawn through a portal', async () => {
+    const { group } = mount(24);
+    const outside = new FakeElement();
+    body.appendChild(outside);
+    const a = piece(0);
+    const b = piece(60);
+    for (const item of [a, b]) {
+      container.removeChild(item.element);
+      outside.appendChild(item.element);
+    }
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    frame(40);
+    expect(group.clusterOf(a.token)!.layer.width).toBe(112);
+    // The part of the page the pieces are in is watched too.
+    expect(observed).toContain(outside);
+    b.element.rect = { ...b.element.rect, left: 56 };
+    mutate();
+    expect(group.clusterOf(a.token)!.layer.width).toBe(108);
+  });
+
   it('leaves the glass to the views on a page that refuses data: images', async () => {
     const { group, changes } = mount(24);
     const a = piece(0);
