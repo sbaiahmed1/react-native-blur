@@ -445,6 +445,24 @@ describe('mountMirror', () => {
     expect(host.elements).toHaveLength(1);
   });
 
+  it('copies the backdrop at once when it is primed', () => {
+    const tree = scene(page.body);
+    const states: MirrorState[] = [];
+    const mirror = mountMirror(tree.anchor, tree.host, (state) =>
+      states.push(state)
+    )!;
+    mounted.push(mirror);
+    // No frame has run.
+    expect(states).toEqual([]);
+    mirror.prime();
+    expect(states).toEqual(['live']);
+    expect(tree.host.elements[0]!.getAttribute(MIRROR_ATTRIBUTE)).toBe('');
+    // The frame that was waiting finds nothing to do.
+    page.flush();
+    expect(states).toEqual(['live']);
+    expect(tree.host.elements).toHaveLength(1);
+  });
+
   it('makes a lens filter for a smaller copy that blurs first', () => {
     const { mirror } = mount();
     const part = (name: string, attributes: Record<string, string>) =>
