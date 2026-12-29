@@ -5,6 +5,20 @@
  */
 import type { GlassGroup, GlassPieceInfo } from '../glassGroup.web';
 import { GLASS_LOOKS } from '../glassLook';
+import type { GlassTint } from '../glassTint.web';
+import { frostReach, tintAffine } from '../glassTone';
+import type { Rgb } from '../glassTone';
+
+const CLEAR = GLASS_LOOKS.clear.light;
+const REGULAR = GLASS_LOOKS.regular.light;
+
+/** A tint as the glass view hands it to its group. */
+const tintOf = (rgb: Rgb, strength = 1): GlassTint => ({
+  rgb,
+  strength,
+  affine: tintAffine(rgb, strength, CLEAR.tint),
+  flat: [rgb[0] * 255, rgb[1] * 255, rgb[2] * 255, strength],
+});
 
 // Loaded anew for every test: the frame loop and the filters of the page are
 // kept by the modules.
@@ -198,7 +212,8 @@ function filters(): FakeElement[] {
 function piece(
   left: number,
   size = 52,
-  look = GLASS_LOOKS.clear
+  look = CLEAR,
+  tint: GlassTint | null = null
 ): { element: FakeElement; token: object; info: GlassPieceInfo } {
   const element = new FakeElement();
   element.rect = { left, top: 0, width: size, height: size };
@@ -211,8 +226,7 @@ function piece(
       element: element as never,
       shape: { width: size, height: size, radii: [half, half, half, half] },
       look,
-      tint: null,
-      tintStrength: 0,
+      tint,
     },
   };
 }
@@ -321,17 +335,20 @@ describe('GlassGroup', () => {
     expect(changes).toHaveBeenCalledTimes(1);
     expect(group.clusterOf(b.token)).toBeNull();
     const cluster = group.clusterOf(a.token)!;
-    expect(cluster.look).toBe(GLASS_LOOKS.clear);
+    expect(cluster.look).toBe(CLEAR);
     // Both pieces and the room a fillet can take.
     expect(cluster.layer).toEqual({ x: 0, y: 0, width: 112, height: 52 });
     // The backdrop layer is wider by what the blur of the glass needs.
+    expect(cluster.blur).toBe(1.2);
     expect(cluster.backdrop).toEqual({
-      x: -5,
-      y: -5,
-      width: 122,
-      height: 62,
+      x: -3,
+      y: -3,
+      width: 118,
+      height: 58,
     });
-    expect(cluster.around.width).toBeGreaterThan(cluster.layer.width + 40);
+    // Clear glass casts no shadow: only its hairline needs room around it.
+    expect(cluster.around.width).toBeGreaterThan(cluster.layer.width);
+    expect(cluster.around.width).toBeLessThan(cluster.layer.width + 10);
     expect(cluster.mask).toMatch(/^url\(data:image\/png/);
     // Two pixels per px on this screen.
     // The light image goes a margin past the layer, where the shadow's two
@@ -509,7 +526,7 @@ describe('GlassGroup', () => {
   it('does not merge glass of two types', async () => {
     const { group } = mount(24);
     const a = piece(0);
-    const b = piece(56, 52, GLASS_LOOKS.regular);
+    const b = piece(56, 52, REGULAR);
     const c = piece(112);
     group.add(a.token, a.info);
     group.add(b.token, b.info);
@@ -520,6 +537,83 @@ describe('GlassGroup', () => {
     expect(group.clusterOf(b.token)!.layer.width).toBe(52);
     expect(group.clusterOf(b.token)!.look).toBe(GLASS_LOOKS.regular);
     expect(group.clusterOf(c.token)!.layer.width).toBe(52);
+  });
+
+  it('gives frosted glass room for its frost, and the blur of thin glass', async () => {
+    const { group } = mount(24);
+    const a = piece(0, 52, REGULAR);
+    const b = piece(60, 52, REGULAR);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const cluster = group.clusterOf(a.token)!;
+    const reach = frostReach(REGULAR.frost);
+    expect(reach).toBeGreaterThan(20);
+    expect(cluster.backdrop.x).toBe(-reach);
+    expect(cluster.backdrop.width).toBe(112 + 2 * reach);
+    // 52 px pieces are thin glass.
+    expect(cluster.blur).toBe(REGULAR.blur.thin);
+    // Regular glass casts a soft shadow.
+    expect(cluster.around.width).toBeGreaterThan(cluster.layer.width + 40);
+    const [filter] = filters();
+    expect(filter!.children.map((child) => child.name).slice(0, 4)).toEqual([
+      'feImage',
+      'feDisplacementMap',
+      'feGaussianBlur',
+      'feComposite',
+    ]);
+  });
+
+  it('draws one tint on every piece through the lens filter', async () => {
+    const { group } = mount(24);
+    const blue = tintOf([0, 0.5, 1]);
+    const a = piece(0, 52, CLEAR, blue);
+    const b = piece(60, 52, CLEAR, tintOf([0, 0.5, 1]));
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const [tinted] = filters();
+    const values = tinted!.children.at(-1)!.attributes.values!;
+    // A tint at full strength leaves nothing of the red behind the glass.
+    expect(values.split(' ').slice(0, 5).map(Number)[4]).toBe(0);
+
+    // Without a tint the filter only has the glass's own colour.
+    const c = piece(200);
+    const d = piece(260);
+    group.add(c.token, c.info);
+    group.add(d.token, d.info);
+    await settle();
+    const plain = filters().find((filter) => filter !== tinted)!;
+    expect(plain.children.at(-1)!.attributes.values).not.toBe(values);
+    expect(plain.id).not.toBe(tinted!.id);
+  });
+
+  it('draws different tints as flat colours and keeps them out of the filter', async () => {
+    const { group } = mount(24);
+    const a = piece(0, 52, CLEAR, tintOf([1, 0, 0]));
+    const b = piece(60, 52, CLEAR, tintOf([0, 0, 1]));
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const mixed = filters()[0]!.children.at(-1)!.attributes.values;
+
+    const c = piece(200);
+    const d = piece(260);
+    group.add(c.token, c.info);
+    group.add(d.token, d.info);
+    await settle();
+    const plain = filters()[1]!.children.at(-1)!.attributes.values;
+    expect(mixed).toBe(plain);
+    // The canvas over the first shape holds red on the left and blue on the right.
+    const light = group.clusterOf(a.token)!.light;
+    const at = (x: number) => [
+      ...light.data.slice(
+        (52 * light.width + x) * 4,
+        (52 * light.width + x) * 4 + 3
+      ),
+    ];
+    expect(at(52)).toEqual([255, 0, 0]);
+    expect(at(172)).toEqual([0, 0, 255]);
   });
 
   it('merges again when the spacing grows', async () => {

@@ -24,6 +24,7 @@ import type { LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
 import { useGlassRoute } from './glassSupport.web';
 import type { GlassRoute } from './glassSupport.web';
+import type { GlassTint } from './glassTint.web';
 import type { UnionBox } from './glassUnion';
 import { useMaterialScheme } from './useMaterialScheme.web';
 
@@ -141,6 +142,7 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
         <GlassBackdrop
           route={route}
           look={cluster.look}
+          blur={cluster.blur}
           scheme={scheme}
           filterId={cluster.filterId}
           radii={NO_RADII}
@@ -170,25 +172,17 @@ export function useGlassGroupPiece(
   ref: RefObject<unknown>,
   shape: LensShape | null,
   look: GlassLook,
-  tintColor: unknown,
-  tintOpacity: number
+  tint: GlassTint | null
 ): GlassGroupPiece {
   const group = useContext(GlassGroupContext);
   const tokenRef = useRef<object | null>(null);
   tokenRef.current ??= {};
   const token = tokenRef.current;
-  const tint =
-    typeof tintColor === 'string' &&
-    !/^(|clear|transparent)$/i.test(tintColor.trim())
-      ? tintColor
-      : null;
-  const tintStrength =
-    Math.min(Math.max(tintOpacity, 0), 1) * look.tintStrength || 0;
   useEffect(() => {
     const element = ref.current as DomElement | null;
     if (!group || !shape || !element) return undefined;
-    return group.add(token, { element, shape, look, tint, tintStrength });
-  }, [group, ref, token, shape, look, tint, tintStrength]);
+    return group.add(token, { element, shape, look, tint });
+  }, [group, ref, token, shape, look, tint]);
   const merged = useSyncExternalStore(
     group ? group.subscribe : noGroup,
     group ? () => group.isMerged(token) : notMerged,

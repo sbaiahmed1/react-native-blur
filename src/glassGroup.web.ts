@@ -29,13 +29,15 @@ import { lensScale } from './glassLens';
 import type { LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
 import type { GlassRoute } from './glassSupport.web';
+import { cssColor, sameTint } from './glassTint.web';
+import { blurFor, frostReach } from './glassTone';
+import type { GlassTint } from './glassTint.web';
 import { warnOnce } from './warnOnce';
 import {
   CAST_MARGIN,
   MERGE_RADIUS,
   clusterPieces,
   growBox,
-  parseColor,
   parseShadows,
   shadowReach,
   shadowShift,
@@ -51,7 +53,6 @@ import {
 } from './glassUnion';
 import type {
   UnionBox,
-  UnionColor,
   UnionField,
   UnionImage,
   UnionPiece,
@@ -100,15 +101,15 @@ export interface GlassPieceInfo {
   /** The size and corner radii of the piece as laid out. */
   shape: LensShape;
   look: GlassLook;
-  /** `glassTintColor` as CSS, or null for none. */
-  tint: string | null;
-  /** How strongly the tint colours the glass, 0 to 1. */
-  tintStrength: number;
+  /** The piece's tint, or null for none. */
+  tint: GlassTint | null;
 }
 
 /** One merged shape, as its layers are drawn. Boxes are in the px of the first piece's offset parent. */
 export interface GlassCluster {
   look: GlassLook;
+  /** The blur of the shape, a Gaussian sigma in px: that of its thinnest piece. */
+  blur: number;
   /**
    * True when the pieces are `position: fixed`. The layers are fixed as well
    * then, and the boxes are in the px of what fixed boxes are placed in, so
@@ -406,35 +407,6 @@ function imageUrl(image: UnionImage): string | null {
   return target.toDataURL('image/png');
 }
 
-const colours = new Map<string, UnionColor | null>();
-
-/** Any CSS colour as numbers, or null when the browser does not know it. */
-function cssColor(css: string): UnionColor | null {
-  const known = colours.get(css);
-  if (known !== undefined) return known;
-  let colour = parseColor(css);
-  if (!colour) {
-    const target = scratchCanvas();
-    const context = target?.getContext('2d');
-    if (target && context) {
-      target.width = 1;
-      target.height = 1;
-      // An unknown colour leaves the fill style as it was.
-      context.fillStyle = '#010203';
-      context.fillStyle = css;
-      if (context.fillStyle !== '#010203') {
-        context.clearRect(0, 0, 1, 1);
-        context.fillRect(0, 0, 1, 1);
-        const [red, green, blue, alpha] = context.getImageData(0, 0, 1, 1).data;
-        colour = [red ?? 0, green ?? 0, blue ?? 0, (alpha ?? 0) / 255];
-      }
-    }
-  }
-  if (colours.size > 256) colours.clear();
-  colours.set(css, colour);
-  return colour;
-}
-
 const shadowLists = new Map<string, UnionShadow[]>();
 
 /** The inset or the outer shadows of a CSS `box-shadow` value, ready to draw. */
@@ -453,9 +425,34 @@ function shadowsOf(css: string, inset: boolean): UnionShadow[] {
   return list;
 }
 
-/** Every value of a look that changes how a merged shape is drawn. */
-const lookKey = (look: GlassLook): string =>
-  `${look.optics.bezel}_${look.optics.depth}_${look.optics.lean}_${look.dispersion}_${look.blur}_${look.rim}_${look.shadow}`;
+const lookKeys = new WeakMap<GlassLook, string>();
+
+/**
+ * Every value of a look that changes how a merged shape is drawn. A look is
+ * not changed once it is in use: a harness that tries another value puts
+ * another object in its place.
+ */
+function lookKey(look: GlassLook): string {
+  let key = lookKeys.get(look);
+  if (key === undefined) {
+    key = JSON.stringify([
+      look.optics,
+      look.frost,
+      look.tone,
+      look.tint,
+      look.dispersion,
+      look.blur,
+      look.rim,
+      look.shadow,
+    ]);
+    lookKeys.set(look, key);
+  }
+  return key;
+}
+
+/** A tint as numbers for a signature, or one number for none. */
+const tintKey = (tint: GlassTint | null): number[] =>
+  tint ? [...tint.rgb, tint.strength] : [-1];
 
 const images = new Map<
   string,
@@ -1078,8 +1075,7 @@ export class GlassGroup {
         idOf(piece.scope),
         piece.fixed ? idOf(piece.fixedIn) + 1 : 0,
         lookKey(piece.look),
-        piece.tint ?? '',
-        piece.tintStrength
+        ...tintKey(piece.tint)
       );
     }
     const same =
@@ -1163,6 +1159,13 @@ export class GlassGroup {
       scrollTop = origin.scrollTop;
     }
     const look = first.look;
+    // One tint on every piece is drawn by the lens filter, where it follows
+    // what is under it, as it does on a piece alone. Pieces with different
+    // tints get theirs as flat colours, mixed where the pieces join.
+    const shared = first.tint;
+    const uniform = members.every((member) =>
+      sameTint(member.piece.tint, shared)
+    );
     // A browser draws a box on whole device pixels of the space it is laid
     // out in, and so does every box of the layers. The pieces are put on those
     // pixels too: boxes that were each rounded on their own would come apart
@@ -1170,8 +1173,6 @@ export class GlassGroup {
     const onDevice = (value: number): number =>
       Math.round(value * device) / device;
     const placed = members.map((member): UnionPiece => {
-      const colour = member.piece.tint ? cssColor(member.piece.tint) : null;
-      const strength = colour ? colour[3] * member.piece.tintStrength : 0;
       return {
         x: onDevice((member.x - left) / scale + scrollLeft),
         y: onDevice((member.y - top) / scale + scrollTop),
@@ -1184,10 +1185,7 @@ export class GlassGroup {
           number,
         ],
         optics: look.optics,
-        tint:
-          colour && strength > 0
-            ? [colour[0], colour[1], colour[2], strength]
-            : null,
+        tint: uniform ? null : (member.piece.tint?.flat ?? null),
       };
     });
     // The shape is worked out from its own corner, and its layers are put
@@ -1209,6 +1207,7 @@ export class GlassGroup {
       ratio,
       radius,
       lookKey(look),
+      ...(uniform ? tintKey(shared) : [-2]),
       ...pieces.flatMap((piece) => [
         piece.x,
         piece.y,
@@ -1260,10 +1259,17 @@ export class GlassGroup {
     const layer = growBox(extent, 0, cell);
     // Chromium blurs what the lens filter hands it with nothing around it, so
     // the blur thins out toward the edge of the layer. The layer is wider than
-    // the shape by what that takes. The mirror keeps its own blur whole to the
+    // the shape by what that takes, and by what the frost needs to take in
+    // what lies around the glass. The mirror keeps its own blur whole to the
     // edge, and every px of it is a px to copy and filter.
+    const blur = blurFor(
+      look.blur,
+      Math.min(...pieces.map((piece) => Math.min(piece.width, piece.height)))
+    );
     const room =
-      this.route === 'backdrop' ? Math.ceil(BLUR_REACH * look.blur) : 0;
+      this.route === 'backdrop'
+        ? Math.max(Math.ceil(BLUR_REACH * blur), frostReach(look.frost))
+        : 0;
     const backdrop = growBox(layer, room, cell);
     // The shadow is soft: one coarse image around the box of the glass, and
     // next to the glass a fine part drawn with the rim light.
@@ -1291,7 +1297,12 @@ export class GlassGroup {
       `u${shapeKey}_${cell}`,
       () => unionMap(shape(), backdrop),
       lensScale(unionDepth(pieces)),
-      look.dispersion
+      look.dispersion,
+      {
+        frost: look.frost,
+        tone: look.tone,
+        tint: uniform && shared ? shared.affine : null,
+      }
     );
     if (!filter) return null;
     let drawn = images.get(key);
@@ -1326,6 +1337,7 @@ export class GlassGroup {
       final: cell === full[0] && sharp === full[1],
       filter,
       look,
+      blur,
       fixed: first.fixed,
       filterId: filter.id,
       shiftX,
