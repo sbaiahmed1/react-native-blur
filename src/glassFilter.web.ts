@@ -1,7 +1,7 @@
 import { dom, SVG_NS, XLINK_NS } from './glassDom.web';
 import type { DomElement } from './glassDom.web';
-import { fitOptics, lensKey, lensMap } from './glassLens';
-import type { LensOptics, LensShape } from './glassLens';
+import { fitOptics, lensKey, lensMap, lensScale } from './glassLens';
+import type { LensMap, LensOptics, LensShape } from './glassLens';
 
 /** What one lens filter draws. */
 export interface LensFilterSpec {
@@ -17,12 +17,11 @@ export interface LensFilterSpec {
 const MAP_CACHE_SIZE = 48;
 const mapUrls = new Map<string, string>();
 
-/** The displacement map of a shape as a PNG data URL, or null where a canvas cannot draw it. */
-export function lensMapUrl(
-  shape: LensShape,
-  optics: LensOptics
-): string | null {
-  const key = lensKey(shape, optics);
+/**
+ * A displacement map as a PNG data URL, drawn once per `key` and then cached.
+ * Null where a canvas cannot draw it.
+ */
+export function mapUrl(key: string, draw: () => LensMap): string | null {
   const cached = mapUrls.get(key);
   if (cached !== undefined) {
     // Keep the most recently used maps.
@@ -32,7 +31,7 @@ export function lensMapUrl(
   }
   const document = dom.document;
   if (!document) return null;
-  const map = lensMap(shape, optics);
+  const map = draw();
   const canvas = document.createElement('canvas');
   canvas.width = map.width;
   canvas.height = map.height;
@@ -48,6 +47,14 @@ export function lensMapUrl(
     if (oldest !== undefined) mapUrls.delete(oldest);
   }
   return url;
+}
+
+/** The displacement map of a rounded rectangle as a PNG data URL, or null where a canvas cannot draw it. */
+export function lensMapUrl(
+  shape: LensShape,
+  optics: LensOptics
+): string | null {
+  return mapUrl(lensKey(shape, optics), () => lensMap(shape, optics));
 }
 
 let host: DomElement | null = null;
@@ -99,7 +106,7 @@ const CHANNEL: Record<'r' | 'g' | 'b', string> = {
 function buildFilter(
   parent: DomElement,
   id: string,
-  mapUrl: string,
+  mapHref: string,
   scale: number,
   dispersion: number
 ): DomElement {
@@ -114,7 +121,7 @@ function buildFilter(
     'color-interpolation-filters': 'sRGB',
   });
   node(filter, 'feImage', {
-    href: mapUrl,
+    href: mapHref,
     preserveAspectRatio: 'none',
     result: 'map',
   });
@@ -171,36 +178,32 @@ export interface LensFilterHandle {
   release(): void;
 }
 
-function specKey(spec: LensFilterSpec, optics: LensOptics): string {
-  return `${lensKey(spec.shape, optics)}_${spec.dispersion}`;
-}
-
 /**
- * Adds the lens filter for `spec` to the page, or reuses the one already
- * there. Returns null where the page cannot hold it (no document, no canvas).
+ * Adds a lens filter that reads the displacement map `draw` returns, or reuses
+ * the one already in the page under `key`. `scale` is the map's
+ * feDisplacementMap scale (`LensMap.scale`). Any outline can be a lens this
+ * way, such as several pieces of glass merged into one. Returns null where the
+ * page cannot hold the filter (no document, no canvas).
  */
-export function acquireLensFilter(
-  spec: LensFilterSpec
+export function acquireMapFilter(
+  key: string,
+  draw: () => LensMap,
+  scale: number,
+  dispersion: number
 ): LensFilterHandle | null {
-  if (spec.shape.width < 1 || spec.shape.height < 1) return null;
-  const optics = fitOptics(spec.shape, spec.optics);
-  const key = specKey(spec, optics);
-  const id = `rnblur-lens-${key.replace(/[^\w-]/g, 'p')}`;
-  let entry = filters.get(key);
+  const filterKey = `${key}_${dispersion}`;
+  const id = `rnblur-lens-${filterKey.replace(/[^\w-]/g, 'p')}`;
+  let entry = filters.get(filterKey);
   if (!entry || !entry.element.parentNode) {
     const parent = filterHost();
     if (!parent) return null;
-    const mapUrl = lensMapUrl(spec.shape, optics);
-    if (mapUrl === null) return null;
-    const scale = lensMap(
-      { width: 1, height: 1, radii: [0, 0, 0, 0] },
-      optics
-    ).scale;
+    const url = mapUrl(key, draw);
+    if (url === null) return null;
     entry = {
-      element: buildFilter(parent, id, mapUrl, scale, spec.dispersion),
+      element: buildFilter(parent, id, url, scale, dispersion),
       users: 0,
     };
-    filters.set(key, entry);
+    filters.set(filterKey, entry);
   }
   entry.users += 1;
   const held = entry;
@@ -213,7 +216,24 @@ export function acquireLensFilter(
       held.users -= 1;
       if (held.users > 0) return;
       held.element.parentNode?.removeChild(held.element);
-      if (filters.get(key) === held) filters.delete(key);
+      if (filters.get(filterKey) === held) filters.delete(filterKey);
     },
   };
+}
+
+/**
+ * Adds the lens filter for a rounded rectangle of glass to the page, or reuses
+ * the one already there. Returns null where the page cannot hold it.
+ */
+export function acquireLensFilter(
+  spec: LensFilterSpec
+): LensFilterHandle | null {
+  if (spec.shape.width < 1 || spec.shape.height < 1) return null;
+  const optics = fitOptics(spec.shape, spec.optics);
+  return acquireMapFilter(
+    lensKey(spec.shape, optics),
+    () => lensMap(spec.shape, optics),
+    lensScale(optics.depth),
+    spec.dispersion
+  );
 }

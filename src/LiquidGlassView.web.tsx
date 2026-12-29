@@ -1,24 +1,13 @@
 import React, { forwardRef, memo, useCallback, useMemo, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { LiquidGlassViewProps } from './LiquidGlassView';
-import { FALLBACK_BLUR_AMOUNT, getFallbackOverlayColor } from './colorUtils';
+import { getFallbackOverlayColor } from './colorUtils';
+import { GlassBackdrop } from './GlassBackdrop.web';
+import { GLASS_LOOKS } from './glassLook';
 import { useGlassRoute } from './glassSupport.web';
-import {
-  GLASS_DROP_SHADOW,
-  GLASS_LOOKS,
-  GLASS_PRESS_SCALE,
-  GLASS_RIM_SHADOW,
-  useGlassPress,
-  useGlassShape,
-  useLensFilter,
-} from './glassView.web';
-import { materialFor } from './materials';
+import { useGlassPress, useGlassShape, useLensFilter } from './glassView.web';
 import { useMaterialScheme } from './useMaterialScheme.web';
-import {
-  blurLayerStyle,
-  useBackdropFilterSupport,
-  useCornerRadii,
-} from './webBlurUtils';
+import { useCornerRadii } from './webBlurUtils';
 import type { WebBlurStyle } from './webBlurUtils';
 
 export type { LiquidGlassViewProps } from './LiquidGlassView';
@@ -33,9 +22,6 @@ type GlassStyle = WebBlurStyle & {
   transitionDuration?: string;
   transitionTimingFunction?: string;
 };
-
-/** How strongly `glassTintColor` colours the glass at `glassOpacity` 1. */
-const TINT_STRENGTH = 0.55;
 
 const isClearTint = (tint: unknown): boolean => {
   if (tint == null) return true;
@@ -79,7 +65,6 @@ const LiquidGlassViewComponent = forwardRef<
   ) => {
     const route = useGlassRoute();
     const lens = route !== 'none';
-    const hasBackdropFilter = useBackdropFilterSupport();
     const scheme = useMaterialScheme();
     const radii = useCornerRadii(style);
     const radiiKey = JSON.stringify(radii);
@@ -99,27 +84,6 @@ const LiquidGlassViewComponent = forwardRef<
     const filterId = useLensFilter(lens ? shape : null, look);
     const pressed = useGlassPress(hostRef, lens && isInteractive);
 
-    const backdropStyle = useMemo(() => {
-      let layer: WebBlurStyle;
-      if (lens) {
-        const blur = `blur(${look.blur}px) saturate(${look.saturation})`;
-        const filter = filterId ? `url(#${filterId}) ${blur}` : blur;
-        layer = {
-          backgroundColor: look.veil[scheme],
-          backdropFilter: filter,
-          WebkitBackdropFilter: filter,
-        };
-      } else {
-        // The fallback: a strong "regular" blur, as on Android and older iOS.
-        layer = blurLayerStyle(
-          materialFor('regular', scheme),
-          FALLBACK_BLUR_AMOUNT,
-          hasBackdropFilter
-        );
-      }
-      return [StyleSheet.absoluteFill, styles.layer, layer, radii];
-    }, [lens, look, filterId, scheme, hasBackdropFilter, radii]);
-
     const tintStyle = useMemo(() => {
       if (!lens) {
         const overlay = getFallbackOverlayColor(glassTintColor, glassOpacity);
@@ -132,7 +96,8 @@ const LiquidGlassViewComponent = forwardRef<
         ];
       }
       if (isClearTint(glassTintColor)) return null;
-      const opacity = Math.min(Math.max(glassOpacity, 0), 1) * TINT_STRENGTH;
+      const opacity =
+        Math.min(Math.max(glassOpacity, 0), 1) * look.tintStrength;
       if (!(opacity > 0)) return null;
       return [
         StyleSheet.absoluteFill,
@@ -140,32 +105,30 @@ const LiquidGlassViewComponent = forwardRef<
         { backgroundColor: glassTintColor, opacity },
         radii,
       ];
-    }, [lens, glassTintColor, glassOpacity, radii]);
+    }, [lens, look, glassTintColor, glassOpacity, radii]);
 
     const rimStyle = useMemo(() => {
       if (!lens) return null;
       const light: GlassStyle = {
-        boxShadow: GLASS_RIM_SHADOW,
-        backgroundImage: pressed
-          ? 'radial-gradient(circle at var(--rnblur-press-x, 50%) var(--rnblur-press-y, 50%), rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0) 65%)'
-          : undefined,
+        boxShadow: look.rim,
+        backgroundImage: pressed ? look.pressLight : undefined,
       };
       return [StyleSheet.absoluteFill, styles.layer, light, radii];
-    }, [lens, pressed, radii]);
+    }, [lens, look, pressed, radii]);
 
     const hostStyle = useMemo((): GlassStyle | null => {
       if (!lens) return null;
       return {
-        boxShadow: GLASS_DROP_SHADOW,
+        boxShadow: look.shadow,
         // The CSS `scale` property, so a `transform` in `style` still applies.
-        scale: pressed ? String(GLASS_PRESS_SCALE) : undefined,
+        scale: pressed ? String(look.pressScale) : undefined,
         transitionProperty: isInteractive ? 'scale' : undefined,
         transitionDuration: isInteractive ? '160ms' : undefined,
         transitionTimingFunction: isInteractive
           ? 'cubic-bezier(0.2, 0.8, 0.2, 1)'
           : undefined,
       };
-    }, [lens, pressed, isInteractive]);
+    }, [lens, look, pressed, isInteractive]);
 
     return (
       <View
@@ -177,7 +140,13 @@ const LiquidGlassViewComponent = forwardRef<
             and children on top: sibling paint order handles the stacking. The
             three layers keep their places so children never remount when the
             lens takes over from the fallback. */}
-        <View style={backdropStyle} />
+        <GlassBackdrop
+          route={route}
+          look={look}
+          scheme={scheme}
+          filterId={filterId}
+          radii={radii}
+        />
         {tintStyle ? <View style={tintStyle} /> : null}
         {rimStyle ? <View style={rimStyle} /> : null}
         {children}

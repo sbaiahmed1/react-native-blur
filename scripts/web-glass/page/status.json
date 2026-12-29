@@ -1,6 +1,6 @@
 {
   "updated": "29 December 2026",
-  "stage": "first version: the lens runs in Chromium",
+  "stage": "first version: the lens runs in Chromium; five agents are on Safari and Firefox, merging, progressive blur, the iOS reference and frame time",
   "browsers": [
     "Chrome 159",
     "Safari 27.3 (iPhone simulator)",
@@ -129,9 +129,9 @@
   ],
   "asks": [
     {
-      "title": "iOS 26 reference captures",
-      "ask": "Put screenshots of the example app's glass screens from a real iOS 26 device in a folder outside the repository, and tell me the path.",
-      "why": "They are the held-out score. Only a separate grader will open them, so the agents doing the work never see them. This Mac has iOS 27 simulators only, which I use as a stand-in while building."
+      "title": "A real iOS 26 phone, if you want that score",
+      "ask": "Nothing is needed to keep going. If the score must be against iOS 26 itself, capture the calibration scenes on an iOS 26 phone when I send them, or let me use the iPhone on iOS 26.3 that is paired with this Mac.",
+      "why": "You told me to use the iOS example app as the reference, so the fit runs against it on an iOS 27.3 simulator, the only iOS this Mac can run. A separate grader will score held-out scenes that the working agents never see."
     },
     {
       "title": "Which browsers must get real glass",
@@ -154,6 +154,7 @@
     "Done: isLiquidGlassAvailable() returns true where the lens runs, and false elsewhere and during server rendering.",
     "Not done: Safari and Firefox still draw the 7.0.0 blur.",
     "Not done: nothing is fitted to iOS yet. Every number in the lens was set by eye.",
-    "Not done: merging, the progressive blur curve, the docs pages, and the frame-time measurement."
+    "Not done: merging, the progressive blur curve, the docs pages, and the frame-time measurement.",
+    "In progress: reference captures of the iOS example app and a scorer, a route for Safari and Firefox, merging in LiquidGlassContainer, the progressive blur curve, and a scroll frame-time test."
   ]
 }
