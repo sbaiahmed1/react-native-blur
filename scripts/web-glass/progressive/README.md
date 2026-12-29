@@ -20,7 +20,15 @@ The captures of iOS 27.3 (iPhone 17 simulator, 29 December 2026) read `K` = 1.91
 - The filter's kernel is not a Gaussian. Its tails are heavier, so a fit over a wider window reads a larger sigma: about 1.98 per unit over the full width of a 360 pt view.
 - iOS itself is 1.5 pt off the smooth curve at single rows at amount 20, and 2.5 pt at 48 and 80. It mixes levels of blur, as the web does. The mean gap is 0.1 to 0.5 pt.
 
-The plateau of amounts 48 and 80 is wider than the 360 pt views of the captures, so their strongest rows cannot be read. The rows that fit follow 1.91 at every amount, with no sign of a cap.
+### Past 110 pt of sigma
+
+An edge wider than about 51 pt of sigma does not fit inside the 360 pt views of the captures, and the fit above cannot read it. The rows that do fit follow 1.91 at every amount.
+
+`fitWideEdge` in `sigma.mjs` reads the wider rows. It holds the two levels at what they are known to be (white, and the tint over black times the mask), and fits the profile of a blur that leaves what is past the border out, which is what iOS does with `inputNormalizeEdges` and what Safari does. `probe.mjs safari` checks it on blurs of a known sigma in a view 360 px across: it reads 60.3, 90.1, 106.7, 128.7 and 161.8 for 60, 90, 107, 130 and 153 px.
+
+On the captures of amount 80 it reads 1.01 to 1.08 times the curve under 110 pt, as the wider window reads the heavier tails, and then less: 0.94 to 1.02 times from 110 to 130 pt, and 0.91 to 0.95 times past 130 pt. The strongest row reads 139.5 pt where the curve has 152. Both curves agree, row by row. The captures of amount 48 stay under 92 pt, and their strongest rows have a misfit of 4%, so they say nothing here.
+
+So above 110 pt, a `blurAmount` of 58, the curve is not confirmed: either iOS draws up to 8% less than `1.91 x blurAmount x mask`, or that fit, which sees 1.2 sigma each side of the edge there, reads the iOS kernel low. A capture with a plateau (`startOffset`) in a view six sigma across would settle it. Until then the web follows the curve.
 
 ## How the blur is measured
 
@@ -49,7 +57,8 @@ The stack cannot be the same CSS in every engine. `node probe.mjs <engine>` meas
 | --- | --- | --- | --- |
 | Two stacked blurs a and b | About 3% over the root of the sum of squares: `sigma^2 = a^2 + b^2 + 0.1 a b`. | The root of the sum of squares. | As Chrome, to the pixel. |
 | A layer under a mask of alpha m | Shows the share m. | Shows the share m. | Shows the share m^2.07: the mask is applied twice. |
-| Largest blur of one layer | No limit found up to 320 device px. | No limit found up to 200 px. | 100 device px of sigma. |
+| Largest blur of one `blur()` function | No limit found up to 320 device px. | No limit found up to 200 px. | 100 device px of sigma. |
+| Two `blur()` functions in one `backdrop-filter` | Compound, 1.2% over the root of the sum of squares. | Draw no blur at all. | Compound as two stacked layers do, past the limit of one. |
 | Past the border of the element | Mirrors the backdrop. | Reads nothing, and spreads the weight over what is inside. | Mirrors the backdrop. |
 | One blur against what was asked | 0 to 1.3% over. From a power of two of device px up to 1.125 times it (16 to 18, 32 to 36, up to 256 to 288) it draws 5 to 11% less. | 0 to 3% under, 1.3% on average. | 0.7% under to 1.6% over. |
 
@@ -88,23 +97,34 @@ Worst gap from the iOS curve along the whole fade, in px, with the view 400 px l
 | amount 10, smooth | 1.1 | 0.3 | 0.9 | 0.4 | 1.9 | 0.8 | 4 |
 | amount 20, easeIn | 2.4 | 0.4 | 2.2 | 0.2 | 4.0 | 1.0 | 5 |
 | amount 20, smooth | 2.1 | 0.6 | 1.4 | 0.3 | 3.8 | 1.5 | 5 |
-| amount 48, easeIn | 6.0 | 0.9 | 5.6 | 1.1 | 20.1 | 5.5 | 6, Firefox 9 |
-| amount 48, smooth | 8.8 | 1.4 | 3.6 | 0.8 | 22.1 | 2.1 | 6, Firefox 8 |
-| amount 80, easeIn | 56.0 | 1.1 | 59.4 | 0.7 | 61.1 | 16.9 | 7, Firefox 9 |
-| amount 80, smooth | 56.7 | 3.2 | 59.9 | 2.6 | 62.5 | 2.3 | 7, Firefox 8 |
-| amount 100, easeIn | 92.4 | 0.9 | 97.3 | 2.0 | 95.6 | 44.6 | 7, Firefox 9 |
+| amount 48, easeIn | 6.0 | 0.9 | 5.6 | 1.1 | 20.1 | 1.8 | 6 |
+| amount 48, smooth | 8.8 | 1.4 | 3.6 | 0.8 | 22.1 | 2.3 | 6 |
+| amount 80, easeIn | 56.0 | 1.1 | 59.4 | 0.7 | 61.1 | 6.5 | 7 |
+| amount 80, smooth | 56.7 | 3.2 | 59.9 | 2.6 | 62.5 | 3.6 | 7 |
+| amount 100, easeIn | 92.4 | 0.9 | 97.3 | 2.0 | 95.6 | 6.7 | 7 |
 | amount 20, easeIn, left | 2.4 | 0.4 | 2.3 | 0.3 | 4.0 | 1.0 | 5 |
 | amount 20, easeIn, bottom, offset 0.3 | 2.2 | 0.5 | 2.3 | 0.5 | 4.1 | 1.1 | 5 |
 | amount 20, easeIn, center | 2.9 | 1.0 | 4.4 | 0.3 | 5.6 | 1.1 | 5 |
 | amount 20, easeIn, top and bottom, offset 0.1 | 2.7 | 0.5 | 2.2 | 0.6 | 4.9 | 0.8 | 5 |
 | amount 20, smooth, center | 2.0 | 0.8 | 3.1 | 0.5 | 3.9 | 0.9 | 5 |
-| amount 80, easeIn, right, offset 0.3 | 55.7 | 2.4 | 59.2 | 2.7 | 61.4 | 12.7 | 7, Firefox 9 |
+| amount 80, easeIn, right, offset 0.3 | 55.7 | 2.4 | 59.2 | 2.7 | 61.4 | 8.3 | 7 |
 
-Firefox ran in a window, at 2 image px per CSS px up to amount 48 and at 1 above. Its one-layer limit of 100 device px is where its gaps come from: all of them are at the strongest 1 to 10% of the view, which reads low. Chrome ran headless on the GPU, Safari on the iPhone Air simulator.
+Chrome ran headless on the GPU, Safari on the iPhone Air simulator, and Firefox in a window, at 2 image px per CSS px up to amount 48 and at 1 above. In Firefox the strongest layer is a chain of 2 or 3 `blur()` functions from amount 48 up. At 1 image px per CSS px a chain of two blurs of 98 px compounds as the root of the sum of squares and not 2% over it, so the stack reads 2 to 4% low there, which is where its gaps at 80 and 100 come from.
 
-The same view at other lengths (`lengths` set), after: 0.2 to 0.6 px at amounts 10 and 20 from 120 to 800 px long in Chrome and Safari, and 0.5 to 1.5 px at amount 48. Before the stack knew its length, the old one read 5.6 to 7.2 px off at amount 48.
+These are gaps from the curve, which amounts past 58 have not confirmed on iOS (see above).
 
-Against the native captures, row by row, in views of the same size (`compare-native.mjs`): at amounts 10 and 20 the web is within 0.4 to 1.7 px of the capture at its worst row and 0.1 to 0.4 px on average, in Chrome and Safari. Those worst rows are where iOS itself is furthest from the curve.
+The same view at other lengths (`lengths` set), after: 0.2 to 0.6 px at amounts 10 and 20 from 120 to 800 px long in Chrome and Safari, and 0.5 to 1.5 px at amount 48. Firefox reads 0.3 to 1.6 px and 1.7 to 2.6 px. The old stack read 5.6 to 7.2 px off at amount 48 at every length.
+
+Against the native captures, row by row, in views of the same size and over the rows that fit in them (`compare-native.mjs`):
+
+| Captures | Chrome worst row | mean | Safari worst row | mean | Firefox worst row | mean | iOS from its own curve, worst row |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| amount 10, two captures | 0.6 | 0.1 to 0.2 | 0.5 | 0.1 | 0.8 | 0.1 to 0.2 | 0.5 |
+| amount 20, six captures | 1.4 | 0.2 to 0.4 | 1.7 | 0.2 to 0.4 | 1.8 | 0.2 to 0.4 | 1.6 |
+| amount 48, three captures | 3.2 | 0.3 to 1.0 | 3.5 | 0.3 to 1.0 | 3.2 | 0.4 to 0.9 | 3.2 |
+| amount 80, two captures | 3.3 | 0.3 to 0.5 | 2.6 | 0.2 to 0.5 | 2.1 | 0.3 to 0.6 | 2.5 |
+
+The worst rows are where iOS itself is furthest from its curve: it mixes levels of blur, and reads up to that far off at single rows. The old stack was up to 4.1 px off at its worst row at amounts 10 and 20, and 18 to 22 px at 80. No capture has one of the two center directions, so those are checked against the curve only.
 
 ## Frame time
 
@@ -118,6 +138,6 @@ Against the native captures, row by row, in views of the same size (`compare-nat
 | 48 | 5 | 6 | 57.7 ms | 61.0 ms |
 | 80 | 5 | 7 | 55.8 ms | 70.2 ms |
 
-That is about 0.15 ms of GPU time a layer for one header. A stronger blur costs more a layer than a weak one. Working the stack out takes 0.2 to 3 ms on the main thread, once when the view is laid out and again when its size changes by 8 px or more.
+That is about 0.15 ms of GPU time a layer for one header. Only Chrome was timed: Safari runs on a simulator here, whose GPU is the Mac's, and Firefox was not timed. A stronger blur costs more a layer than a weak one. Working the stack out takes 0.2 to 3 ms on the main thread, once when the view is laid out and again when its size changes by 8 px or more.
 
 Fewer layers were tried in the model. A level ratio of 4 in place of 2 halves the count and reads right at each level. Between two levels the edge is then a mix of a sharp and a soft one: its misfit goes from 0.6% to 1.9%, and a fit over 3.5 sigma and one over a wide window, which are 5% apart at a ratio of 2, are 30% apart. With levels that halve down to 2.4 px and no weakest level of 1.4 px, the last 15% of the fade reads up to 1.3 px off at amount 80.

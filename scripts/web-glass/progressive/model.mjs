@@ -108,7 +108,7 @@ function blurRows(weights, sigma, edge) {
 }
 
 /**
- * Draws `layers` ({ radius, stops }, in paint order) over a view `length` px
+ * Draws `layers` ({ radius, repeat, stops }, in paint order) over a view `length` px
  * long and returns, for each row, the parts it is made of: [{ sigma, weight }].
  * `rowStep` is the row height in px. `devicePixelRatio` only matters to an
  * engine with a `maxRadius`.
@@ -122,11 +122,17 @@ export function simulate(
   const rows = Math.max(1, Math.round(length / rowStep));
   let parts = [{ sigma: 0, weights: new Float64Array(rows).fill(1) }];
   for (const layer of layers) {
-    let radius =
+    // One blur() function of the layer, then the chain of them, which compounds as layers do.
+    let each =
       Math.min(layer.radius, engine.maxRadius / devicePixelRatio) *
       engine.drawn;
-    if (engine.dips)
-      radius = dipped(radius * devicePixelRatio) / devicePixelRatio;
+    if (engine.dips) each = dipped(each * devicePixelRatio) / devicePixelRatio;
+    let radius = 0;
+    for (let i = 0; i < (layer.repeat ?? 1); i++) {
+      radius = Math.sqrt(
+        radius ** 2 + each ** 2 + engine.compound * radius * each
+      );
+    }
     const alpha = new Float64Array(rows);
     for (let i = 0; i < rows; i++) {
       alpha[i] = maskAlpha(layer.stops, (i + 0.5) / rows) ** engine.maskPower;

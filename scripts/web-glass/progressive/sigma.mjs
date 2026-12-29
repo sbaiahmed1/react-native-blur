@@ -260,6 +260,46 @@ export function fitEdge(xs, vs, maxHalf, { centred = false } = {}) {
   return result;
 }
 
+/**
+ * The sigma of an edge wider than its view, which fitEdge cannot read: the
+ * two levels are held at `lo` and `hi`, and the profile is that of a blur that
+ * leaves what is past the borders of the view out, as iOS and Safari do. `xs`
+ * are in px from the edge, and the view reaches `half` each side of it.
+ * Returns the sigma and the misfit as a share of the step.
+ */
+export function fitWideEdge(xs, vs, half, lo, hi) {
+  const cumulative = (z) => blurredStep(z, 1);
+  const errorOf = (sigma) => {
+    let error = 0;
+    for (let k = 0; k < xs.length; k++) {
+      const x = xs[k];
+      const inside =
+        cumulative((half - x) / sigma) - cumulative((-half - x) / sigma);
+      const light = cumulative((half - x) / sigma) - cumulative(-x / sigma);
+      const gap = vs[k] - (lo + ((hi - lo) * light) / inside);
+      error += gap * gap;
+    }
+    return error;
+  };
+  const bottom = Math.log(2);
+  const top = Math.log(8 * half);
+  let best = bottom;
+  let bestError = Infinity;
+  for (let k = 0; k <= 60; k++) {
+    const s = bottom + ((top - bottom) * k) / 60;
+    const error = errorOf(Math.exp(s));
+    if (error < bestError) [best, bestError] = [s, error];
+  }
+  const width = (top - bottom) / 60;
+  const sigma = Math.exp(
+    goldenMin((s) => errorOf(Math.exp(s)), best - width, best + width, 22)
+  );
+  return {
+    sigma,
+    rms: Math.sqrt(errorOf(sigma) / xs.length) / Math.abs(hi - lo),
+  };
+}
+
 /** The mean of the three colour channels along one line across the fade. */
 function profileAt(image, located, scene, along) {
   const { horizontal, width, height } = sceneSize(scene);

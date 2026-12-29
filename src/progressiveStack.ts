@@ -13,7 +13,8 @@ import type {
 /**
  * Gaussian sigma in px at the plateau per unit of `blurAmount`. Native
  * captures of iOS 27.3 read 1.91 pt at amounts 10 to 80, with the edge fit of
- * scripts/web-glass/progressive/sigma.mjs. iOS has no cap, so neither has the web.
+ * scripts/web-glass/progressive/sigma.mjs, in every row up to 110 pt of sigma.
+ * The Swift source sets no cap on the radius, so the web has none either.
  */
 export const PROGRESSIVE_SIGMA_PER_AMOUNT = 1.91;
 
@@ -29,8 +30,15 @@ export const PROGRESSIVE_HALVING_FLOOR = 6.4;
  */
 export const PROGRESSIVE_FLOOR_SIGMA = 1.4;
 
-/** More layers than this are not drawn. Only Firefox gets here, past its blur limit. */
+/** More layers than this are not drawn. */
 export const PROGRESSIVE_MAX_LAYERS = 12;
+
+/**
+ * The most blur() functions one layer chains. Firefox draws no more than 100
+ * device px of sigma for one function, and a chain of them in one
+ * backdrop-filter compounds past that.
+ */
+export const PROGRESSIVE_MAX_CHAIN = 8;
 
 /** The browser engine, for the three ways the engines draw stacked backdrop-filters differently. */
 export type ProgressiveEngine = 'blink' | 'webkit' | 'gecko';
@@ -46,7 +54,7 @@ interface EngineTraits {
   readonly compound: number;
   /** The blurred share of a layer is its mask alpha raised to this power. */
   readonly maskPower: number;
-  /** The largest sigma one layer draws, in device px. */
+  /** The largest sigma one blur() function draws, in device px. */
   readonly maxDeviceRadius: number;
   /** The sigma a blur() draws over the sigma it is given. */
   readonly drawn: number;
@@ -61,8 +69,9 @@ interface EngineTraits {
 //    sum of squares and mirror the backdrop at the border of the element.
 //  - Chrome draws 5 to 11% less blur than asked from a power of two of device
 //    px up to 1.125 times it (16 to 18, 32 to 36, and so on).
-//  - Firefox applies the mask of a backdrop-filter element twice, and stops
-//    blurring at 100 device px.
+//  - Firefox applies the mask of a backdrop-filter element twice, and one
+//    blur() function stops at 100 device px. Functions chained in one
+//    backdrop-filter compound as stacked layers do.
 //  - Safari draws about 1.3% less blur than asked, and leaves what is past the
 //    border out of the blur.
 const ENGINE_TRAITS: Record<ProgressiveEngine, EngineTraits> = {
@@ -113,9 +122,13 @@ function pastDip(radius: number): number {
 /** A stop of a mask along the view: position 0 at the top or left and 1 at the other side, and the alpha there. */
 export type MaskStop = readonly [position: number, alpha: number];
 
-/** One layer of the stack: its backdrop blur radius in px and its mask. */
+/**
+ * One layer of the stack: its backdrop-filter is `repeat` blur() functions of
+ * `radius` px each, and `stops` is its mask.
+ */
 export interface ProgressiveStackLayer {
   radius: number;
+  repeat: number;
   stops: MaskStop[];
 }
 
@@ -401,11 +414,30 @@ export function solveProgressiveStack(
       ? options.devicePixelRatio
       : 1;
   const maxRadius = traits.maxDeviceRadius / ratio;
-  // The radius the engine draws exactly, at or over the one asked for.
+  // The sigma of `count` chained blurs of 1 px, which compound as layers do.
+  const chained = (count: number): number => {
+    let sigma = 0;
+    for (let i = 0; i < count; i++) {
+      sigma = Math.sqrt(sigma * sigma + 1 + traits.compound * sigma);
+    }
+    return sigma;
+  };
+  // The fewest chained blur() functions that draw `radius`, each within the engine's limit.
+  const chainFor = (radius: number): number => {
+    let count = 1;
+    while (
+      count < PROGRESSIVE_MAX_CHAIN &&
+      radius > maxRadius * chained(count)
+    ) {
+      count++;
+    }
+    return count;
+  };
+  // The radius the engine draws exactly, at or over the one asked for and within what a chain reaches.
   const drawable = (radius: number): number =>
     Math.min(
       traits.dipsAbovePowersOfTwo ? pastDip(radius * ratio) / ratio : radius,
-      maxRadius
+      maxRadius * chained(PROGRESSIVE_MAX_CHAIN)
     );
   const length =
     options.length && options.length > 0 ? options.length : undefined;
@@ -519,8 +551,10 @@ export function solveProgressiveStack(
     }
     reads = nextReads;
     variance = nextVariance;
+    const repeat = chainFor(radius);
     layers.push({
-      radius: radius / traits.drawn,
+      radius: radius / chained(repeat) / traits.drawn,
+      repeat,
       stops: simplifyStops(stops, STOP_TOLERANCE),
     });
   }

@@ -90,19 +90,23 @@ function Blur() {
         : [{ r: scene.sigma, m: scene.mask }];
     return (
       <div style={{ ...fill, overflow: 'hidden' }}>
-        {layers.map((layer, index) => (
-          <div
-            key={index}
-            style={{
-              ...fill,
-              pointerEvents: 'none',
-              backdropFilter: `blur(${layer.r}px)`,
-              WebkitBackdropFilter: `blur(${layer.r}px)`,
-              maskImage: layer.m,
-              WebkitMaskImage: layer.m,
-            }}
-          />
-        ))}
+        {layers.map((layer, index) => {
+          const filter = scene.filter ?? `blur(${layer.r}px)`;
+          return (
+            <div
+              key={index}
+              style={{
+                ...fill,
+                pointerEvents: 'none',
+                ...(scene.fill
+                  ? { background: scene.fill }
+                  : { backdropFilter: filter, WebkitBackdropFilter: filter }),
+                maskImage: layer.m,
+                WebkitMaskImage: layer.m,
+              }}
+            />
+          );
+        })}
       </div>
     );
   }

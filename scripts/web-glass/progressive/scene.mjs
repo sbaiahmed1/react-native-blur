@@ -41,6 +41,10 @@ export const DEFAULTS = {
   band: 0,
   /** plain: a CSS mask-image for the one layer. */
   mask: undefined,
+  /** plain: a backdrop-filter value in place of blur(sigma), such as two blur() functions. */
+  filter: undefined,
+  /** plain: a CSS colour the layer is filled with in place of its backdrop-filter, to read what a mask does to plain content. */
+  fill: undefined,
   /** stack: [{ r, m }] with a radius in px and a CSS mask-image. */
   layers: [],
   /** Layout viewport width for the viewport meta tag, 0 for the device width. */

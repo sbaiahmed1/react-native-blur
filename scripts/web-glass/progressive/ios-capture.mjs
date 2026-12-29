@@ -7,9 +7,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { SIGMA_PER_AMOUNT, iosSigma } from './ios-curve.mjs';
+import { SIGMA_PER_AMOUNT, iosMaskAlpha, iosSigma } from './ios-curve.mjs';
 import { isHorizontal } from './scene.mjs';
-import { fitEdge, readPng } from './sigma.mjs';
+import { fitEdge, fitWideEdge, readPng } from './sigma.mjs';
 
 /** The sigma in pt at `count` lines along the fade of one captured view. */
 export function recoverCapture(
@@ -55,10 +55,21 @@ export function recoverCapture(
       xs.push((c + 0.5) / scale - edge);
       vs.push(sum / n);
     }
-    rows.push({ position, ...fitEdge(xs, vs, maxHalf) });
+    const row = { position, ...fitEdge(xs, vs, maxHalf) };
+    // A row wider than the view is read again with its two levels held: the
+    // light side is white, and the dark side is the tint over black, which
+    // fades with the same mask as the blur.
+    if (row.clipped && view.tintOverBlack !== undefined) {
+      const lo = view.tintOverBlack * view.maskAt(position);
+      row.wide = fitWideEdge(xs, vs, maxHalf + 2, lo, 255);
+    }
+    rows.push(row);
   }
   return rows;
 }
+
+/** The level of the 'regular' material tint of a light scheme (#FFFFFF4D) over black. */
+const LIGHT_TINT_OVER_BLACK = 77;
 
 /** Every capture of `folder` with one progressive view over the edges backdrop. */
 export function readCaptures(folder) {
@@ -75,12 +86,15 @@ export function readCaptures(folder) {
       curve: view.fadeCurve ?? 'easeIn',
     };
     const image = readPng(path.join(folder, name.replace(/\.json$/, '.png')));
-    captures.push({
-      id: meta.id,
-      view,
-      scene,
-      rows: recoverCapture(image, view),
+    const rows = recoverCapture(image, {
+      ...view,
+      // The dark side of the edge is known only for the light tint.
+      tintOverBlack:
+        meta.scheme === 'light' ? LIGHT_TINT_OVER_BLACK : undefined,
+      maskAt: (position) =>
+        iosMaskAlpha(scene.direction, scene.offset, scene.curve, position),
     });
+    captures.push({ id: meta.id, view, scene, rows });
   }
   return captures;
 }
@@ -126,13 +140,35 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         `  worst gap from ${SIGMA_PER_AMOUNT} x amount x mask ${fixed(worst)} pt at ${fixed(100 * worstAt, 0)}%` +
         `  misfit up to ${fixed(100 * Math.max(...rows.map((row) => row.rms)), 1)}%`
     );
+    // The rows wider than the view, read with their levels held: the reading over the curve, by how strong the curve is there.
+    const wide = rows.filter((row) => row.wide && row.wide.rms < 0.015);
+    if (wide.length) {
+      const ratios = (from, to) => {
+        const inside = wide
+          .map((row) => [iosSigma(scene, row.position), row.wide.sigma])
+          .filter(([expected]) => expected >= from && expected < to)
+          .map(([expected, read]) => read / expected);
+        return inside.length
+          ? `${fixed(Math.min(...inside), 3).trim()} to ${fixed(Math.max(...inside), 3).trim()}`
+          : 'no rows';
+      };
+      console.log(
+        `    wider than the view, levels held: the reading over the curve is ${ratios(0, 110)} under 110 pt,` +
+          ` ${ratios(110, 130)} from 110 to 130 pt and ${ratios(130, Infinity)} past 130 pt`
+      );
+    }
     if (!detail) continue;
     for (let k = 0; k < rows.length; k += 3) {
       const row = rows[k];
       const expected = iosSigma(scene, row.position);
       console.log(
         `    ${fixed(100 * row.position, 1)}%  source ${fixed(expected)}  capture ${fixed(row.sigma)}` +
-          `  gap ${fixed(row.sigma - expected)}  misfit ${fixed(100 * row.rms, 1)}%${row.clipped ? '  wider than the view' : ''}`
+          `  gap ${fixed(row.sigma - expected)}  misfit ${fixed(100 * row.rms, 1)}%` +
+          (row.wide
+            ? `  wider than the view: ${fixed(row.wide.sigma)} with the levels held, misfit ${fixed(100 * row.wide.rms, 1)}%`
+            : row.clipped
+              ? '  wider than the view'
+              : '')
       );
     }
   }

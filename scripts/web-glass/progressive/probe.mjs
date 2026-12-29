@@ -1,7 +1,8 @@
-// Measures the four things src/progressiveStack.ts has to know about a
-// browser engine: how exactly it draws one blur, how two stacked blurs
-// compound, how much of a layer a mask alpha shows, and what a blur reads past
-// the border of its element. Run it again when an engine changes.
+// Measures what src/progressiveStack.ts has to know about a browser engine:
+// how exactly it draws one blur, how two stacked blurs and two blur()
+// functions in one backdrop-filter compound, how much of a layer a mask alpha
+// shows, and what a blur reads past the border of its element. Run it again
+// when an engine changes.
 // Usage: node probe.mjs <chrome|firefox|safari> [--headed] [--udid <simulator>] [--shots dir]
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,7 +10,7 @@ import path from 'node:path';
 import { measure } from './measure.mjs';
 import { measureSafari } from './safari.mjs';
 import { DEFAULTS, MARGIN, sceneSize } from './scene.mjs';
-import { blurredStep, locateStage, readPng } from './sigma.mjs';
+import { blurredStep, fitWideEdge, locateStage, readPng } from './sigma.mjs';
 
 const [engine] = process.argv.slice(2);
 const flag = (name) => {
@@ -36,7 +37,15 @@ const PAIRS = [
   [20, 20],
   [40, 40],
 ];
+const CHAINS = [
+  [20, 2],
+  [49, 2],
+  [49, 4],
+  [98, 2],
+];
 const ALPHAS = [0.25, 0.5, 0.75];
+// Blurs wider than a view 360 px across, the width of the views in the native captures.
+const WIDE = [60, 90, 107, 130, 153];
 const BORDERS = [
   [20, 6],
   [20, 10],
@@ -55,16 +64,30 @@ const scenes = [
       across: acrossFor(Math.hypot(...radii)),
     })
   ),
-  ...ALPHAS.map((alpha) =>
+  ...CHAINS.map(([sigma, count]) =>
     scene({
       mode: 'plain',
-      sigma: 40,
-      mask: `linear-gradient(rgba(0, 0, 0, ${alpha}), rgba(0, 0, 0, ${alpha}))`,
-      across: 480,
+      filter: new Array(count).fill(`blur(${sigma}px)`).join(' '),
+      across: acrossFor(sigma * Math.sqrt(count)),
     })
+  ),
+  ...ALPHAS.flatMap((alpha) =>
+    // The same mask on a blur and on a plain white element, which tells what the mask does to the blur from what the screenshot does to a mask.
+    [undefined, '#ffffff'].map((fill) =>
+      scene({
+        mode: 'plain',
+        sigma: 40,
+        fill,
+        mask: `linear-gradient(rgba(0, 0, 0, ${alpha}), rgba(0, 0, 0, ${alpha}))`,
+        across: 480,
+      })
+    )
   ),
   ...BORDERS.map(([sigma, band]) =>
     scene({ mode: 'border', sigma, band, across: 480, along: 320 })
+  ),
+  ...WIDE.map((sigma) =>
+    scene({ mode: 'plain', sigma, across: 360, along: 260 })
   ),
 ].map((item, index) => ({ ...item, id: index + 1 }));
 
@@ -109,20 +132,30 @@ PAIRS.forEach(([a, b], k) => {
   );
 });
 
+console.log('\nblur() functions chained in one backdrop-filter');
+CHAINS.forEach(([sigma, count], k) => {
+  const read = middle(run.results[SINGLES.length + PAIRS.length + k]);
+  console.log(
+    `  ${count} of ${sigma} px: reads ${fixed(read, 2)}, the root of the sum of squares is ${fixed(sigma * Math.sqrt(count), 2)}`
+  );
+});
+
 console.log(
-  '\na blur of 40 px under a mask of one alpha: the share of the blur that shows'
+  '\na mask of one alpha: the share that shows of a blur of 40 px, and of a plain white element'
 );
 ALPHAS.forEach((alpha, k) => {
-  const id = SINGLES.length + PAIRS.length + k + 1;
-  const pixel = pixelOf(id);
+  const id = SINGLES.length + PAIRS.length + CHAINS.length + 2 * k + 1;
   const { width, height } = sceneSize(scenes[id - 1]);
+  const blurred = pixelOf(id);
   // The sharp part of the mix is the step that is left at the edge.
   const step =
-    pixel(width / 2 + 1.5, height / 2) - pixel(width / 2 - 1.5, height / 2);
+    blurred(width / 2 + 1.5, height / 2) - blurred(width / 2 - 1.5, height / 2);
   const share =
-    1 - step / (pixel(width - 4, height / 2) - pixel(4, height / 2));
+    1 - step / (blurred(width - 4, height / 2) - blurred(4, height / 2));
+  const white = (pixelOf(id + 1)(40, height / 2) - 0x20) / (255 - 0x20);
   console.log(
-    `  alpha ${alpha}: shows ${fixed(share)}, which is alpha to the power ${fixed(Math.log(share) / Math.log(alpha), 2)}`
+    `  alpha ${alpha}: the blur shows ${fixed(share)}, alpha to the power ${fixed(Math.log(share) / Math.log(alpha), 2)},` +
+      ` and the white element ${fixed(white)}`
   );
 });
 
@@ -130,7 +163,8 @@ console.log(
   '\na dark band along the top border under a blur: the row at the border reads'
 );
 BORDERS.forEach(([sigma, band], k) => {
-  const id = SINGLES.length + PAIRS.length + ALPHAS.length + k + 1;
+  const id =
+    SINGLES.length + PAIRS.length + CHAINS.length + 2 * ALPHAS.length + k + 1;
   const pixel = pixelOf(id);
   const { width } = sceneSize(scenes[id - 1]);
   const light = blurredStep(-band / sigma, 1);
@@ -140,5 +174,30 @@ BORDERS.forEach(([sigma, band], k) => {
       `   (mirrored backdrop ${level(2 * light)}, border row repeated ${level(light)},` +
       ` nothing read ${level(light / 0.5)} at the border and ${level(blurredStep((sigma / 2 - band) / sigma, 1) / blurredStep(0.5, 1))}` +
       ` half a sigma in, where it reads ${pixel(width / 2, sigma / 2)})`
+  );
+});
+
+console.log(
+  '\na blur wider than its view, 360 px across, read with the two levels held (fitWideEdge)'
+);
+WIDE.forEach((sigma, k) => {
+  const id =
+    SINGLES.length +
+    PAIRS.length +
+    CHAINS.length +
+    2 * ALPHAS.length +
+    BORDERS.length +
+    k +
+    1;
+  const pixel = pixelOf(id);
+  const xs = [];
+  const vs = [];
+  for (let x = 2; x <= 358; x += 0.5) {
+    xs.push(x - 180);
+    vs.push(pixel(x, 130));
+  }
+  const read = fitWideEdge(xs, vs, 180, 0x20, 0xe0);
+  console.log(
+    `  ${sigma} px: reads ${fixed(read.sigma, 1)}, misfit ${fixed(100 * read.rms, 2)}%`
   );
 });
