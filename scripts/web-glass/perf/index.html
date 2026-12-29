@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>perf loading</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+/* The scene fills a phone's screen. In a wide window it is a 390 by 844 phone. */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#0d0a1f;overscroll-behavior:none}
+body{font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:#f4f2fb;-webkit-text-size-adjust:100%}
+#app{position:fixed;inset:0;display:flex;flex-direction:column;overflow:hidden}
+@media (min-width:600px){
+  #app{margin:auto;width:390px;height:min(844px,100%)}
+}
+.tag{position:absolute;left:8px;top:6px;padding:2px 8px;border-radius:6px;background:#000;color:#fff;font:600 12px/1.5 ui-monospace,Menlo,monospace;pointer-events:none}
+.panel{position:absolute;inset:0;overflow:auto;-webkit-overflow-scrolling:touch;background:#0d0a1f;padding:max(20px,env(safe-area-inset-top)) 20px 40px;display:flex;flex-direction:column;gap:14px}
+.panel h1{font:800 26px/1.15 system-ui,sans-serif;margin:0;text-wrap:balance}
+.panel h2{font:800 22px/1.2 system-ui,sans-serif;margin:0}
+.panel h2 small{font:600 14px/1 system-ui,sans-serif;color:#b9b2d6}
+.panel p{margin:0}
+.hint{color:#b9b2d6;font-size:15px}
+.note{color:#ffd166;font-size:15px;white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+.ua{color:#8f88ad;font:12px/1.4 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+button{font:700 17px/1.2 system-ui,sans-serif;color:#f4f2fb;background:#2a2247;border:1px solid #4b3f7a;border-radius:14px;padding:14px 16px;min-height:52px;text-align:left;cursor:pointer}
+button small{display:block;font:500 14px/1.3 system-ui,sans-serif;color:#cfc8ea;margin-top:3px}
+button.primary{background:#ffc24a;border-color:#ffc24a;color:#1c1200;font-size:22px;padding:18px 18px}
+button.primary small{color:#4a3500}
+button:focus-visible,select:focus-visible{outline:3px solid #7dd3fc;outline-offset:2px}
+.one{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.one label{display:flex;flex-direction:column;gap:4px;font:600 12px/1 ui-monospace,Menlo,monospace;color:#b9b2d6}
+select{font:600 16px/1.2 system-ui,sans-serif;color:#f4f2fb;background:#1b1535;border:1px solid #4b3f7a;border-radius:10px;padding:10px;min-height:44px}
+.mode{border-top:1px solid #2e2752;padding-top:12px;display:flex;flex-direction:column;gap:6px}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:7px 0 7px 6px;text-align:right;border-bottom:1px solid #2e2752}
+thead th{font:600 13px/1.2 ui-monospace,Menlo,monospace;color:#b9b2d6}
+thead th:first-child{text-align:left;padding-left:0}
+tbody th{text-align:left;padding-left:0;font:700 15px/1.2 system-ui,sans-serif;white-space:nowrap}
+td{font:700 18px/1.2 system-ui,sans-serif}
+dl.big{margin:0;display:flex;flex-direction:column;gap:2px}
+dl.big>div{display:flex;justify-content:space-between;gap:12px;align-items:baseline}
+dl.big dt{color:#b9b2d6;font-size:16px}
+dl.big dd{margin:0;font:700 20px/1.3 system-ui,sans-serif;font-variant-numeric:tabular-nums;text-align:right}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<!--perf-script-->
+</body>
+</html>
