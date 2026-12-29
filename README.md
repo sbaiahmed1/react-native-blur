@@ -32,9 +32,9 @@ Blur, progressive blur, vibrancy and Liquid Glass for React Native. It draws wit
 
 - Blur in the iOS materials with `UIVisualEffectView`, matched on Android and the web
 - Progressive blur that fades toward the top, the bottom, a side or the center, with a real ramp on the web too
-- Liquid Glass with `UIGlassEffect` on iOS 26+ and a GPU shader on Android 13+, with a blur in its place elsewhere
-- `isLiquidGlassAvailable()` to check whether native glass renders
-- Vibrancy on iOS, and glass that merges with nearby glass on iOS 26+
+- Liquid Glass with `UIGlassEffect` on iOS 26+, a GPU shader on Android 13+ and an SVG filter on the web, with a blur in its place elsewhere
+- `isLiquidGlassAvailable()` and the `useLiquidGlassAvailable()` hook to check whether glass renders
+- Vibrancy on iOS, and glass that merges with nearby glass on iOS 26+ and the web
 - Blur props that [animate with Reanimated](https://sbaiahmed1.github.io/react-native-blur/docs/reanimated/) on the UI thread
 - New Architecture (Fabric) components with full TypeScript types
 
@@ -52,7 +52,7 @@ Requirements:
 - iOS 15.1+, and iOS 26+ built with Xcode 26+ for Liquid Glass
 - Android 7.0+ (API 24), and Android 13+ (API 33) for Liquid Glass
 - Expo: a development build (Expo Go isn't supported)
-- Web: react-native-web, in a browser with [`backdrop-filter`](https://caniuse.com/css-backdrop-filter)
+- Web: react-native-web, in a browser with [`backdrop-filter`](https://caniuse.com/css-backdrop-filter), and a Chromium browser, Safari or Firefox for Liquid Glass
 
 ## Quick start
 

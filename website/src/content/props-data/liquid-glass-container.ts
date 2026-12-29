@@ -5,8 +5,9 @@ export const liquidGlassContainerProps: PropRow[] = [
     name: 'spacing',
     type: 'number',
     default: '0',
-    platform: ['iOS 26+'],
-    description: 'Sets how close two glass views must be, in points, to merge into one shape on iOS 26.',
+    platform: ['iOS 26+', 'Web'],
+    description:
+      'Sets how close two glass views must come to merge into one shape, in points. They start to stretch toward each other when the gap between them is under about 0.7 of it. With 0, nothing merges.',
   },
   { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Sets the style of the glass container, like the style of any `View`.' },
   {

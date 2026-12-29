@@ -14,28 +14,29 @@ export interface LiquidGlassViewProps extends ViewProps {
    *
    * @default 'clear'
    *
-   * @platform iOS 26+, Android 13+
+   * @platform iOS 26+, Android 13+, Web
    */
   glassType?: GlassType;
 
   /**
    * @description The tint color of the glass effect. Accepts hex color strings
-   * like '#FFFFFF' or color names. On platforms without native glass it also
-   * drives the tint of the BlurView/web fallback overlay
+   * like '#FFFFFF' or color names, and any CSS color on the web. Where the
+   * view draws its blur fallback, it tints the fallback instead
    *
    * @default 'transparent'
    *
-   * @platform iOS 26+, Android 13+ (fallback tint everywhere)
+   * @platform iOS 26+, Android 13+, Web (fallback tint everywhere)
    */
   glassTintColor?: ColorValue;
 
   /**
-   * @description The opacity of the glass effect (0-1). On platforms without
-   * native glass it also scales the BlurView/web fallback overlay tint
+   * @description How strongly the tint colors the glass (0-1): the tint's own
+   * alpha is multiplied by it. Where the view draws its blur fallback, it
+   * scales the tint of the fallback
    *
    * @default 1.0
    *
-   * @platform iOS 26+, Android 13+ (fallback tint everywhere)
+   * @platform iOS 26+, Android 13+, Web (fallback tint everywhere)
    */
   glassOpacity?: number;
 
@@ -64,12 +65,14 @@ export interface LiquidGlassViewProps extends ViewProps {
 
   /**
    * @description Whether the glass view should be interactive. On Android this
-   * toggles an iOS-style press-scale animation. No effect on the fallback
-   * paths (iOS < 26, Android < 13, web)
+   * toggles an iOS-style press-scale animation. On the web the glass grows by
+   * 2% while it is pressed and is lit under the pointer. No effect on the
+   * blur fallback (iOS < 26, Android < 13, a browser that cannot draw the
+   * glass)
    *
    * @default true
    *
-   * @platform iOS 26+, Android 13+
+   * @platform iOS 26+, Android 13+, Web
    */
   isInteractive?: boolean;
 
@@ -111,12 +114,15 @@ export type LiquidGlassViewRef = React.ComponentRef<
  * native liquid glass with the AndroidLiquidGlassView AGSL shader
  * (refraction, dispersion, blur and shader-modulated tint on the GPU). When
  * reduced transparency is enabled on iOS it falls back to a solid color
- * background.
+ * background. On the web (`LiquidGlassView.web.tsx`) an SVG filter bends
+ * what is behind the view at its rim, with a look fitted to UIGlassEffect.
  *
  * **Platform Support:**
  * - iOS 26+: Native glass effect with full functionality
  * - Android 13+: Native glass effect (container merging not supported)
- * - iOS < 26 and Android < 13: Fallback to a BlurView approximation
+ * - Web: Glass drawn with an SVG filter in Chromium, Safari and Firefox
+ * - iOS < 26, Android < 13, server-side rendering and a browser that cannot
+ *   draw the glass: Fallback to a BlurView approximation
  *
  * Children render inside the glass view, above the glass.
  *
@@ -135,7 +141,7 @@ export type LiquidGlassViewRef = React.ComponentRef<
  * </LiquidGlassView>
  * ```
  *
- * @platform iOS, Android
+ * @platform iOS, Android, Web
  */
 const LiquidGlassViewComponent = forwardRef<
   LiquidGlassViewRef,

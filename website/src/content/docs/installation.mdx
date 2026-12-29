@@ -13,7 +13,7 @@ order: 1
 - iOS 15.1 or later. Liquid Glass needs iOS 26 and an app built with Xcode 26.
 - Android 7.0 (API 24) or later. Liquid Glass needs Android 13.
 
-On older versions, `LiquidGlassView` draws a blur that looks close to glass, and `isLiquidGlassAvailable()` returns whether native glass renders. `LiquidGlassContainer` merges nearby glass on iOS 26 only.
+On older versions, `LiquidGlassView` draws a blur that looks close to glass, and `isLiquidGlassAvailable()` returns whether glass renders. `LiquidGlassContainer` merges nearby glass on iOS 26 and on the web.
 
 ## Install the package
 
@@ -96,8 +96,24 @@ The view draws the color instead of the blur and its tint wherever Android doesn
 
 ## Web
 
-The web doesn't need any setup. In an Expo web or react-native-web project, the package picks its web components on its own and draws the effects with CSS `backdrop-filter`.
+The web doesn't need any setup. In an Expo web or react-native-web project, the package picks its web components on its own. It draws the blur views with CSS `backdrop-filter` and Liquid Glass with an SVG filter.
 
 - `backdrop-filter` works in Chrome 76, Edge 79, Safari 9 and Firefox 103 or later. See [Can I use](https://caniuse.com/css-backdrop-filter) for current support. Browsers without it, and server-side rendering, show the tint without the blur.
-- Server-side rendering works, including Expo Router's static output (`web.output: "static"`).
-- The web accepts and ignores the native-only props: `downsampleFactor`, `androidFallback`, `reducedTransparencyFallbackColor`, `ignoreSafeArea`, `isInteractive` and `spacing`. Each component's page lists its web behavior.
+- Liquid Glass draws in Chromium browsers, Safari and Firefox, and a browser that can't draw it shows a blur in its place. [LiquidGlassView on the web](/react-native-blur/docs/liquid-glass-view#on-the-web) lists the browsers it was measured in and its limits.
+- Server-side rendering works, including Expo Router's static output (`web.output: "static"`). In a component that renders on a server, read [`useLiquidGlassAvailable()`](/react-native-blur/docs/liquid-glass-view#checking-support) and not `isLiquidGlassAvailable()`.
+- The bent rim of Liquid Glass loads `data:` images. A Content-Security-Policy must allow `data:` in `img-src`, or the glass is flat.
+- The web accepts and ignores the native-only props: `downsampleFactor`, `androidFallback`, `reducedTransparencyFallbackColor` and `ignoreSafeArea`. Each component's page lists its web behavior.
+
+### Bundle size
+
+With a bundler that removes unused code, an app pays for the components it imports. The following table shows what the package adds to a web bundle, minified and gzipped, without React and react-native-web:
+
+| The app imports | Size |
+| --- | --- |
+| `BlurView` | 1.7 KB |
+| `BlurView` and `ProgressiveBlurView` | 4.7 KB |
+| `LiquidGlassView` | 21.3 KB |
+| `LiquidGlassView` and `LiquidGlassContainer` | 31.9 KB |
+| Every export | 35.5 KB |
+
+The sizes come from esbuild 0.25.12, and a KB here is 1,024 bytes. A bundler that keeps unused code adds every export.

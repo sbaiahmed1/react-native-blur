@@ -1,9 +1,9 @@
 ---
 title: LiquidGlassContainer
-description: Groups glass views so nearby ones merge into one shape on iOS 26.
+description: Groups glass views so nearby ones merge into one shape on iOS 26 and the web.
 group: Components
 order: 5
-platforms: ['iOS 26+']
+platforms: ['iOS 26+', 'Web']
 film: container
 ---
 
@@ -11,9 +11,9 @@ import CompatTable from '../../components/CompatTable.astro';
 import PropsTable from '../../components/PropsTable.astro';
 import { liquidGlassContainerProps } from '../props-data/liquid-glass-container';
 
-`LiquidGlassContainer` groups `LiquidGlassView` children so that glass views closer than `spacing` merge into one shape, through iOS 26's `UIGlassContainerEffect`.
+`LiquidGlassContainer` groups `LiquidGlassView` children so that glass views that come close merge into one shape. iOS 26 merges them with `UIGlassContainerEffect`, and the web draws the merged shape itself.
 
-On Android, the web, iOS before 26 and apps built with an Xcode older than 26, the container is a plain `View` and `spacing` has no effect. Each `LiquidGlassView` inside still draws its own glass, native on Android 13 and later.
+On Android, on iOS before 26, in apps built with an Xcode older than 26 and in a browser that draws the [blur fallback](/react-native-blur/docs/liquid-glass-view#blur-fallback-and-flat-glass), the container is a plain `View` and `spacing` has no effect. Each `LiquidGlassView` inside still draws its own glass, native on Android 13 and later.
 
 ## Usage
 
@@ -58,6 +58,35 @@ export function MapControls({ together }: { together: boolean }) {
 
 Keep `spacing` fixed and move the children instead. Each change of `spacing` rebuilds the effect.
 
+## Merge distance
+
+`spacing` sets how close two glass views must come to merge. With the default of 0, nothing merges, not even views that touch.
+
+Two views start to stretch toward each other when the gap between them is under about 0.7 of `spacing`, and they join as they come closer. On the web, straight edges join at 0.7 of `spacing`. Round shapes join a little closer: two circles of 52 points with a `spacing` of 24 join at a gap of about 15 points.
+
+The web's rule is fitted to screenshots of two 56-point circles on an iOS 27.3 simulator, at gaps of 0, 8, 16 and 32 points and with a `spacing` of 12, 24 and 40. The web joins the same pairs as iOS in all 12. Its outline is 1.2 points from the outline iOS draws, as a root mean square, where the screenshots give that outline to 1.1 points. Other shapes weren't compared with iOS.
+
+## On the web
+
+The web merges glass wherever `LiquidGlassView` draws glass, in Chromium browsers, Safari and Firefox. A merged shape has one outline, one bent rim, one line of light and one shadow, and it follows its views when they move. Its blur and its shadow are those of its thinnest view.
+
+These views don't merge with each other:
+
+- Views with a different `glassType`.
+- Views on two sides of an element that clips, fades or filters its content. A `ScrollView`, a view with `overflow: 'hidden'` and a view with an `opacity` under 1 are such elements. Views inside the same one still merge with each other.
+- A view with `position: 'fixed'` and a view without it.
+- A view with an elliptical corner, as `borderRadius: '50%'` gives on a view that isn't square. It draws its own flat glass.
+
+Views with different tints do merge. Their tints are then flat colors, mixed where the views join, that don't change with what's behind the glass.
+
+On a page with a Content-Security-Policy that leaves `data:` out of `img-src`, nothing merges, and each view draws its own [flat glass](/react-native-blur/docs/liquid-glass-view#blur-fallback-and-flat-glass).
+
+In Safari and Firefox, a merged shape is one copy of what's behind it, with the [limits of that copy](/react-native-blur/docs/liquid-glass-view#safari-firefox-and-other-browsers). The limit of 260,000 square points counts the box around the whole shape. When a shape comes apart, each view that leaves it is blurred but not bent for one frame.
+
+A shape that only moves keeps its drawing, and one whose views move against each other is drawn again on every frame. While they move, a large shape gets a coarser rim and a softer edge, and it sharpens three frames after its views stop. When the drawing takes more than 12 ms three times in a row, the web draws the shape less often until the views rest, and the glass follows them a few frames late.
+
+In Safari 27.3 on an iPhone simulator, three 52-point buttons that slid together and apart kept a median frame time of 17 ms, with 6 or 7 frames in 220 over 20 ms. Two cards of 160 by 200 points had 15 frames in 213 over 20 ms. In Firefox 162 without a window, slides of the same kind ran at a median of 8.3 ms a frame. No phone was measured.
+
 ## Props
 
 <PropsTable rows={liquidGlassContainerProps} />
@@ -70,13 +99,13 @@ Keep `spacing` fixed and move the children instead. Each change of `spacing` reb
       feature: 'Merging',
       ios: 'Merges nearby glass on iOS 26 in an app built with Xcode 26.',
       android: 'Renders a plain View, and each glass view draws its own glass.',
-      web: 'Renders a plain View.',
+      web: 'Merges nearby glass wherever LiquidGlassView draws glass, and renders a plain View elsewhere.',
     },
     {
       feature: 'spacing',
       ios: 'Sets how close two glass views must be to merge.',
       android: 'Has no effect.',
-      web: 'Has no effect.',
+      web: 'Sets how close two glass views must be to merge.',
     },
   ]}
 />

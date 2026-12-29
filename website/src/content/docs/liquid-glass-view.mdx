@@ -1,9 +1,9 @@
 ---
 title: LiquidGlassView
-description: Native Liquid Glass on iOS 26 and Android 13, with a blur fallback on earlier versions and on the web.
+description: Liquid Glass on iOS 26, Android 13 and the web, with a blur fallback where glass can't draw.
 group: Components
 order: 4
-platforms: ['iOS 26+', 'Android 13+']
+platforms: ['iOS 26+', 'Android 13+', 'Web']
 film: glass
 ---
 
@@ -13,13 +13,14 @@ import PropsTable from '../../components/PropsTable.astro';
 import { liquidGlassViewProps } from '../props-data/liquid-glass-view';
 import { glassTypeValues } from '../props-data/enums';
 
-`LiquidGlassView` draws Liquid Glass behind its children. It uses Apple's `UIGlassEffect` on iOS 26 and a glass shader on Android 13, and you can set its tint color, its opacity and how it reacts to a press.
+`LiquidGlassView` draws Liquid Glass behind its children. It uses Apple's `UIGlassEffect` on iOS 26, a glass shader on Android 13 and an SVG filter on the web, and you can set its tint color, its opacity and how it reacts to a press.
 
 ## On each platform
 
 - On iOS 26 and later, the view draws the system glass. `isInteractive` turns on the system's touch response.
 - On Android 13 and later, a shader on the GPU bends, splits and blurs the views drawn behind the glass, then tints them. The glass shows the blur and glass views it overlaps, and content drawn on top of it stays out. `glassTintColor` and `glassOpacity` set the tint, and `isInteractive` scales the glass when pressed.
-- On iOS before 26, in an app built with an Xcode older than 26, on Android before 13 and on the web, the view draws a `BlurView` with `blurType="regular"` and `blurAmount={70}`. `glassTintColor` and `glassOpacity` set a tint over it, at most 35% opaque, so it looks close to glass. On the web, `glassType` and `isInteractive` have no effect.
+- On the web, the view bends what's behind it at its rim, as iOS does, and colors it by `glassType`. `glassTintColor` and `glassOpacity` set the tint, and `isInteractive` scales the glass by 2% while it's pressed and lights it under the pointer. [On the web](#on-the-web) has the details for each browser.
+- On iOS before 26, in an app built with an Xcode older than 26, on Android before 13 and in a browser that can't draw the glass, the view draws a `BlurView` with `blurType="regular"` and `blurAmount={70}`. `glassTintColor` and `glassOpacity` set a tint over it, at most 35% opaque, so it looks close to glass. This fallback ignores `glassType` and `isInteractive`.
 - When Reduce Transparency is on in iOS 26, the view shows a solid `reducedTransparencyFallbackColor` instead of the glass. Turning the setting off brings the glass back.
 
 On Android, the glass edge follows `borderRadius`. Different radii per corner, such as only `borderTopLeftRadius`, still clip the view, but the glass edge keeps the one `borderRadius`.
@@ -30,13 +31,30 @@ On Android, each glass view draws its own copy of the views behind it and runs i
 
 ## Checking support
 
-`isLiquidGlassAvailable()` returns `true` where `LiquidGlassView` can draw native glass: on iOS 26 and later in an app built with Xcode 26 or later, and on Android 13 and later. It returns `false` on the web. Reduce Transparency doesn't change it. Use it to adapt a design to the fallback, for example with a stronger tint where glass is missing:
+`isLiquidGlassAvailable()` returns `true` where `LiquidGlassView` draws glass and not its blur fallback: on iOS 26 and later in an app built with Xcode 26 or later, on Android 13 and later, and in a [browser that can draw the glass](#blur-fallback-and-flat-glass). Reduce Transparency doesn't change it.
+
+On the web, the function returns `false` while a page renders on a server, where the browser isn't known yet. A component that reads it during render gets one answer on the server and another in the browser, so the two render different markup and hydration breaks. Read `useLiquidGlassAvailable()` in a component instead. The hook returns `false` on the server and for the first render of that page in the browser, and then the browser's answer. On iOS and Android it returns what `isLiquidGlassAvailable()` returns.
+
+Use the hook to adapt a design to the fallback, for example with a stronger tint where glass is missing:
 
 ```tsx
-import { isLiquidGlassAvailable } from '@sbaiahmed1/react-native-blur';
+import { Text } from 'react-native';
+import { LiquidGlassView, useLiquidGlassAvailable } from '@sbaiahmed1/react-native-blur';
 
-const tint = isLiquidGlassAvailable() ? undefined : '#000000';
+export function Label() {
+  const glass = useLiquidGlassAvailable();
+  return (
+    <LiquidGlassView
+      glassTintColor={glass ? undefined : '#000000'}
+      style={{ padding: 12, borderRadius: 16 }}
+    >
+      <Text>Liquid glass</Text>
+    </LiquidGlassView>
+  );
+}
 ```
+
+Outside render, such as in an event handler, `isLiquidGlassAvailable()` gives the same answer as the hook.
 
 On iOS 26, an app that sets `UIDesignRequiresCompatibility` to `YES` in its `Info.plist` keeps the older iOS design. `LiquidGlassView` then shows its blur fallback, and `isLiquidGlassAvailable()` returns `false`. iOS 27 ignores that key in apps built with Xcode 27 or later.
 
@@ -79,6 +97,75 @@ export function StillGlass() {
 }
 ```
 
+## On the web
+
+On the web, the view shows what's behind it bent at its rim, the way `UIGlassEffect` bends it on iOS. It also draws a line of light along its top and bottom edges and a dark hairline along its left and right edges. The props work as follows:
+
+- `glassType` sets the look. Clear glass shows what's behind it almost sharp and a little brighter, and it's the same in Dark Mode. Regular glass frosts what's behind it and casts a soft shadow. It lightens what's behind it, and in Dark Mode it dims what's bright instead.
+- `glassTintColor` blends the glass with a color, given as any CSS color string. On clear glass and on regular glass in light mode, a colored tint reads darker over a dark backdrop, as it does on iOS.
+- `glassOpacity` multiplies the alpha of the tint. At 1, an opaque tint covers what's behind the glass. Without a tint, the prop does nothing.
+- `isInteractive` scales the view to 102% while it's pressed and draws a light under the pointer.
+- The web accepts and ignores `ignoreSafeArea`, `androidFallback` and `reducedTransparencyFallbackColor`.
+
+The glass follows the radius of each corner. A view with an elliptical corner, as `borderRadius: '50%'` gives on a view that isn't square, has no bent rim: the web blurs and colors it up to its outline. For a pill, set `borderRadius` to a number, such as half of the smaller side.
+
+### Chromium browsers
+
+Chrome, Edge and other Chromium browsers blur, bend and color the page behind the view with one CSS `backdrop-filter`. The filter reads the page as the browser draws it, so nothing is copied.
+
+Regular glass also mixes in a much stronger blur of what's behind and around it. Text behind a small regular view, such as a button or a tab bar, stays faintly readable, and text behind a large one doesn't.
+
+In Chrome 159, a glass view with four different corner radii draws no glass inside an ancestor that clips its content to four different corner radii.
+
+### Safari, Firefox and other browsers
+
+Safari and Firefox don't draw this filter in `backdrop-filter`. There, the view keeps a copy of the elements behind it inside itself and bends the copy with a CSS `filter`. The copy follows the page when it scrolls, animates or changes. Chrome on iPhone and iPad uses Safari's engine, and the view draws the glass this way there too.
+
+The copy has these limits:
+
+- The copy is part of the page. An end-to-end test that looks for an element by its text finds the original and its copy. Look for elements by role or by `testID` instead: the copy is hidden from the accessibility tree and has no `data-testid`.
+- An `iframe`, an embedded object and a custom element show behind the glass as an empty box. A `dialog` and an `audio` element don't show at all. A canvas and a playing video show as a picture that the view takes again on every frame.
+- In Safari, a `BlurView` or anything else with a `backdrop-filter` shows behind the glass without its blur.
+- What's typed into a password field, a one-time code field or a payment card field isn't copied. Those fields show empty behind the glass.
+- A view larger than 260,000 square points, such as one of 400 by 700 points, is too large to copy. So is a view with more than 3,000 elements behind and around it. Such a view draws the blur of the fallback without the bent rim.
+- Regular glass has no frost. One blur replaces it, and text behind a small regular view isn't readable as it is in Chromium.
+- While a page scrolls under the glass in Safari, the picture in the glass can trail the page by a few device pixels. The median was 3 device pixels during a fling on an iPhone simulator.
+
+[Accessibility](https://github.com/sbaiahmed1/react-native-blur/blob/main/ACCESSIBILITY.md) says how the library keeps the copy away from screen readers and the keyboard.
+
+### Blur fallback and flat glass
+
+The view draws its blur fallback in these cases:
+
+- On a server. The HTML from the server contains the fallback, and the first render in the browser matches it, so hydration succeeds. The glass replaces the fallback right after. As with the blur views, the fallback shows its tint without the blur until the page loads in the browser.
+- In a browser that can draw the glass neither way. The copy needs the `inert` attribute and SVG filters in CSS `filter`.
+- In a DOM for unit tests that doesn't lay elements out, such as happy-dom.
+
+A page with a Content-Security-Policy that leaves `data:` out of `img-src` gets flat glass: blurred, colored and tinted, without the bent rim. The view loads the map of its rim as a `data:` image, which that policy refuses. `isLiquidGlassAvailable()` still returns `true` there. To get the bent rim, allow `data:` in `img-src`.
+
+### Compared with iOS
+
+The look is fitted to `UIGlassEffect` as this library's example app draws it on an iOS 27.3 simulator. The following table shows the mean color difference between a screenshot of the web and a screenshot of iOS, over each glass view and the 24 points around it. The scale is CIEDE2000, on which black and white are 100 apart. The fitting never used these scenes:
+
+| Scenes | Chrome 159 | Safari 27.3 | Firefox 162 |
+| --- | --- | --- | --- |
+| 28 scenes of glass views on their own | 1.2 | 1.7 | 1.6 |
+| 7 scenes of glass in a `LiquidGlassContainer` | 1.3 | 1.8 | 1.7 |
+
+On the same scenes, the blur fallback scores 8.5 and 7.5. Regular glass in Dark Mode is the furthest from iOS, at 1.5 in Chrome and 2.2 in Safari.
+
+Chrome ran on a Mac, Safari on an iPhone simulator, and Firefox without a window. The same bent rim also draws in Chrome 113, 130 and 140 and in Chrome 159 on an Android 17 emulator, where nothing compared it with iOS. Desktop Safari, Chrome on iPhone and earlier versions of Safari and Firefox weren't run: they get the glass when they have [what it needs](#blur-fallback-and-flat-glass). No phone was measured, and neither was iOS 26.
+
+The response to a press wasn't compared with iOS. The line of light along the edges has one brightness, where the one on iOS gets brighter over a brighter backdrop.
+
+### Cost
+
+In Chrome 159 on a Mac with an Apple M6 chip, three glass views over a scrolling page held 60 frames a second. Clear glass took 1 to 1.4 times the CPU time of the blur fallback, and regular glass 1.5 to 1.8 times. In Safari on an iPhone simulator, three glass views kept a mean frame time of 16.7 ms during two flings. In Firefox 162 without a window, they took 8.5 ms a frame at 120 Hz, and glass cards that scroll with their content took 15 to 19 ms. These numbers don't come from a phone, so check your screens on the phones you support.
+
+The tint is part of the filter that draws the glass. Each new value of `glassTintColor` or `glassOpacity` makes a new filter, so an animation of either one makes a filter for every frame. Change them in a few steps instead.
+
+[Installation](/react-native-blur/docs/installation#web) has the size of the glass in a web bundle.
+
 ## Glass types
 
 <EnumTable rows={glassTypeValues} />
@@ -95,13 +182,13 @@ export function StillGlass() {
       feature: 'Glass',
       ios: 'Draws the system glass on iOS 26 in an app built with Xcode 26, and a blur before that.',
       android: 'Draws shader glass on Android 13, and a blur before that.',
-      web: 'Draws a blur with a light tint.',
+      web: "Draws glass that bends what is behind it, and a blur in a browser that can't draw it.",
     },
     {
       feature: 'isInteractive',
       ios: 'Turns on the system touch response on iOS 26.',
       android: 'Scales the glass when pressed on Android 13.',
-      web: 'Has no effect.',
+      web: 'Scales the glass and lights it under the pointer when pressed.',
     },
     {
       feature: 'androidFallback',

@@ -80,7 +80,7 @@ export const FILMS: FilmEntry[] = [
     draws: {
       ios: 'Draws UIGlassEffect on iOS 26, and a blur on earlier versions.',
       android: 'Draws a shader on Android 13 and later, and a blur on earlier versions.',
-      web: 'Draws a strong blur with a light tint, without refraction.',
+      web: "Bends what is behind the view with an SVG filter, and draws a blur in a browser that can't.",
     },
   },
   {
@@ -90,12 +90,12 @@ export const FILMS: FilmEntry[] = [
     docsSlug: 'liquid-glass-container',
     ios: clip('container', 'ios', 'UIGlassContainerEffect'),
     android: null,
-    androidNote: 'Merging is iOS only. On Android each LiquidGlassView draws its own glass.',
+    androidNote: 'Glass merges on iOS and the web. On Android each LiquidGlassView draws its own glass.',
     androidFallback: clip('container', 'android', 'No merging'),
     draws: {
       ios: 'Merges nearby glass with UIGlassContainerEffect on iOS 26.',
       android: 'Renders a plain View, and each LiquidGlassView draws its own glass.',
-      web: 'Renders a plain View, and each LiquidGlassView draws its own blur.',
+      web: 'Merges nearby glass into one shape wherever LiquidGlassView draws glass.',
     },
   },
 ];

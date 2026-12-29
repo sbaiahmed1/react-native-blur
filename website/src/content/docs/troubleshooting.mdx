@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting
-description: Fixes for common problems with blur and glass views on iOS and Android.
+description: Fixes for common problems with blur and glass views on iOS, Android and the web.
 group: Guides
 order: 3
 ---
@@ -71,6 +71,16 @@ Liquid Glass needs iOS 26 or Android 13, and `LiquidGlassView` draws a blur on e
 
 - Build the app with Xcode 26 or later.
 - Remove `UIDesignRequiresCompatibility` from `Info.plist`.
+
+On the web, the view draws the blur on a server, in a browser that can't draw the glass, and in Safari and Firefox when the view is larger than 260,000 square points. See [blur fallback and flat glass](/react-native-blur/docs/liquid-glass-view#blur-fallback-and-flat-glass).
+
+### The glass on the web has no bent rim
+
+The glass is flat when the page's Content-Security-Policy leaves `data:` out of `img-src`. Allow `data:` there. A view with an elliptical corner, as `borderRadius: '50%'` gives on a view that isn't square, is flat too. Set its `borderRadius` to a number.
+
+### A web test finds an element twice
+
+In Safari and Firefox, `LiquidGlassView` keeps a copy of the elements behind it, and a test that looks for an element by its text finds the copy too. Look for the element by role or by `testID`. See [the limits of the copy](/react-native-blur/docs/liquid-glass-view#safari-firefox-and-other-browsers).
 
 ### A screen with many glass views is slow
 

@@ -23,6 +23,10 @@ function readIosLiquidGlass(): boolean {
  * Whether LiquidGlassView renders native glass on this device. On iOS it is
  * what the app really renders: iOS 26 or later, built with Xcode 26 or later,
  * and not opted out of the new design. On Android it needs Android 13 (API 33).
+ *
+ * On the web (`platformSupport.web.ts`) it is whether the browser draws the
+ * glass and not the blur fallback. It is false during server-side rendering,
+ * so a component that renders on a server reads `useLiquidGlassAvailable`.
  */
 export function isLiquidGlassAvailable(): boolean {
   if (Platform.OS === 'android') return majorVersion() >= 33;
