@@ -23,8 +23,8 @@ export interface ProgressiveBlurViewProps extends ViewProps {
 
   /**
    * @description The blur radius in points at the most blurred part of the
-   * gradient. Android 12 and later and web blur as strongly as iOS at the same
-   * value, up to 48. Android 11 and earlier blur less at most amounts.
+   * gradient. Web blurs as strongly as iOS at the same value. So does Android
+   * 12 and later, up to 48. Android 11 and earlier blur less at most amounts.
    *
    * @default 20
    */
