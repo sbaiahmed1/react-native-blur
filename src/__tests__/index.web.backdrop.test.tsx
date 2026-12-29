@@ -74,7 +74,7 @@ it('ProgressiveBlurView stacks the masked ramp layers plus the tint gradient', (
   );
   expect(expected).toHaveLength(RAMP_LAYERS);
   expect(rampLayers.map((layer) => layer.backdropFilter)).toEqual(
-    expected.map((layer) => `blur(${layer.radius}px)`)
+    expected.map((layer) => layer.filter)
   );
   expect(rampLayers.map((layer) => layer.maskImage)).toEqual(
     expected.map((layer) => layer.maskImage)
@@ -117,7 +117,7 @@ it('ProgressiveBlurView works its layers out again once it knows its length', ()
     'easeIn',
     { engine: 'gecko', length: 120 }
   );
-  expect(filters()).toEqual(expected.map((layer) => `blur(${layer.radius}px)`));
+  expect(filters()).toEqual(expected.map((layer) => layer.filter));
   expect(filters()).not.toEqual(before);
   expect(onLayout).toHaveBeenCalledWith(event);
 });

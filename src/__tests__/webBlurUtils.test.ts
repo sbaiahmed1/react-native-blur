@@ -118,6 +118,22 @@ describe('getProgressiveLayers', () => {
     expect(plateau(100)).toBeCloseTo(191, 1);
   });
 
+  it('writes one blur() per layer, and a chain of them past the limit of Firefox', () => {
+    for (const layer of getProgressiveLayers('blurredTopClearBottom', 0, 48)) {
+      expect(layer.filter).toBe(`blur(${layer.radius}px)`);
+    }
+    const layers = getProgressiveLayers(
+      'blurredTopClearBottom',
+      0.5,
+      48,
+      'easeIn',
+      { engine: 'gecko', devicePixelRatio: 2 }
+    );
+    expect(layers).toHaveLength(6);
+    expect(layers[4]?.filter).toBe('blur(38.34px)');
+    expect(layers[5]?.filter).toBe('blur(42.57px) blur(42.57px) blur(42.57px)');
+  });
+
   it('draws at most PROGRESSIVE_MAX_LAYERS layers, and none for no blur', () => {
     expect(PROGRESSIVE_MAX_LAYERS).toBe(12);
     expect(getProgressiveLayers('blurredTopClearBottom', 0, 0)).toEqual([]);

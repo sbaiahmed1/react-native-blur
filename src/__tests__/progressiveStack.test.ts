@@ -92,7 +92,14 @@ function draw(
   const traits = ENGINES[engine];
   let parts: Part[] = [{ sigma: 0, weights: new Array<number>(rows).fill(1) }];
   for (const layer of layers) {
-    const radius = layer.radius * traits.drawn;
+    // The blur() functions of a layer compound with each other as layers do.
+    let radius = 0;
+    for (let i = 0; i < layer.repeat; i++) {
+      const each = layer.radius * traits.drawn;
+      radius = Math.sqrt(
+        radius ** 2 + each ** 2 + traits.compound * radius * each
+      );
+    }
     const alpha = Array.from(
       { length: rows },
       (_, i) => maskAlphaAt(layer.stops, (i + 0.5) / rows) ** traits.maskPower
@@ -443,18 +450,41 @@ describe('solveProgressiveStack', () => {
     );
   });
 
-  it('stacks more layers in Firefox, which stops blurring at 100 device px', () => {
-    const radii = (ratio: number) =>
-      solveProgressiveStack(TOP, 0.5, 48, 'easeIn', {
+  it('chains blur functions in Firefox, where one stops blurring at 100 device px', () => {
+    const top = (ratio: number) => {
+      const layers = solveProgressiveStack(TOP, 0.5, 48, 'easeIn', {
         engine: 'gecko',
         devicePixelRatio: ratio,
-      }).map((l) => l.radius * 1.006);
-    // 91.7 px takes one layer of 77 px at 1 device px per CSS px.
-    expect(radii(1)).toHaveLength(6);
-    expect(Math.max(...radii(1))).toBeLessThanOrEqual(98);
-    // At 2 it takes three of 49 px or less.
-    expect(radii(2)).toHaveLength(8);
-    expect(Math.max(...radii(2))).toBeCloseTo(49, 5);
+      });
+      expect(layers).toHaveLength(6);
+      return layers[5] as ProgressiveStackLayer;
+    };
+    // The strongest layer of 91.7 px asks for 77 px, which one blur() draws at 1 device px per CSS px.
+    expect(top(1).repeat).toBe(1);
+    expect(top(1).radius * 1.006).toBeCloseTo(77.14, 1);
+    // At 2 one blur() stops at 49 px, and at 3 at 32.7 px.
+    expect(top(2).repeat).toBe(3);
+    expect(top(2).radius * 1.006 * 2).toBeLessThanOrEqual(98);
+    expect(top(3).repeat).toBe(5);
+    expect(top(3).radius * 1.006 * 3).toBeLessThanOrEqual(98);
+    // The chain draws what the one blur() would: each function compounds with the ones before it.
+    for (const ratio of [2, 3]) {
+      let sigma = 0;
+      const each = top(ratio).radius * 1.006;
+      for (let i = 0; i < top(ratio).repeat; i++) {
+        sigma = Math.sqrt(sigma ** 2 + each ** 2 + 0.1 * sigma * each);
+      }
+      expect(sigma).toBeCloseTo(77.14, 1);
+    }
+    // The other engines have no such limit.
+    for (const engine of ['blink', 'webkit'] as const) {
+      for (const layer of solveProgressiveStack(TOP, 0, 100, 'easeIn', {
+        engine,
+        devicePixelRatio: 3,
+      })) {
+        expect(layer.repeat).toBe(1);
+      }
+    }
     expect(
       solveProgressiveStack(TOP, 0, 100, 'easeIn', {
         engine: 'gecko',

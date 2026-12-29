@@ -167,8 +167,10 @@ export function blurLayerStyle(
 
 /** One layer of the stacked progressive blur. */
 export interface ProgressiveLayer {
-  /** Backdrop blur radius in px. */
+  /** The radius in px of each blur() function of the layer. */
   radius: number;
+  /** The CSS backdrop-filter of the layer: one blur(), or a chain of them where one cannot blur enough. */
+  filter: string;
   /** CSS mask limiting where this layer's blur is visible. */
   maskImage: string;
 }
@@ -229,10 +231,16 @@ export function getProgressiveLayers(
     blurAmount,
     fadeCurve,
     options
-  ).map((layer) => ({
-    radius: cssNumber(layer.radius),
-    maskImage: maskImageFor(direction, layer.stops),
-  }));
+  ).map((layer) => {
+    const radius = cssNumber(layer.radius);
+    return {
+      radius,
+      filter: new Array<string>(layer.repeat)
+        .fill(`blur(${radius}px)`)
+        .join(' '),
+      maskImage: maskImageFor(direction, layer.stops),
+    };
+  });
 }
 
 /**

@@ -104,15 +104,12 @@ const ProgressiveBlurViewComponent = forwardRef<
           engine: progressiveEngine(),
           devicePixelRatio: devicePixelRatio(),
         }
-      ).map((layer): WebBlurStyle => {
-        const filter = `blur(${layer.radius}px)`;
-        return {
-          backdropFilter: filter,
-          WebkitBackdropFilter: filter,
-          maskImage: layer.maskImage,
-          WebkitMaskImage: layer.maskImage,
-        };
-      });
+      ).map((layer): WebBlurStyle => ({
+        backdropFilter: layer.filter,
+        WebkitBackdropFilter: layer.filter,
+        maskImage: layer.maskImage,
+        WebkitMaskImage: layer.maskImage,
+      }));
     }, [
       canUseBackdropFilter,
       direction,
