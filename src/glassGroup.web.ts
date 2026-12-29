@@ -20,7 +20,7 @@ import { lensScale } from './glassLens';
 import type { LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
 import {
-  MERGE_SMOOTHING,
+  MERGE_RADIUS,
   clusterPieces,
   growBox,
   parseColor,
@@ -592,7 +592,9 @@ export class GlassGroup {
     if (same) return false;
     this.signature = signature;
 
-    const reach = this.spacing * MERGE_SMOOTHING * scale;
+    // The radius of the fillets on the page. Pieces further apart than a
+    // disc of it is wide do not touch each other's outline.
+    const fillet = this.spacing * MERGE_RADIUS * scale;
     const buckets = new Map<string, Measured[]>();
     for (const item of measured) {
       const key = `${idOf(item.piece.scope)}_${idOf(item.piece.look)}`;
@@ -608,14 +610,14 @@ export class GlassGroup {
         ...item,
         optics: item.piece.look.optics,
       }));
-      for (const indices of clusterPieces(boxes, reach)) {
+      for (const indices of clusterPieces(boxes, 2 * fillet)) {
         if (indices.length < 2) continue;
         const members = indices.map((index) => bucket[index]!);
         members.sort(documentOrder);
         const anchor = members[0]!.piece.token;
         const built = this.build(
           members,
-          reach,
+          fillet,
           ratio,
           this.clusters.get(anchor),
           hurried
@@ -632,7 +634,7 @@ export class GlassGroup {
   /** The layers of one merged shape, or `previous` when it is still the same shape. */
   private build(
     members: Measured[],
-    reach: number,
+    fillet: number,
     ratio: number,
     previous: Built | undefined,
     hurried: boolean
@@ -669,10 +671,10 @@ export class GlassGroup {
             : null,
       };
     });
-    const smoothing = reach / scale;
+    const radius = fillet / scale;
     const shapeKey = unionKey([
       ratio,
-      smoothing,
+      radius,
       lookKey(look),
       ...pieces.flatMap((piece) => [
         piece.x,
@@ -688,7 +690,7 @@ export class GlassGroup {
       return previous;
     }
 
-    const extent = unionExtent(pieces, smoothing);
+    const extent = unionExtent(pieces);
     if (extent.width < 1 || extent.height < 1) return null;
     const rim = shadowsOf(look.rim, true);
     const shadow = shadowsOf(look.shadow, false);
@@ -709,7 +711,7 @@ export class GlassGroup {
     const shape = (): UnionField =>
       (near ??= unionField(
         pieces,
-        smoothing,
+        radius,
         growBox(layer, Math.ceil(shadowShift(rim)) + 2, cell),
         cell
       ));
@@ -735,7 +737,7 @@ export class GlassGroup {
       // The shadow only needs the distance, on coarser cells over more room.
       const wide = unionField(
         pieces,
-        smoothing,
+        radius,
         growBox(around, far, far),
         far,
         false

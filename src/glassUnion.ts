@@ -1,9 +1,10 @@
 /**
  * Several pieces of glass drawn as one shape, with no DOM in it. The pieces of
- * a LiquidGlassContainer that come close flow together: their outlines are
- * joined by a smooth minimum of their signed distances, and the displacement
- * map, the outline mask, the rim light and the shadow are all read from that
- * one distance field.
+ * a LiquidGlassContainer that come close flow together: every gap and notch
+ * between them that is too narrow for a disc of a given radius is filled,
+ * which joins their outlines with round fillets. The displacement map, the
+ * outline mask, the rim light and the shadow are all read from the signed
+ * distance to that one outline.
  */
 import {
   fitOptics,
@@ -15,13 +16,18 @@ import {
 import type { LensMap, LensOptics, LensRadii } from './glassLens';
 
 /**
- * The smoothing radius of the merge per unit of the container's `spacing`.
- * With 1, two pieces start to lean toward each other when the gap between
- * them falls under `spacing`, and the bridge between two flat edges closes at
- * half of it. A guess: Apple does not publish the maths of
- * UIGlassContainerEffect, and it is not fitted to iOS captures yet.
+ * The radius of the fillet that joins two pieces, per unit of the container's
+ * `spacing`. Two pieces start to reach for each other when the gap between
+ * them falls under twice that radius, 0.76 of the spacing, and a bridge forms
+ * once a disc of that radius no longer fits through the gap.
+ *
+ * Fitted to captures of UIGlassContainerEffect on the iOS 27.3 simulator: two
+ * 56 pt circles at gaps of 0, 8, 16 and 32 pt, with spacings of 12, 24 and
+ * 40. With 0.38 the outline is 1.2 pt from the one iOS draws, root mean
+ * square, where the outline can be read off the captures to 1.1 pt. Apple
+ * does not publish the rule, and no other shapes were measured.
  */
-export const MERGE_SMOOTHING = 1;
+export const MERGE_RADIUS = 0.38;
 
 /** A colour as red, green and blue from 0 to 255 and alpha from 0 to 1. */
 export type UnionColor = readonly [
@@ -52,24 +58,6 @@ export interface UnionBox {
   height: number;
 }
 
-/**
- * The smooth minimum of two distances: the smaller one, lowered where the two
- * are within `k` of each other so the outlines join in a fillet. Also returns
- * how much of the result belongs to `b`, from 0 to 1. With `k` 0 it is the
- * plain minimum.
- */
-export function smoothMin(
-  a: number,
-  b: number,
-  k: number
-): [distance: number, blend: number] {
-  if (!(k > 0)) return a <= b ? [a, 0] : [b, 1];
-  const h = Math.max(k - Math.abs(a - b), 0) / k;
-  const m = h * h * 0.5;
-  const s = m * k * 0.5;
-  return a <= b ? [a - s, m] : [b - s, 1 - m];
-}
-
 /** The gap between two pieces' boxes in px: negative when they overlap, 0 when they touch. */
 function boxGap(a: UnionPiece, b: UnionPiece): number {
   const dx = Math.max(a.x - (b.x + b.width), b.x - (a.x + a.width));
@@ -80,8 +68,9 @@ function boxGap(a: UnionPiece, b: UnionPiece): number {
 
 /**
  * Sorts pieces into the groups that draw as one shape: two pieces are in the
- * same group when their boxes touch or are closer than `reach`, directly or
- * through other pieces. Returns the indices of each group, in order.
+ * same group when their boxes are closer than `reach`, directly or through
+ * other pieces. Returns the indices of each group, in order. With no reach
+ * nothing is grouped, not even pieces that overlap.
  */
 export function clusterPieces(
   pieces: readonly UnionPiece[],
@@ -100,8 +89,9 @@ export function clusterPieces(
   };
   for (let i = 0; i < pieces.length; i++) {
     for (let j = i + 1; j < pieces.length; j++) {
-      const gap = boxGap(pieces[i]!, pieces[j]!);
-      if (gap <= 0 || gap < reach) parent[find(j)] = find(i);
+      if (reach > 0 && boxGap(pieces[i]!, pieces[j]!) < reach) {
+        parent[find(j)] = find(i);
+      }
     }
   }
   const groups = new Map<number, number[]>();
@@ -115,14 +105,10 @@ export function clusterPieces(
 }
 
 /**
- * The box the merged glass is drawn in: every piece, plus the room a fillet
- * can take outside them (two flat edges side by side bulge by up to a quarter
- * of `smoothing`), on whole px.
+ * The box the merged glass is drawn in, on whole px: every piece. A fillet
+ * never reaches past the pieces it joins.
  */
-export function unionExtent(
-  pieces: readonly UnionPiece[],
-  smoothing: number
-): UnionBox {
+export function unionExtent(pieces: readonly UnionPiece[]): UnionBox {
   let left = Infinity;
   let top = Infinity;
   let right = -Infinity;
@@ -136,15 +122,9 @@ export function unionExtent(
   if (!(right > left) || !(bottom > top)) {
     return { x: 0, y: 0, width: 0, height: 0 };
   }
-  const pad = smoothing > 0 ? Math.ceil(smoothing / 4) : 0;
-  const x = Math.floor(left) - pad;
-  const y = Math.floor(top) - pad;
-  return {
-    x,
-    y,
-    width: Math.ceil(right) + pad - x,
-    height: Math.ceil(bottom) + pad - y,
-  };
+  const x = Math.floor(left);
+  const y = Math.floor(top);
+  return { x, y, width: Math.ceil(right) - x, height: Math.ceil(bottom) - y };
 }
 
 /** `box` grown by `margin` px on every side, then out to whole multiples of `cell` px. */
@@ -257,23 +237,160 @@ function boxDistance(
   return Math.sqrt(ox * ox + oy * oy) - radius + (inner < 0 ? inner : 0);
 }
 
+/** The signed distance from (x, y) to one piece. */
+function pieceDistance(piece: Prepared, x: number, y: number): number {
+  const px = x - piece.cx;
+  const py = y - piece.cy;
+  return boxDistance(
+    px,
+    py,
+    piece.halfWidth,
+    piece.halfHeight,
+    piece.radii[corner(px, py)]
+  );
+}
+
+/** Where a disc of the fillet radius rests on two pieces at once: its centre, and which pieces. */
+interface Cusp {
+  x: number;
+  y: number;
+  a: number;
+  b: number;
+}
+
+/** The part of the group where the fillets between two pieces can be. */
+interface Notch {
+  a: number;
+  b: number;
+  left: number;
+  top: number;
+  right: number;
+  bottom: number;
+  cusps: Cusp[];
+}
+
+const CUSP_STEPS = 128;
+
+/**
+ * Every place a disc of `radius` rests on pieces `a` and `b` at once without
+ * lying on a third piece. Each one is where the two outlines, grown by the
+ * radius, cross: found by walking around the smaller piece.
+ */
+function findCusps(
+  prepared: readonly Prepared[],
+  a: number,
+  b: number,
+  radius: number
+): Cusp[] {
+  const size = (piece: Prepared) => Math.max(piece.halfWidth, piece.halfHeight);
+  const [walked, other] =
+    size(prepared[a]!) <= size(prepared[b]!)
+      ? [prepared[a]!, prepared[b]!]
+      : [prepared[b]!, prepared[a]!];
+  const far = walked.halfWidth + walked.halfHeight + radius + 1;
+  // The point of the walked piece's grown outline in one direction from its centre.
+  const point = (angle: number): [number, number] => {
+    const ux = Math.cos(angle);
+    const uy = Math.sin(angle);
+    let low = 0;
+    let high = far;
+    for (let n = 0; n < 30; n++) {
+      const middle = (low + high) / 2;
+      const d = pieceDistance(
+        walked,
+        walked.cx + middle * ux,
+        walked.cy + middle * uy
+      );
+      if (d < radius) low = middle;
+      else high = middle;
+    }
+    const reach = (low + high) / 2;
+    return [walked.cx + reach * ux, walked.cy + reach * uy];
+  };
+  const inside = (angle: number): boolean => {
+    const [x, y] = point(angle);
+    return pieceDistance(other, x, y) < radius;
+  };
+  const cusps: Cusp[] = [];
+  let before = inside(0);
+  for (let step = 1; step <= CUSP_STEPS; step++) {
+    const angle = (step / CUSP_STEPS) * 2 * Math.PI;
+    const now = inside(angle);
+    if (now !== before) {
+      let low = ((step - 1) / CUSP_STEPS) * 2 * Math.PI;
+      let high = angle;
+      for (let n = 0; n < 26; n++) {
+        const middle = (low + high) / 2;
+        if (inside(middle) === before) low = middle;
+        else high = middle;
+      }
+      const [x, y] = point((low + high) / 2);
+      const free = prepared.every(
+        (piece, index) =>
+          index === a ||
+          index === b ||
+          pieceDistance(piece, x, y) >= radius - 1e-3
+      );
+      if (free) cusps.push({ x, y, a, b });
+    }
+    before = now;
+  }
+  return cusps;
+}
+
+/** The pairs of pieces close enough to be joined, with where their fillets rest. */
+function findNotches(
+  prepared: readonly Prepared[],
+  radius: number,
+  margin: number
+): Notch[] {
+  const notches: Notch[] = [];
+  if (!(radius > 0)) return notches;
+  for (let a = 0; a < prepared.length; a++) {
+    for (let b = a + 1; b < prepared.length; b++) {
+      const one = prepared[a]!;
+      const two = prepared[b]!;
+      const apart = Math.max(
+        Math.abs(one.cx - two.cx) - one.halfWidth - two.halfWidth,
+        Math.abs(one.cy - two.cy) - one.halfHeight - two.halfHeight
+      );
+      if (apart >= 2 * radius) continue;
+      const cusps = findCusps(prepared, a, b, radius);
+      if (cusps.length === 0) continue;
+      notches.push({
+        a,
+        b,
+        cusps,
+        left: Math.max(one.cx - one.halfWidth, two.cx - two.halfWidth) - margin,
+        top:
+          Math.max(one.cy - one.halfHeight, two.cy - two.halfHeight) - margin,
+        right:
+          Math.min(one.cx + one.halfWidth, two.cx + two.halfWidth) + margin,
+        bottom:
+          Math.min(one.cy + one.halfHeight, two.cy + two.halfHeight) + margin,
+      });
+    }
+  }
+  return notches;
+}
+
 /**
  * The merged shape of `pieces` over `box`, one sample per `cell` px. `box`
  * must be on whole multiples of `cell`.
  *
- * The distance is the smooth minimum of the pieces' own distances, with
- * `smoothing` as its radius. The lens of each cell is the lens of one piece
- * (`lensOffset`), with the merged distance across the rim and the pieces'
- * directions, rim widths and depths mixed by their share of the smooth
- * minimum, so one piece alone bends the backdrop exactly as it does outside a
- * group.
+ * The shape is the pieces together with every gap and notch between them that
+ * a disc of `radius` does not fit in, and the distance is the signed distance
+ * to its outline. Outside those fillets the lens of each cell is the lens of
+ * the piece it belongs to (`lensOffset`), so one piece alone bends the
+ * backdrop exactly as it does outside a group. In a fillet it bends toward the
+ * centre of the disc that rests there, and the two pieces' tints are mixed.
  *
  * With `lens` false only the distance is worked out, which is all a shadow
  * needs: the offsets are empty and there is no tint.
  */
 export function unionField(
   pieces: readonly UnionPiece[],
-  smoothing: number,
+  radius: number,
   box: UnionBox,
   cell = 1,
   lens = true
@@ -288,12 +405,13 @@ export function unionField(
   const count = prepared.length;
   const tinted = lens && prepared.some((piece) => piece.tint !== null);
   const tint = tinted ? new Float32Array(size * 4) : null;
-  const k = smoothing > 0 ? smoothing : 0;
+  const fillet = radius > 0 ? radius : 0;
   const depth = unionDepth(pieces);
   let rim = 0;
   for (const piece of prepared) rim = Math.max(rim, piece.bezel);
-  const own = new Float64Array(count);
-  const share = new Float64Array(count);
+  // A fillet changes the distance up to this far from where two pieces face
+  // each other: across the disc, and as deep as anything is drawn from it.
+  const notches = findNotches(prepared, fillet, 2 * fillet + rim + 8);
 
   for (let row = 0; row < rows; row++) {
     const y = box.y + (row + 0.5) * cell;
@@ -304,22 +422,19 @@ export function unionField(
         distance[index] = Infinity;
         continue;
       }
-      let merged = 0;
+      // The nearest piece.
+      let nearest = 0;
+      let merged = Infinity;
       for (let n = 0; n < count; n++) {
         const piece = prepared[n]!;
         const px = x - piece.cx;
         const py = y - piece.cy;
-        if (n > 0) {
-          // A piece is never nearer than its box. One this far away cannot
-          // change the result, so its exact distance is not needed.
-          const least = Math.max(
-            Math.abs(px) - piece.halfWidth,
-            Math.abs(py) - piece.halfHeight
-          );
-          if (least >= merged + k) {
-            own[n] = least;
-            continue;
-          }
+        // A piece is never nearer than its box.
+        if (
+          Math.abs(px) - piece.halfWidth >= merged ||
+          Math.abs(py) - piece.halfHeight >= merged
+        ) {
+          continue;
         }
         const d = boxDistance(
           px,
@@ -328,12 +443,65 @@ export function unionField(
           piece.halfHeight,
           piece.radii[corner(px, py)]
         );
-        own[n] = d;
-        if (n === 0) merged = d;
-        else if (k > 0) {
-          const h = Math.max(k - Math.abs(merged - d), 0) / k;
-          merged = Math.min(merged, d) - h * h * k * 0.25;
-        } else if (d < merged) merged = d;
+        if (d < merged) {
+          merged = d;
+          nearest = n;
+        }
+      }
+
+      // Inside a fillet the nearest point of the outline is not on a piece.
+      // The disc that rests on the nearest piece straight out from here would
+      // lie on the other piece too, so the outline here is the disc that
+      // rests on both, whose centre is a cusp.
+      let cusp: Cusp | null = null;
+      let first = Infinity;
+      let second = Infinity;
+      let other: Cusp | null = null;
+      if (merged < fillet) {
+        let footX = 0;
+        let footY = 0;
+        let footed = false;
+        for (const notch of notches) {
+          if (nearest !== notch.a && nearest !== notch.b) continue;
+          if (
+            x < notch.left ||
+            x > notch.right ||
+            y < notch.top ||
+            y > notch.bottom
+          ) {
+            continue;
+          }
+          if (!footed) {
+            const piece = prepared[nearest]!;
+            const px = x - piece.cx;
+            const py = y - piece.cy;
+            const [, nx, ny] = roundedBox(
+              px,
+              py,
+              piece.halfWidth,
+              piece.halfHeight,
+              piece.radii[corner(px, py)]
+            );
+            footX = x + (fillet - merged) * nx;
+            footY = y + (fillet - merged) * ny;
+            footed = true;
+          }
+          const partner = prepared[nearest === notch.a ? notch.b : notch.a]!;
+          if (pieceDistance(partner, footX, footY) >= fillet - 1e-4) continue;
+          for (const candidate of notch.cusps) {
+            const away = Math.hypot(x - candidate.x, y - candidate.y);
+            if (away < first) {
+              second = first;
+              other = cusp;
+              first = away;
+              cusp = candidate;
+            } else if (away < second) {
+              second = away;
+              other = candidate;
+            }
+          }
+        }
+        if (cusp) merged = fillet - first;
       }
       distance[index] = merged;
       if (!lens) continue;
@@ -341,33 +509,58 @@ export function unionField(
       const coloured = tint !== null && merged < 2 * cell;
       if (!bends && !coloured) continue;
 
-      // The same fold again, now keeping each piece's share of the result.
-      share[0] = 1;
-      let folded = own[0]!;
-      for (let n = 1; n < count; n++) {
-        const d = own[n]!;
-        let blend: number;
-        if (k > 0) {
-          const h = Math.max(k - Math.abs(folded - d), 0) / k;
-          const m = h * h * 0.5;
-          blend = folded <= d ? m : 1 - m;
-          folded = Math.min(folded, d) - m * k * 0.5;
-        } else if (d < folded) {
-          blend = 1;
-          folded = d;
-        } else blend = 0;
-        share[n] = blend;
-        if (blend > 0) for (let m = 0; m < n; m++) share[m]! *= 1 - blend;
+      if (!cusp) {
+        const piece = prepared[nearest]!;
+        if (coloured && piece.tint) {
+          const colour = piece.tint;
+          tint![index * 4] = colour[0] * colour[3];
+          tint![index * 4 + 1] = colour[1] * colour[3];
+          tint![index * 4 + 2] = colour[2] * colour[3];
+          tint![index * 4 + 3] = colour[3];
+        }
+        if (!bends || !(piece.bezel > 0) || -merged >= piece.bezel) continue;
+        // As lensOffset bends the backdrop under one piece.
+        const px = x - piece.cx;
+        const py = y - piece.cy;
+        let [, nx, ny] = roundedBox(
+          px,
+          py,
+          piece.halfWidth,
+          piece.halfHeight,
+          piece.smooth[corner(px, py)]
+        );
+        const centre = Math.hypot(px, py);
+        if (piece.lean > 0 && centre > 1e-3) {
+          nx += (piece.lean * px) / centre;
+          ny += (piece.lean * py) / centre;
+          const length = Math.hypot(nx, ny);
+          if (length > 1e-3) {
+            nx /= length;
+            ny /= length;
+          }
+        }
+        const strength = lensProfile(-merged / piece.bezel) * piece.depth;
+        offsetX[index] = -strength * nx;
+        offsetY[index] = -strength * ny;
+        continue;
       }
 
+      // In a fillet: how much of this cell is each of the two pieces.
+      const one = prepared[cusp.a]!;
+      const two = prepared[cusp.b]!;
+      const lead =
+        (pieceDistance(one, x, y) - pieceDistance(two, x, y)) /
+        Math.max(fillet, 1);
+      const share = 0.5 + 0.5 * Math.min(Math.max(lead, -1), 1);
       if (coloured) {
         let red = 0;
         let green = 0;
         let blue = 0;
         let alpha = 0;
-        for (let n = 0; n < count; n++) {
-          const colour = prepared[n]!.tint;
-          const weight = share[n]!;
+        for (const [colour, weight] of [
+          [one.tint, 1 - share],
+          [two.tint, share],
+        ] as const) {
           if (!colour || weight <= 0) continue;
           const a = colour[3] * weight;
           red += colour[0] * a;
@@ -380,43 +573,22 @@ export function unionField(
         tint![index * 4 + 2] = blue;
         tint![index * 4 + 3] = alpha;
       }
-
-      if (!bends) continue;
-      let bezel = 0;
-      let reach = 0;
-      let nx = 0;
-      let ny = 0;
-      for (let n = 0; n < count; n++) {
-        const weight = share[n]!;
-        if (weight <= 0) continue;
-        const piece = prepared[n]!;
-        bezel += weight * piece.bezel;
-        reach += weight * piece.depth;
-        const px = x - piece.cx;
-        const py = y - piece.cy;
-        let [, dx, dy] = roundedBox(
-          px,
-          py,
-          piece.halfWidth,
-          piece.halfHeight,
-          piece.smooth[corner(px, py)]
-        );
-        const centre = Math.hypot(px, py);
-        if (piece.lean > 0 && centre > 1e-3) {
-          dx += (piece.lean * px) / centre;
-          dy += (piece.lean * py) / centre;
-          const length = Math.hypot(dx, dy);
-          if (length > 1e-3) {
-            dx /= length;
-            dy /= length;
-          }
-        }
-        nx += weight * dx;
-        ny += weight * dy;
+      const bezel = one.bezel + (two.bezel - one.bezel) * share;
+      if (!bends || !(bezel > 0) || -merged >= bezel || !(first > 1e-3)) {
+        continue;
       }
-      if (!(bezel > 0) || -merged >= bezel) continue;
-      // Where two pieces pull opposite ways the mixed direction is short, so
-      // the lens fades out along the middle of a bridge instead of flipping.
+      // Toward the centre of the disc. Where a bridge is thin the discs on
+      // its two sides pull opposite ways, and their pulls are mixed so the
+      // lens fades out along the middle of the bridge instead of flipping.
+      let nx = (cusp.x - x) / first;
+      let ny = (cusp.y - y) / first;
+      if (other && second > 1e-3) {
+        const pull =
+          0.5 + 0.5 * Math.min(Math.max((second - first) / (2 * bezel), 0), 1);
+        nx = nx * pull + ((other.x - x) / second) * (1 - pull);
+        ny = ny * pull + ((other.y - y) / second) * (1 - pull);
+      }
+      const reach = one.depth + (two.depth - one.depth) * share;
       const strength = lensProfile(-merged / bezel) * reach;
       offsetX[index] = -strength * nx;
       offsetY[index] = -strength * ny;

@@ -192,3 +192,29 @@ Drawing the three views several times finds the limit. In headless Chrome at 60 
 - The scale factor in a window. Both browsers put the 390 px viewport on 780 px of this Mac's screen, so only headless Chrome is known to draw the glass at 3 times.
 - The lens in Safari and Firefox, which draw the blur today. Safari was not measured.
 - A picture Playwright takes of Firefox never shows a `backdrop-filter`, in a window either, although the window draws it. So Firefox has no pixel check here, and a window too short for the viewport is fitted (390×786 above), or the tab bar would be off the screen.
+
+## How glass merges in a container
+
+`src/glassUnion.ts` joins the glass views of a `LiquidGlassContainer` by closing the gaps between them with a disc: every gap and notch too narrow for the disc is filled, which leaves round fillets. The disc's radius is `MERGE_RADIUS` × `spacing`.
+
+`node probe/merge-fit.mjs <captures folder>` scores a rule against iOS captures of two circles side by side (scenes `merge2-spacing<N>-grid`, with `bare-grid.png` next to them). It reads the outline of each group off the capture and reports how far a rule's outline is from it. On the iOS 27.3 simulator captures of 29 December 2026 (56 pt circles, gaps of 0, 8, 16 and 32 pt, spacings of 12, 24 and 40):
+
+| Rule | Distance from the iOS outline, rms |
+| --- | --- |
+| No merging | 2.9 pt |
+| Smooth minimum of the distances, radius 1.0 × spacing | 2.2 pt |
+| Smooth minimum, radius 0.8 × spacing (its best) | 1.5 pt |
+| Disc of 0.38 × spacing (in use) | 1.2 pt |
+
+The outline can be read off a capture to about 1.1 pt: that is what groups too far apart to merge score against plain circles. What iOS does and the rule reproduces:
+
+- With `spacing` 0 nothing merges, not even views that touch.
+- Two views closer than about three quarters of `spacing` are pulled to a point toward each other before they join.
+- The bridge between them has the height a round fillet leaves, not the wider one of a smooth minimum.
+
+Only circles of one size were measured. Other shapes, and more than two views meeting at one place, follow the same rule unchecked.
+
+## A blur after the lens filter thins out at the edge
+
+In Chromium, `backdrop-filter: url(#lens) blur(10px)` blurs the lens filter's result with nothing around it, so the blur fades to the sharp backdrop over about 2.5 standard deviations from the edge of the element. `blur(10px)` alone, and `blur(10px) url(#lens)`, blur evenly up to the edge. A 52 px view of `regular` glass (10 px) shows the lines behind it almost sharp for that reason. The merged layer of a container is wider than its outline by that distance and masked, so merged glass is blurred evenly, and looks more frosted than the same views do apart.
+
