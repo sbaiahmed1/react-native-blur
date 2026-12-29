@@ -42,7 +42,8 @@ export default defineConfig([
       'example/ios/',
       'example/.expo/',
       'example/expo-env.d.ts',
-      'website/'
+      'website/',
+      'scripts/web-glass/',
     ],
   },
 ]);

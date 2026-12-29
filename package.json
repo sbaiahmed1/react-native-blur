@@ -115,7 +115,8 @@
     "modulePathIgnorePatterns": [
       "<rootDir>/example/node_modules",
       "<rootDir>/lib/",
-      "<rootDir>/website/"
+      "<rootDir>/website/",
+      "<rootDir>/scripts/web-glass/"
     ],
     "moduleNameMapper": {
       "^react$": "<rootDir>/node_modules/react",

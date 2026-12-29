@@ -1,0 +1,159 @@
+{
+  "updated": "29 December 2026",
+  "stage": "first version: the lens runs in Chromium",
+  "browsers": [
+    "Chrome 159",
+    "Safari 27.3 (iPhone simulator)",
+    "Firefox 162"
+  ],
+  "traits": [
+    {
+      "name": "Refraction at the rim",
+      "cells": [
+        [
+          "yes",
+          "The backdrop itself is bent, live, while it scrolls."
+        ],
+        [
+          "no",
+          "Safari draws nothing for an SVG filter on the backdrop. It does refract a copy of the backdrop, which is the route being built."
+        ],
+        [
+          "no",
+          "Not measured in a windowed Firefox yet: headless Firefox draws no backdrop filter at all. It does refract a copy of the backdrop, and can paint a live image of another element, which makes the copy cheap there."
+        ]
+      ]
+    },
+    {
+      "name": "Dispersion (colour fringe)",
+      "cells": [
+        [
+          "yes",
+          "Three passes, one per colour channel."
+        ],
+        [
+          "no",
+          ""
+        ],
+        [
+          "no",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "Rim highlight",
+      "cells": [
+        [
+          "part",
+          "A fixed light from the top left. Not yet fitted to iOS."
+        ],
+        [
+          "no",
+          "Drawn only with the lens today."
+        ],
+        [
+          "no",
+          "Drawn only with the lens today."
+        ]
+      ]
+    },
+    {
+      "name": "Merging in LiquidGlassContainer",
+      "cells": [
+        [
+          "no",
+          "The container is still a plain view."
+        ],
+        [
+          "no",
+          ""
+        ],
+        [
+          "no",
+          ""
+        ]
+      ]
+    },
+    {
+      "name": "glassType, tint, opacity, press",
+      "cells": [
+        [
+          "part",
+          "All four respond. Their values are set by eye, not fitted."
+        ],
+        [
+          "no",
+          "The 7.0.0 blur, tint only."
+        ],
+        [
+          "no",
+          "The 7.0.0 blur, tint only."
+        ]
+      ]
+    },
+    {
+      "name": "Today's blur as the floor",
+      "cells": [
+        [
+          "yes",
+          ""
+        ],
+        [
+          "yes",
+          "What Safari draws now."
+        ],
+        [
+          "yes",
+          "What Firefox draws now."
+        ]
+      ]
+    },
+    {
+      "name": "Progressive blur on the iOS curve",
+      "cells": [
+        [
+          "no",
+          "Not started."
+        ],
+        [
+          "no",
+          ""
+        ],
+        [
+          "no",
+          ""
+        ]
+      ]
+    }
+  ],
+  "asks": [
+    {
+      "title": "iOS 26 reference captures",
+      "ask": "Put screenshots of the example app's glass screens from a real iOS 26 device in a folder outside the repository, and tell me the path.",
+      "why": "They are the held-out score. Only a separate grader will open them, so the agents doing the work never see them. This Mac has iOS 27 simulators only, which I use as a stand-in while building."
+    },
+    {
+      "title": "Which browsers must get real glass",
+      "ask": "Say whether Safari and Firefox need true refraction, or whether the blur floor with rim light and tint is enough there.",
+      "why": "Neither can bend the live backdrop. Both can bend a copy of the content behind the glass, which costs a second render of that content and more code."
+    },
+    {
+      "title": "A WebGL path and its bundle size",
+      "ask": "Say whether a WebGL renderer is acceptable, and how many kilobytes it may add.",
+      "why": "It would only help where the page hands the glass a picture of its backdrop. I will not build it unless you want it."
+    },
+    {
+      "title": "Frame time on a mid-range phone",
+      "ask": "Name the phone, or run the scroll test on it yourself when I send it.",
+      "why": "Your physical devices are off limits to me, and emulators do not give honest frame times."
+    }
+  ],
+  "notes": [
+    "Done: LiquidGlassView on the web is now a lens in Chromium. Its rim bends the backdrop with a colour fringe, and glassType, glassTintColor, glassOpacity and isInteractive all change what you see.",
+    "Done: isLiquidGlassAvailable() returns true where the lens runs, and false elsewhere and during server rendering.",
+    "Not done: Safari and Firefox still draw the 7.0.0 blur.",
+    "Not done: nothing is fitted to iOS yet. Every number in the lens was set by eye.",
+    "Not done: merging, the progressive blur curve, the docs pages, and the frame-time measurement."
+  ]
+}
