@@ -1,6 +1,7 @@
 import {
   GLASS_OPTICS,
   LENS_OVERHANG,
+  boxDistance,
   fitOptics,
   fitRadii,
   lensKey,
@@ -10,6 +11,7 @@ import {
   lensScale,
   lensStrength,
   outlinePath,
+  roundedBox,
   spreadRadius,
 } from '../glassLens';
 import type { LensOptics, LensShape } from '../glassLens';
@@ -296,6 +298,118 @@ describe('lensMap', () => {
       straight
     );
     expect([tiny.width, tiny.height]).toEqual([1, 1]);
+  });
+});
+
+describe('boxDistance', () => {
+  it('is roundedBox where every radius is at most half a side', () => {
+    for (const radius of [0, 8, 30, 50]) {
+      for (let y = -60; y <= 60; y += 7) {
+        for (let x = -110; x <= 110; x += 7) {
+          const radii = [radius, radius, radius, radius] as const;
+          expect(boxDistance(x, y, 100, 50, radii)).toBeCloseTo(
+            roundedBox(x, y, 100, 50, radius)[0],
+            9
+          );
+        }
+      }
+    }
+  });
+
+  it('follows an arc past the middle of the box', () => {
+    // A tab 120 by 40, rounded on top only by 40: the arc of its top left
+    // corner is around (40, 40), the middle of the bottom edge's left third.
+    const radii = [40, 40, 0, 0] as const;
+    const at = (x: number, y: number) =>
+      boxDistance(x - 60, y - 20, 60, 20, radii);
+    // 2 px from the left edge in the lower half, and 0.7 px inside the arc.
+    expect(at(2, 30)).toBeCloseTo(Math.hypot(38, 10) - 40, 6);
+    // The bottom left corner of the box is outside the tab.
+    expect(at(0.5, 39.5)).toBeCloseTo(Math.hypot(39.5, 0.5) - 40, 6);
+    expect(at(4, 4)).toBeGreaterThan(0);
+    // A leaf, 40 px with radii 30, 0, 30, 0: both arcs hold its middle.
+    const leaf = [30, 0, 30, 0] as const;
+    expect(boxDistance(0, 0, 20, 20, leaf)).toBeCloseTo(
+      Math.hypot(10, 10) - 30,
+      6
+    );
+    expect(boxDistance(14, -14, 20, 20, leaf)).toBeCloseTo(-6, 6);
+    expect(boxDistance(-19, -19, 20, 20, leaf)).toBeGreaterThan(0);
+  });
+});
+
+describe('the rim of a lens map', () => {
+  // Every pixel worked out, as the map was made before only its rim was.
+  const whole = (lens: LensShape, optics: LensOptics, pad: number) => {
+    const width = lens.width + 2 * pad;
+    const height = lens.height + 2 * pad;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const [dx, dy] = lensOffset(x - pad + 0.5, y - pad + 0.5, lens, optics);
+        const i = (y * width + x) * 4;
+        data[i] = 128 + Math.round((127 * dx) / optics.depth);
+        data[i + 1] = 128 + Math.round((127 * dy) / optics.depth);
+        data[i + 2] = 128;
+        data[i + 3] = 255;
+      }
+    }
+    return data;
+  };
+
+  it.each([
+    ['a sheet', { width: 300, height: 200, radii: [28, 28, 28, 28] }, 0],
+    [
+      'a sheet on a larger layer',
+      { width: 240, height: 160, radii: [28, 28, 28, 28] },
+      34,
+    ],
+    ['a pill', { width: 190, height: 44, radii: [22, 22, 22, 22] }, 0],
+    [
+      'a circle on a larger layer',
+      { width: 52, height: 52, radii: [26, 26, 26, 26] },
+      34,
+    ],
+    ['mixed corners', { width: 220, height: 180, radii: [80, 8, 0, 40] }, 3],
+    [
+      'a tab rounded on top only',
+      { width: 120, height: 40, radii: [40, 40, 0, 0] },
+      2,
+    ],
+    [
+      'a wide sheet with large corners',
+      { width: 400, height: 260, radii: [120, 120, 120, 120] },
+      0,
+    ],
+  ] as const)(
+    'is the same for %s as when every pixel is worked out',
+    (_name, lens, pad) => {
+      const optics = fitOptics(lens, GLASS_OPTICS);
+      const map = lensMap(lens, optics, pad);
+      expect(map.data).toEqual(whole(lens, optics, pad));
+    }
+  );
+
+  it('leaves the middle of a large sheet alone', () => {
+    const lens: LensShape = {
+      width: 1400,
+      height: 850,
+      radii: [34, 34, 34, 34],
+    };
+    const optics = fitOptics(lens, GLASS_OPTICS);
+    let calls = 0;
+    const spy = jest.spyOn(Math, 'hypot').mockImplementation((...values) => {
+      calls++;
+      return Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
+    });
+    const map = lensMap(lens, optics);
+    spy.mockRestore();
+    // The middle bends nothing.
+    const i = (425 * 1400 + 700) * 4;
+    expect([...map.data.slice(i, i + 4)]).toEqual([128, 128, 128, 255]);
+    // The direction of the lens is worked out in the rim only: under a tenth
+    // of the 1.19 million pixels.
+    expect(calls).toBeLessThan(1400 * 850 * 0.1);
   });
 });
 
