@@ -8,23 +8,10 @@
  * the shapes they form. A piece on its own keeps drawing its own glass. The
  * pieces of a merged shape stop drawing their backdrop, tint, rim light and
  * shadow, and the first of them draws one set of layers for the whole shape,
- * just under itself: the backdrop through one lens filter and an outline mask,
- * and over it an image of the tints, the rim light and the shadow.
+ * just under itself (`glassGroupLayers.web.tsx`): the shadow around the
+ * shape, the backdrop through one lens filter and an outline mask, and over
+ * it the tints and the rim light.
  */
-import {
-  createContext,
-  memo,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from 'react';
-import type { ReactElement, RefObject } from 'react';
-import { StyleSheet, View } from 'react-native';
-import type { ViewStyle } from 'react-native';
-import { GlassBackdrop } from './GlassBackdrop.web';
 import { dom } from './glassDom.web';
 import type { DomCanvas, DomElement } from './glassDom.web';
 import { acquireMapFilter } from './glassFilter.web';
@@ -32,7 +19,6 @@ import type { LensFilterHandle } from './glassFilter.web';
 import { lensScale } from './glassLens';
 import type { LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
-import { useGlassRoute } from './glassSupport.web';
 import {
   MERGE_SMOOTHING,
   clusterPieces,
@@ -40,23 +26,24 @@ import {
   parseColor,
   parseShadows,
   shadowReach,
+  shadowShift,
   unionDepth,
   unionExtent,
   unionField,
   unionKey,
+  unionLight,
   unionMap,
   unionMask,
-  unionSurface,
+  unionShadow,
 } from './glassUnion';
 import type {
+  UnionBox,
   UnionColor,
   UnionField,
   UnionImage,
   UnionPiece,
   UnionShadow,
 } from './glassUnion';
-import { useMaterialScheme } from './useMaterialScheme.web';
-import type { WebBlurStyle } from './webBlurUtils';
 
 /** Frames without a change after which a group stops measuring every frame. */
 const SETTLE_FRAMES = 30;
@@ -64,10 +51,20 @@ const SETTLE_FRAMES = 30;
 const IDLE_INTERVAL = 250;
 /** Above this many cells the merged shape is worked out on a coarser grid. */
 const FIELD_CELLS = 160_000;
-/** The most pixels the mask or the surface image of one shape may have. */
+/** The shadow is soft, so it is worked out on cells of at least this many px. */
+const SHADOW_CELL = 2;
+/** The most pixels the mask or the rim light image of one shape may have. */
 const IMAGE_PIXELS = 1_500_000;
+/**
+ * The same two limits for a shape that is moving, which is drawn on every
+ * frame: a large one gets coarser cells and softer edges until it stops.
+ */
+const HURRIED_CELLS = 40_000;
+const HURRIED_PIXELS = 100_000;
+/** Frames without a change after which a shape drawn in a hurry is drawn again in full. */
+const REFINE_FRAMES = 3;
 /** How many finished shapes keep their images, so a layout seen before is not drawn again. */
-const IMAGE_CACHE_SIZE = 32;
+const IMAGE_CACHE_SIZE = 12;
 
 /** What a LiquidGlassView tells its container about itself. */
 export interface GlassPieceInfo {
@@ -81,22 +78,21 @@ export interface GlassPieceInfo {
   tintStrength: number;
 }
 
-type SurfaceStyle = WebBlurStyle & {
-  backgroundSize?: string;
-  backgroundRepeat?: string;
-};
-
-/** One merged shape, as its layers are drawn. */
+/** One merged shape, as its layers are drawn. Boxes are in the px of the first piece's offset parent. */
 export interface GlassCluster {
   look: GlassLook;
   /** The id of the lens filter of the whole shape. */
   filterId: string;
-  /** Where the backdrop layer is, in the px of the first piece's offset parent. */
-  layer: ViewStyle;
-  /** The outline of the shape as a CSS mask image. */
+  /** Where the backdrop layer and the rim light are. */
+  layer: UnionBox;
+  /** The outline of the shape as a CSS mask image, stretched over `layer`. */
   mask: string;
-  /** Where the image of the tints, the rim light and the shadow is, with the image. */
-  surface: SurfaceStyle;
+  /** The tints and the rim light, drawn over `layer`. */
+  light: UnionImage;
+  /** Where the shadow is: `layer` and the room around it. */
+  around: UnionBox;
+  /** The shadow, stretched over `around`. It does not stop at the outline. */
+  shadow: UnionImage;
 }
 
 interface Piece extends GlassPieceInfo {
@@ -106,7 +102,12 @@ interface Piece extends GlassPieceInfo {
 }
 
 interface Built extends GlassCluster {
+  /** The shape and how finely it is drawn. */
   key: string;
+  /** The shape alone. */
+  shape: string;
+  /** False for a shape drawn in a hurry, more coarsely than it is at rest. */
+  final: boolean;
   filter: LensFilterHandle;
 }
 
@@ -211,26 +212,61 @@ const documentOrder = (a: Measured, b: Measured): number => {
   return Math.floor(position / 4) % 2 === 1 ? -1 : 1;
 };
 
+/** Draws `image` on `target`, sized to it. */
+export function paintImage(target: DomCanvas | null, image: UnionImage): void {
+  if (!target) return;
+  if (target.width !== image.width) target.width = image.width;
+  if (target.height !== image.height) target.height = image.height;
+  const context = target.getContext('2d');
+  if (!context) return;
+  let pixels: unknown;
+  if (dom.ImageData) {
+    pixels = new dom.ImageData(image.data, image.width, image.height);
+  } else {
+    const copy = context.createImageData(image.width, image.height);
+    copy.data.set(image.data);
+    pixels = copy;
+  }
+  context.putImageData(pixels, 0, 0);
+}
+
 let scratch: DomCanvas | null = null;
 
-/** A canvas of the given size to draw one image on, then read it back. */
-function canvas(width: number, height: number) {
+/** The canvas images are drawn on to read them back, never added to the page. */
+function scratchCanvas(): DomCanvas | null {
   const document = dom.document;
   if (!document) return null;
-  scratch ??= document.createElement('canvas');
-  scratch.width = width;
-  scratch.height = height;
-  const context = scratch.getContext('2d');
-  return context ? { element: scratch, context } : null;
+  if (!scratch) {
+    scratch = document.createElement('canvas');
+    // Kept in memory and not on the GPU, which makes reading it back faster.
+    scratch.getContext('2d', { willReadFrequently: true });
+  }
+  return scratch;
+}
+
+/**
+ * How finely a shape of this size is drawn within a budget: the px one cell
+ * of its field covers, and the image pixels per px of its mask and rim light.
+ */
+function detail(
+  extent: UnionBox,
+  ratio: number,
+  cells: number,
+  pixels: number
+): [cell: number, sharp: number] {
+  const area = extent.width * extent.height;
+  let cell = 1;
+  while (cell < 4 && area / (cell * cell) > cells) cell += 1;
+  const sharp = Math.min(ratio, Math.max(1, Math.sqrt(pixels / area)));
+  // In quarters, so the same shape gets the same images again.
+  return [cell, Math.max(1, Math.floor(sharp * 4) / 4)];
 }
 
 function imageUrl(image: UnionImage): string | null {
-  const target = canvas(image.width, image.height);
+  const target = scratchCanvas();
   if (!target) return null;
-  const pixels = target.context.createImageData(image.width, image.height);
-  pixels.data.set(image.data);
-  target.context.putImageData(pixels, 0, 0);
-  return target.element.toDataURL('image/png');
+  paintImage(target, image);
+  return target.toDataURL('image/png');
 }
 
 const colours = new Map<string, UnionColor | null>();
@@ -241,9 +277,11 @@ function cssColor(css: string): UnionColor | null {
   if (known !== undefined) return known;
   let colour = parseColor(css);
   if (!colour) {
-    const target = canvas(1, 1);
-    if (target) {
-      const { context } = target;
+    const target = scratchCanvas();
+    const context = target?.getContext('2d');
+    if (target && context) {
+      target.width = 1;
+      target.height = 1;
       // An unknown colour leaves the fill style as it was.
       context.fillStyle = '#010203';
       context.fillStyle = css;
@@ -282,7 +320,10 @@ function shadowsOf(css: string, inset: boolean): UnionShadow[] {
 const lookKey = (look: GlassLook): string =>
   `${look.optics.bezel}_${look.optics.depth}_${look.optics.lean}_${look.dispersion}_${look.rim}_${look.shadow}`;
 
-const images = new Map<string, { mask: string; surface: string }>();
+const images = new Map<
+  string,
+  { mask: string; light: UnionImage; shadow: UnionImage }
+>();
 
 // Every group with pieces to watch takes its turn in one frame callback. It
 // runs on each frame while something moves, and a few times a second when
@@ -408,9 +449,21 @@ export class GlassGroup {
       groups.delete(this);
       return false;
     }
-    if (this.refresh()) this.still = 0;
-    else this.still += 1;
+    if (this.refresh(true)) this.still = 0;
+    else {
+      this.still += 1;
+      if (this.still === REFINE_FRAMES && this.hasDrafts()) {
+        // The pieces have stopped: draw what was hurried again in full.
+        this.signature = [];
+        this.refresh();
+      }
+    }
     return this.still < SETTLE_FRAMES;
+  }
+
+  private hasDrafts(): boolean {
+    for (const built of this.clusters.values()) if (!built.final) return true;
+    return false;
   }
 
   /** Nothing to measure and nothing to clean up. */
@@ -468,8 +521,12 @@ export class GlassGroup {
     if (changed) for (const listener of [...this.listeners]) listener();
   }
 
-  /** Measures the pieces, and sorts and draws them again if anything moved. True if it did. */
-  private refresh(): boolean {
+  /**
+   * Measures the pieces, and sorts and draws them again if anything moved.
+   * True if it did. `hurried` is for a change that is likely one frame of
+   * many, as when the pieces are being animated.
+   */
+  private refresh(hurried = false): boolean {
     const container = this.container;
     if (!container || container.isConnected === false) return false;
     const base = container.getBoundingClientRect();
@@ -553,7 +610,8 @@ export class GlassGroup {
           members,
           reach,
           ratio,
-          this.clusters.get(anchor)
+          this.clusters.get(anchor),
+          hurried
         );
         if (!built) continue;
         clusters.set(anchor, built);
@@ -569,7 +627,8 @@ export class GlassGroup {
     members: Measured[],
     reach: number,
     ratio: number,
-    previous: Built | undefined
+    previous: Built | undefined,
+    hurried: boolean
   ): Built | null {
     // The layers are drawn next to the first piece, so they are placed in the
     // space of what that piece is positioned in.
@@ -604,7 +663,7 @@ export class GlassGroup {
       };
     });
     const smoothing = reach / scale;
-    const key = unionKey([
+    const shapeKey = unionKey([
       ratio,
       smoothing,
       lookKey(look),
@@ -617,36 +676,35 @@ export class GlassGroup {
         ...(piece.tint ?? [-1]),
       ]),
     ]);
-    if (previous?.key === key) return previous;
+    // A shape already drawn in full is not drawn again in a hurry.
+    if (previous?.shape === shapeKey && (previous.final || hurried)) {
+      return previous;
+    }
 
     const extent = unionExtent(pieces, smoothing);
     if (extent.width < 1 || extent.height < 1) return null;
     const rim = shadowsOf(look.rim, true);
     const shadow = shadowsOf(look.shadow, false);
-    const margin = shadowReach(shadow);
-    let cell = 1;
-    while (
-      cell < 4 &&
-      ((extent.width + 2 * margin) * (extent.height + 2 * margin)) /
-        (cell * cell) >
-        FIELD_CELLS
-    ) {
-      cell += 1;
-    }
+    const full = detail(extent, ratio, FIELD_CELLS, IMAGE_PIXELS);
+    const draft = detail(extent, ratio, HURRIED_CELLS, HURRIED_PIXELS);
+    const [cell, sharp] = hurried ? draft : full;
+    const key = `${shapeKey}_${cell}_${sharp}`;
     const layer = growBox(extent, 0, cell);
-    const around = growBox(layer, margin, cell);
-    let field: UnionField | null = null;
-    // One more cell all round, so nothing read between two cells is cut short.
+    const far = Math.max(cell, SHADOW_CELL);
+    const around = growBox(layer, shadowReach(shadow), far);
+    // The lens, the outline and the rim light need every cell of the shape,
+    // and a little past it for a light that is moved off the edge.
+    let near: UnionField | null = null;
     const shape = (): UnionField =>
-      (field ??= unionField(
+      (near ??= unionField(
         pieces,
         smoothing,
-        growBox(around, cell, cell),
+        growBox(layer, Math.ceil(shadowShift(rim)) + 2, cell),
         cell
       ));
 
     const filter = acquireMapFilter(
-      `u${key}`,
+      `u${shapeKey}_${cell}`,
       () => unionMap(shape(), layer),
       lensScale(unionDepth(pieces)),
       look.dispersion
@@ -658,19 +716,24 @@ export class GlassGroup {
       images.delete(key);
       images.set(key, drawn);
     } else {
-      const sharp = Math.min(
-        ratio,
-        Math.max(1, Math.sqrt(IMAGE_PIXELS / (around.width * around.height)))
-      );
       const mask = imageUrl(unionMask(shape(), layer, sharp));
-      const surface = imageUrl(
-        unionSurface(shape(), around, sharp, rim, shadow)
-      );
-      if (mask === null || surface === null) {
+      if (mask === null) {
         filter.release();
         return null;
       }
-      drawn = { mask, surface };
+      // The shadow only needs the distance, on coarser cells over more room.
+      const wide = unionField(
+        pieces,
+        smoothing,
+        growBox(around, far, far),
+        far,
+        false
+      );
+      drawn = {
+        mask: `url(${mask})`,
+        light: unionLight(shape(), layer, sharp, rim),
+        shadow: unionShadow(wide, around, shadow),
+      };
       images.set(key, drawn);
       if (images.size > IMAGE_CACHE_SIZE) {
         const oldest = images.keys().next().value;
@@ -679,157 +742,14 @@ export class GlassGroup {
     }
     return {
       key,
+      shape: shapeKey,
+      final: cell === full[0] && sharp === full[1],
       filter,
       look,
       filterId: filter.id,
-      layer: {
-        left: layer.x,
-        top: layer.y,
-        width: layer.width,
-        height: layer.height,
-      },
-      mask: `url(${drawn.mask})`,
-      surface: {
-        left: around.x,
-        top: around.y,
-        width: around.width,
-        height: around.height,
-        backgroundImage: `url(${drawn.surface})`,
-        backgroundSize: '100% 100%',
-        backgroundRepeat: 'no-repeat',
-      },
+      layer,
+      around,
+      ...drawn,
     };
   }
 }
-
-/** The group of the LiquidGlassContainer above, or null where glass does not merge. */
-export const GlassGroupContext = createContext<GlassGroup | null>(null);
-
-/**
- * The group a LiquidGlassContainer gives its glass views, once the container
- * is on the page. Null while `enabled` is false, during server-side rendering
- * and for the first client render.
- */
-export function useGlassGroup(
-  ref: RefObject<unknown>,
-  enabled: boolean,
-  spacing: number
-): GlassGroup | null {
-  const [group, setGroup] = useState<GlassGroup | null>(null);
-  const spacingRef = useRef(spacing);
-  spacingRef.current = spacing;
-  useEffect(() => {
-    const element = ref.current as DomElement | null;
-    if (
-      !enabled ||
-      !element ||
-      typeof element.addEventListener !== 'function'
-    ) {
-      setGroup(null);
-      return undefined;
-    }
-    const next = new GlassGroup();
-    next.setSpacing(spacingRef.current);
-    const detach = next.attach(element);
-    setGroup(next);
-    return detach;
-  }, [ref, enabled]);
-  useEffect(() => {
-    group?.setSpacing(spacing);
-  }, [group, spacing]);
-  return group;
-}
-
-const NO_RADII: ViewStyle = {};
-const noGroup = () => () => {};
-const notMerged = () => false;
-const noCluster = () => null;
-
-/** The layers of the merged shape a piece is the first of. Nothing for any other piece. */
-const GlassGroupLayers = memo(function GlassGroupLayers({
-  group,
-  token,
-}: {
-  group: GlassGroup;
-  token: object;
-}) {
-  const cluster = useSyncExternalStore(
-    group.subscribe,
-    () => group.clusterOf(token),
-    noCluster
-  );
-  const route = useGlassRoute();
-  const scheme = useMaterialScheme();
-  if (!cluster) return null;
-  return (
-    <>
-      {/* No filter, opacity, mask or clip on this wrapper: the backdrop
-          layer inside must read what is behind the container. */}
-      <View style={[styles.layer, cluster.layer]}>
-        <GlassBackdrop
-          route={route}
-          look={cluster.look}
-          scheme={scheme}
-          filterId={cluster.filterId}
-          radii={NO_RADII}
-          mask={cluster.mask}
-        />
-      </View>
-      <View style={[styles.layer, cluster.surface]} />
-    </>
-  );
-});
-
-/** What a LiquidGlassView draws differently inside a LiquidGlassContainer. */
-export interface GlassGroupPiece {
-  /** True while the container draws this piece's glass as part of a merged shape. */
-  merged: boolean;
-  /** The layers of the merged shape, to render just before the piece's own view. */
-  layers: ReactElement | null;
-}
-
-/**
- * Joins the LiquidGlassContainer above, if there is one that merges glass.
- * `shape` is the measured piece, null while it must not take part.
- */
-export function useGlassGroupPiece(
-  ref: RefObject<unknown>,
-  shape: LensShape | null,
-  look: GlassLook,
-  tintColor: unknown,
-  tintOpacity: number
-): GlassGroupPiece {
-  const group = useContext(GlassGroupContext);
-  const tokenRef = useRef<object | null>(null);
-  tokenRef.current ??= {};
-  const token = tokenRef.current;
-  const tint =
-    typeof tintColor === 'string' &&
-    !/^(|clear|transparent)$/i.test(tintColor.trim())
-      ? tintColor
-      : null;
-  const tintStrength =
-    Math.min(Math.max(tintOpacity, 0), 1) * look.tintStrength || 0;
-  useEffect(() => {
-    const element = ref.current as DomElement | null;
-    if (!group || !shape || !element) return undefined;
-    return group.add(token, { element, shape, look, tint, tintStrength });
-  }, [group, ref, token, shape, look, tint, tintStrength]);
-  const merged = useSyncExternalStore(
-    group ? group.subscribe : noGroup,
-    group ? () => group.isMerged(token) : notMerged,
-    notMerged
-  );
-  const layers = useMemo(
-    () => (group ? <GlassGroupLayers group={group} token={token} /> : null),
-    [group, token]
-  );
-  return { merged, layers };
-}
-
-const styles = StyleSheet.create({
-  layer: {
-    position: 'absolute',
-    pointerEvents: 'none',
-  },
-});
