@@ -233,6 +233,14 @@ export function lensScale(depth: number): number {
   return (2 * 255 * Math.max(depth, 1e-3)) / 254;
 }
 
+/**
+ * The four bytes of a map pixel that bends nothing (128, 128, 128, 255), as
+ * the one number a Uint32Array holds them in on either byte order.
+ */
+const NEUTRAL = new Uint32Array(
+  new Uint8Array([128, 128, 128, 255]).buffer
+)[0]!;
+
 /** A displacement map as RGBA bytes, `width * height * 4` of them. */
 export interface LensMap {
   width: number;
@@ -247,6 +255,9 @@ export interface LensMap {
  * offset of each pixel, both as 128 + 127 * offset / depth. With `pad` the
  * map reaches that many px past the shape on every side, where it bends
  * nothing: for a layer that is larger than the glass it draws.
+ *
+ * Only the rim is worked out. The rest of the map is the value that bends
+ * nothing, which on a large sheet is nearly all of it: 95% of 1400 by 850 px.
  */
 export function lensMap(
   shape: LensShape,
@@ -262,9 +273,21 @@ export function lensMap(
   const width = inner.width + 2 * margin;
   const height = inner.height + 2 * margin;
   const data = new Uint8ClampedArray(width * height * 4);
+  new Uint32Array(data.buffer).fill(NEUTRAL);
   const depth = Math.max(optics.depth, 1e-3);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
+  // The rim is at most the bezel deep along an edge, and reaches as far as a
+  // corner's radius where the outline is an arc. Past the outline the lens
+  // holds for `LENS_OVERHANG` px.
+  const radii = fitRadii(inner.width, inner.height, inner.radii);
+  const band = Math.ceil(Math.max(optics.bezel, 0)) + 1;
+  const over = Math.ceil(LENS_OVERHANG) + 1;
+  const [topLeft, topRight, bottomRight, bottomLeft] = radii.map(
+    (radius) => Math.ceil(radius) + 1
+  ) as [number, number, number, number];
+  const visit = (y: number, from: number, to: number): void => {
+    const first = Math.max(from + margin, 0);
+    const last = Math.min(to + margin, width);
+    for (let x = first; x < last; x++) {
       const [dx, dy] = lensOffset(
         x - margin + 0.5,
         y - margin + 0.5,
@@ -274,8 +297,31 @@ export function lensMap(
       const i = (y * width + x) * 4;
       data[i] = 128 + Math.round((127 * dx) / depth);
       data[i + 1] = 128 + Math.round((127 * dy) / depth);
-      data[i + 2] = 128;
-      data[i + 3] = 255;
+    }
+  };
+  for (let y = Math.max(margin - over, 0); y < height; y++) {
+    // The row in the px of the shape, from its top and from its bottom.
+    const top = y - margin;
+    const bottom = inner.height - 1 - top;
+    if (bottom < -over) break;
+    if (top < band || bottom < band) {
+      visit(y, -over, inner.width + over);
+      continue;
+    }
+    const left = Math.max(
+      band,
+      top < topLeft ? topLeft : 0,
+      bottom < bottomLeft ? bottomLeft : 0
+    );
+    const right = Math.max(
+      band,
+      top < topRight ? topRight : 0,
+      bottom < bottomRight ? bottomRight : 0
+    );
+    if (left + right >= inner.width) visit(y, -over, inner.width + over);
+    else {
+      visit(y, -over, left);
+      visit(y, inner.width - right, inner.width + over);
     }
   }
   return { width, height, data, scale: lensScale(depth) };
