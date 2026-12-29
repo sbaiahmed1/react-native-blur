@@ -649,6 +649,9 @@ interface Fine {
   width: number;
   height: number;
   pad: number;
+  /** The px one sample is wide and high. */
+  stepX: number;
+  stepY: number;
   data: Float32Array;
 }
 
@@ -660,21 +663,29 @@ function fineDistance(
 ): Fine {
   const { distance, columns, rows, cell } = field;
   const pad = Math.ceil(padding * ratio);
-  const width = Math.max(1, Math.round(box.width * ratio)) + 2 * pad;
-  const height = Math.max(1, Math.round(box.height * ratio)) + 2 * pad;
+  // The image is a whole number of pixels and is stretched over the box, so
+  // one pixel is not always 1 / ratio px: the samples are taken where the
+  // pixels end up, or the far edge of the box would be drawn off its place.
+  const across = Math.max(1, Math.round(box.width * ratio));
+  const down = Math.max(1, Math.round(box.height * ratio));
+  const stepX = box.width > 0 ? box.width / across : 1 / ratio;
+  const stepY = box.height > 0 ? box.height / down : 1 / ratio;
+  const width = across + 2 * pad;
+  const height = down + 2 * pad;
   const data = new Float32Array(width * height);
   // Where each sample falls between the cell centres, worked out once per
   // column and once per row.
   const place = (
     count: number,
     start: number,
+    step: number,
     origin: number,
     last: number
   ): [Int32Array, Float32Array] => {
     const at = new Int32Array(count);
     const mix = new Float32Array(count);
     for (let i = 0; i < count; i++) {
-      let u = (start + (i - pad + 0.5) / ratio - origin) / cell - 0.5;
+      let u = (start + (i - pad + 0.5) * step - origin) / cell - 0.5;
       u = u < 0 ? 0 : u > last ? last : u;
       const whole = Math.min(Math.floor(u), Math.max(last - 1, 0));
       at[i] = whole;
@@ -682,13 +693,19 @@ function fineDistance(
     }
     return [at, mix];
   };
-  const [columnAt, columnMix] = place(width, box.x, field.box.x, columns - 1);
-  const [rowAt, rowMix] = place(height, box.y, field.box.y, rows - 1);
+  const [columnAt, columnMix] = place(
+    width,
+    box.x,
+    stepX,
+    field.box.x,
+    columns - 1
+  );
+  const [rowAt, rowMix] = place(height, box.y, stepY, field.box.y, rows - 1);
   const right = columns > 1 ? 1 : 0;
-  const down = rows > 1 ? columns : 0;
+  const below = rows > 1 ? columns : 0;
   for (let y = 0; y < height; y++) {
     const upper = rowAt[y]! * columns;
-    const lower = upper + down;
+    const lower = upper + below;
     const fv = rowMix[y]!;
     const line = y * width;
     for (let x = 0; x < width; x++) {
@@ -701,7 +718,7 @@ function fineDistance(
       data[line + x] = top + (bottom - top) * fv;
     }
   }
-  return { width, height, pad, data };
+  return { width, height, pad, stepX, stepY, data };
 }
 
 /**
@@ -1058,8 +1075,8 @@ export function unionLight(
   const { tint, columns, rows, cell } = field;
   // Each light reads the distance at the pixel its offset points back to.
   const moves = lights.map((l) => {
-    const dx = -l.x * ratio;
-    const dy = -l.y * ratio;
+    const dx = -l.x / fine.stepX;
+    const dy = -l.y / fine.stepY;
     const x = Math.floor(dx);
     const y = Math.floor(dy);
     return { step: y * fine.width + x, fx: dx - x, fy: dy - y };
@@ -1068,7 +1085,7 @@ export function unionLight(
 
   for (let y = 0; y < height; y++) {
     const line = (y + fine.pad) * fine.width + fine.pad;
-    const py = box.y + (y + 0.5) / ratio;
+    const py = box.y + (y + 0.5) * fine.stepY;
     for (let x = 0; x < width; x++) {
       const at = line + x;
       const d = fine.data[at]!;
@@ -1081,7 +1098,7 @@ export function unionLight(
         if (tint) {
           const column = Math.min(
             Math.max(
-              Math.floor((box.x + (x + 0.5) / ratio - field.box.x) / cell),
+              Math.floor((box.x + (x + 0.5) * fine.stepX - field.box.x) / cell),
               0
             ),
             columns - 1
@@ -1123,7 +1140,7 @@ export function unionLight(
         alpha *= inside;
       }
       if (cast && inside < 1) {
-        cast.shade.at(box.x + (x + 0.5) / ratio, py, shade);
+        cast.shade.at(box.x + (x + 0.5) * fine.stepX, py, shade);
         const outside = 1 - inside;
         red += shade[0]! * outside;
         green += shade[1]! * outside;
@@ -1145,14 +1162,14 @@ export function unionLight(
     const coarse = new Float64Array(4);
     for (let y = 0; y < height + 2 * edge; y++) {
       const inRow = y >= edge && y < height + edge;
-      const py = box.y + (y - edge + 0.5) / ratio;
+      const py = box.y + (y - edge + 0.5) * fine.stepY;
       for (let x = 0; x < stride; x++) {
         if (inRow && x === edge) {
           // The box itself is drawn already.
           x += width - 1;
           continue;
         }
-        const px = box.x + (x - edge + 0.5) / ratio;
+        const px = box.x + (x - edge + 0.5) * fine.stepX;
         castAt(cast, cast.whole, px, py, whole);
         castAt(cast, cast.shown, px, py, coarse);
         // What must lie over the coarse part for the two to add up to the whole.

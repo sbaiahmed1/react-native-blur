@@ -381,6 +381,49 @@ describe('unionMask', () => {
   });
 });
 
+describe('images at a sharpness that is not a whole number', () => {
+  // 54 px at 1.25 pixels per px is 67.5 pixels: the image has 68, and each
+  // is a little narrower than 1 / 1.25 px once it is stretched over the box.
+  const bar: UnionPiece = {
+    x: 0,
+    y: 0,
+    width: 50,
+    height: 54,
+    radii: [0, 0, 0, 0],
+    optics: OPTICS,
+  };
+  const area = { x: 0, y: 0, width: 54, height: 54 };
+  const field = unionField([bar], 0, growBox(area, 2), 1, false);
+  // Where the right edge of the bar is in an image, in pixels: the covered
+  // part of the middle row.
+  const edgeOf = (image: UnionImage, from = 0): number => {
+    let covered = 0;
+    const row = Math.floor(image.height / 2);
+    for (let x = from; x < image.width; x++) {
+      covered += pixel(image, x, row)[3]! / 255;
+    }
+    return covered;
+  };
+
+  it('draws the outline where the stretched image shows it', () => {
+    const mask = unionMask(field, area, 1.25);
+    expect(mask.width).toBe(68);
+    // 50 px into a box of 54 px shown by 68 pixels, not 50 x 1.25 = 62.5.
+    expect(edgeOf(mask)).toBeCloseTo((50 * 68) / 54, 1);
+  });
+
+  it('draws the tint to the same edge', () => {
+    const tinted = unionField(
+      [{ ...bar, tint: [0, 0, 255, 1] }],
+      0,
+      growBox(area, 2)
+    );
+    const light = unionLight(tinted, area, 1.25, []);
+    expect(light.width).toBe(68);
+    expect(edgeOf(light)).toBeCloseTo((50 * 68) / 54, 1);
+  });
+});
+
 describe('parseShadows and parseColor', () => {
   it('reads an inset shadow with every length', () => {
     expect(
