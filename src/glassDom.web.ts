@@ -100,11 +100,18 @@ export interface DomImage extends DomElement {
 
 export interface DomDocument {
   body: DomElement | null;
+  /** Its `currentTime` is the time of the frame being drawn, the one frame callbacks are given. */
+  timeline?: { currentTime: number | null };
   createElement(name: 'canvas'): DomCanvas;
   createElement(name: 'img'): DomImage;
   createElement(name: string): DomElement;
   createElementNS(namespace: string, name: string): DomElement;
   getElementById(id: string): DomElement | null;
+}
+
+export interface DomIntersectionObserver {
+  observe(target: DomElement): void;
+  disconnect(): void;
 }
 
 export interface DomResizeObserver {
@@ -137,6 +144,15 @@ interface DomGlobals {
   MutationObserver?: new (
     callback: (records?: ReadonlyArray<{ type?: string }>) => void
   ) => DomMutationObserver;
+  IntersectionObserver?: new (
+    callback: () => void,
+    options: {
+      root: DomElement;
+      rootMargin: string;
+      threshold: number[];
+    }
+  ) => DomIntersectionObserver;
+  cancelAnimationFrame?: (id: number) => void;
   addEventListener?: (
     type: string,
     listener: () => void,
