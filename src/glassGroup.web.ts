@@ -21,6 +21,7 @@ import type {
   DomElement,
   DomIntersectionObserver,
   DomMutationObserver,
+  DomMutationRecord,
   DomResizeObserver,
 } from './glassDom.web';
 import { acquireMapFilter, askForDataImages } from './glassFilter.web';
@@ -29,6 +30,7 @@ import { lensScale } from './glassLens';
 import type { LensShape } from './glassLens';
 import { shadowFor } from './glassLook';
 import type { GlassLook } from './glassLook';
+import { MIRROR_ATTRIBUTE } from './glassMirrorTree.web';
 import type { GlassRoute } from './glassSupport.web';
 import { cssColor, sameTint } from './glassTint.web';
 import { blurFor, frostReach, toneFor } from './glassTone';
@@ -109,6 +111,18 @@ export interface GlassPieceInfo {
 /** One merged shape, as its layers are drawn. Boxes are in the px of the first piece's offset parent. */
 export interface GlassCluster {
   look: GlassLook;
+  /**
+   * The `opacity` of the pieces themselves. Their glass is drawn next to
+   * them and not inside them, so it takes none of it by itself: a piece that
+   * fades would keep solid glass. Pieces of different opacity do not merge.
+   */
+  opacity: number;
+  /**
+   * The lowest `z-index` of the pieces, or null where none has one. The
+   * layers take it, so that they are stacked with their pieces and whatever
+   * the pieces are raised over does not cover the glass.
+   */
+  zIndex: number | null;
   /** The blur of the shape, a Gaussian sigma in px: that of its thinnest piece. */
   blur: number;
   /**
@@ -212,6 +226,10 @@ interface Measured {
   width: number;
   height: number;
   radii: [number, number, number, number];
+  /** The piece's own `opacity`. */
+  opacity: number;
+  /** The piece's own `z-index`, or null for `auto`. */
+  zIndex: number | null;
 }
 
 const ids = new WeakMap<object, number>();
@@ -253,6 +271,37 @@ function scaleOf(
 
 const isElement = (node: DomElement): boolean =>
   node.nodeType === undefined || node.nodeType === 1;
+
+/**
+ * Whether a change is inside a copy of the page that a glass on the `mirror`
+ * route keeps. Such a copy changes with every frame of what it follows.
+ */
+function inMirror(record: DomMutationRecord): boolean {
+  let node = record.target ?? null;
+  while (node) {
+    if (
+      isElement(node) &&
+      typeof node.getAttribute === 'function' &&
+      node.getAttribute(MIRROR_ATTRIBUTE) !== null
+    ) {
+      return true;
+    }
+    node = node.parentNode;
+  }
+  return false;
+}
+
+/** A piece's own `opacity`, from 0 to 1. */
+function opacityOf(value: string | undefined): number {
+  const opacity = Number.parseFloat(value ?? '');
+  return Number.isFinite(opacity) ? Math.min(Math.max(opacity, 0), 1) : 1;
+}
+
+/** A piece's own `z-index`, or null for `auto`. */
+function zIndexOf(value: string | undefined): number | null {
+  const zIndex = Number.parseInt(value ?? '', 10);
+  return Number.isFinite(zIndex) ? zIndex : null;
+}
 
 function isVisible(element: DomElement): boolean {
   if (typeof element.checkVisibility !== 'function') return true;
@@ -641,6 +690,10 @@ export class GlassGroup {
     const Mutation = dom.MutationObserver;
     this.mutations = Mutation
       ? new Mutation((records) => {
+          // What a mirror writes into its own copy moves no piece.
+          if (records && records.length > 0 && records.every(inMirror)) {
+            return;
+          }
           this.scopesStale = true;
           // Only a change to what is in the page changes what is watched.
           if (
@@ -1047,8 +1100,11 @@ export class GlassGroup {
       }
       // The glass fills the padding box: the box on the page less the border.
       const own = scaleOf(element, rect);
+      const style = dom.getComputedStyle?.(element);
       const item: Measured = {
         piece,
+        opacity: opacityOf(style?.opacity),
+        zIndex: zIndexOf(style?.zIndex),
         x: rect.left + element.clientLeft * own,
         y: rect.top + element.clientTop * own,
         width: rect.width - (element.offsetWidth - element.clientWidth) * own,
@@ -1073,7 +1129,9 @@ export class GlassGroup {
         idOf(piece.scope),
         piece.fixed ? idOf(piece.fixedIn) + 1 : 0,
         lookKey(piece.look),
-        ...tintKey(piece.tint)
+        ...tintKey(piece.tint),
+        Math.round(item.opacity * 255),
+        item.zIndex ?? 'auto'
       );
     }
     const same =
@@ -1088,9 +1146,11 @@ export class GlassGroup {
     const buckets = new Map<string, Measured[]>();
     for (const item of measured) {
       // Fixed pieces and others do not share a layer: one of the two would
-      // slide away from its glass when the page scrolls.
+      // slide away from its glass when the page scrolls. Nor do pieces that
+      // are not equally see-through: a layer has one opacity.
       const { scope, fixed, fixedIn, look } = item.piece;
-      const key = `${idOf(scope)}_${fixed ? idOf(fixedIn) + 1 : 0}_${idOf(look)}`;
+      const faded = Math.round(item.opacity * 255);
+      const key = `${idOf(scope)}_${fixed ? idOf(fixedIn) + 1 : 0}_${idOf(look)}_${faded}`;
       const bucket = buckets.get(key);
       if (bucket) bucket.push(item);
       else buckets.set(key, [item]);
@@ -1215,18 +1275,29 @@ export class GlassGroup {
         ...(piece.tint ?? [-1]),
       ]),
     ]);
+    // Every member has the opacity of the first: see where they are sorted.
+    const opacity = members[0]!.opacity;
+    const stacked = members.filter((member) => member.zIndex !== null);
+    const zIndex =
+      stacked.length > 0
+        ? Math.min(...members.map((member) => member.zIndex ?? 0))
+        : null;
     // A shape already drawn in full is not drawn again in a hurry.
     if (previous?.shape === shapeKey && (previous.final || hurried)) {
       if (
         previous.shiftX === shiftX &&
         previous.shiftY === shiftY &&
-        previous.fixed === first.fixed
+        previous.fixed === first.fixed &&
+        previous.opacity === opacity &&
+        previous.zIndex === zIndex
       ) {
         return previous;
       }
       return {
         ...previous,
         fixed: first.fixed,
+        opacity,
+        zIndex,
         shiftX,
         shiftY,
         backdrop: moved(previous.local.backdrop, shiftX, shiftY),
@@ -1337,6 +1408,8 @@ export class GlassGroup {
       final: cell === full[0] && sharp === full[1],
       filter,
       look,
+      opacity,
+      zIndex,
       blur,
       fixed: first.fixed,
       filterId: filter.id,

@@ -133,3 +133,37 @@ it('tells the mirror there is no room around a layer that keeps to the glass', (
   expect(mockSetRoom).toHaveBeenCalledWith(0);
   expect(mockSetRoom).not.toHaveBeenCalledWith(34);
 });
+
+it('tells the mirror the room its caller made around a merged shape', () => {
+  mockPrime.mockClear();
+  mockSetRoom.mockClear();
+  let renderer!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    renderer = TestRenderer.create(
+      <GlassBackdrop
+        route="mirror"
+        look={look}
+        blur={0.6}
+        flatBlur={12}
+        scheme="light"
+        filterId="lens"
+        radii={{}}
+        mask="url(data:image/png;base64,AAAA)"
+        maskBox={{ left: 34, top: 34, width: 200, height: 60 }}
+        room={34}
+        opacity={0.5}
+      />
+    );
+  });
+  // The layer is not moved out: its caller made it larger already.
+  expect(mockSetRoom).toHaveBeenCalledWith(34);
+  expect(mockSetRoom.mock.invocationCallOrder[0]).toBeLessThan(
+    mockPrime.mock.invocationCallOrder[0]!
+  );
+  const anchor = StyleSheet.flatten(
+    renderer.root.findAllByType(View)[0]!.props.style
+  ) as Record<string, unknown>;
+  expect(anchor.left).toBe(0);
+  // A view that fades takes its glass with it.
+  expect(anchor.opacity).toBe(0.5);
+});

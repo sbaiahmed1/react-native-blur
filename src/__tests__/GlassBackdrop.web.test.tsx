@@ -56,6 +56,15 @@ describe('GlassBackdrop on the backdrop route', () => {
     expect(style.backdropFilter).not.toContain('url(');
   });
 
+  it('takes an opacity on the layer that reads the backdrop, and none at 1', () => {
+    const faded = layer({ opacity: 0.4 });
+    expect(faded.opacity).toBe(0.4);
+    // The same element filters the backdrop: one above it would cut it off.
+    expect(faded.backdropFilter).toBe('blur(1.2px) url(#rnblur-lens-a)');
+    expect(layer({}).opacity).toBeUndefined();
+    expect(layer({ opacity: 1 }).opacity).toBeUndefined();
+  });
+
   it('uses the blur it is given, not one of its own', () => {
     expect(layer({ look: REGULAR, blur: 3.3 }).backdropFilter).toBe(
       'blur(3.3px) url(#rnblur-lens-a)'
