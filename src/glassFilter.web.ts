@@ -133,8 +133,8 @@ function buildColor(filter: DomElement, color: LensFilterColor): void {
   if (frost && frost.share > 0 && frost.sigma > 0) {
     // What is behind the glass once more, far more blurred and not bent,
     // mixed into the bent picture: on iOS only the sharper picture goes
-    // through the lens. The blur reads nothing past the layer, so its edge is
-    // translucent until a colour matrix below makes it opaque.
+    // through the lens. The blur reads nothing past the layer and thins out
+    // toward its edge, which is why the layer reaches past the glass.
     node(filter, 'feGaussianBlur', {
       in: 'SourceGraphic',
       stdDeviation: frost.sigma,
@@ -190,7 +190,14 @@ function buildTone(
     k4: Number(steps.lift.toFixed(4)),
     result: 'toned',
   });
-  if (tint) matrix('toned', tint);
+  if (tint) matrix('toned', tint, 'tinted');
+  // The product has the lift everywhere, also where nothing is behind the
+  // glass. Keep it only where the backdrop is.
+  node(filter, 'feComposite', {
+    in: tint ? 'tinted' : 'toned',
+    in2: 'SourceGraphic',
+    operator: 'in',
+  });
 }
 
 /** A short text that is different for every different set of colour steps. */

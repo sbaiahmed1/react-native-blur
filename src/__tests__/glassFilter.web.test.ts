@@ -192,7 +192,7 @@ describe('lens filters', () => {
         [index]!.attributes.values!.split(' ')
         .map(Number);
 
-    it('draws a tone as one matrix after the lens, and makes the glass opaque', () => {
+    it('draws a tone as one matrix after the lens, and leaves alpha alone', () => {
       filter.acquireLensFilter({ ...spec, dispersion: 0, tone: CLEAR_TONE });
       expect(steps()).toEqual([
         'feImage',
@@ -203,9 +203,10 @@ describe('lens filters', () => {
       expect(matrix!.attributes.in).toBe('lens');
       const cells = values(0);
       expect(cells).toHaveLength(20);
-      // The lift of every channel, and an alpha row that ignores what comes in.
+      // The lift of every channel, and an alpha row that keeps what comes in:
+      // glass with nothing behind it stays clear.
       expect([cells[4], cells[9], cells[14]]).toEqual([0.125, 0.125, 0.125]);
-      expect(cells.slice(15)).toEqual([0, 0, 0, 0, 1]);
+      expect(cells.slice(15)).toEqual([0, 0, 0, 1, 0]);
     });
 
     it('draws a tint in the same matrix as the tone', () => {
@@ -238,8 +239,15 @@ describe('lens filters', () => {
         'feColorMatrix',
         'feComposite',
         'feColorMatrix',
+        'feComposite',
       ]);
-      const [product] = body.find('feComposite');
+      const [product, kept] = body.find('feComposite');
+      // The lift of the product shows only where there is a backdrop.
+      expect(kept!.attributes).toMatchObject({
+        in: 'tinted',
+        in2: 'SourceGraphic',
+        operator: 'in',
+      });
       expect(product!.attributes).toMatchObject({
         in: 'colour',
         in2: 'through',
