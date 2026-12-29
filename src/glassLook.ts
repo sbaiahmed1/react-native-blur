@@ -9,8 +9,10 @@
  */
 import { GLASS_OPTICS } from './glassLens';
 import type { LensOptics } from './glassLens';
+import { castCss, thickness } from './glassTone';
 import type {
   GlassBlur,
+  GlassCast,
   GlassFrost,
   GlassTintRule,
   GlassTone,
@@ -43,10 +45,17 @@ export interface GlassLook {
    */
   rim: string;
   /**
-   * What the glass draws around itself, as CSS box shadows: the shadow it
-   * casts, and the dark hairline iOS draws along its left and right edges.
+   * The dark hairline iOS draws just outside the left and right edges of the
+   * glass, as CSS box shadows.
    */
-  shadow: string;
+  hairline: string;
+  /**
+   * The shadow the glass casts, for thin and for thick glass (the sizes of
+   * `blur`). Thin glass lies closer to what is under it: on iOS a 56 pt
+   * circle darkens a white page by 1% under its bottom edge, a 180 pt card
+   * by 8%, with a far wider shadow.
+   */
+  cast: { thin: GlassCast; thick: GlassCast };
   /** How `glassTintColor` colours the glass. */
   tint: GlassTintRule;
   /** How much the glass grows while it is pressed, as iOS and the Android view do. */
@@ -81,6 +90,8 @@ const hairline = (alpha: number): string =>
 const PRESS_LIGHT =
   'radial-gradient(circle at var(--rnblur-press-x, 50%) var(--rnblur-press-y, 50%), rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0) 65%)';
 
+const NO_CAST: GlassCast = { y: 0, blur: 0, alpha: 0 };
+
 /**
  * Clear glass. iOS draws it the same in both colour schemes: a sharp picture
  * of the backdrop (a blur of about 1.2 pt at every size) that is lifted, not
@@ -93,8 +104,9 @@ const CLEAR: GlassLook = {
   tone: { lift: 0.1253, gain: 0.9557, dim: 0, saturation: 1.11 },
   dispersion: 0,
   optics: { ...GLASS_OPTICS },
-  rim: rim(0.37, 0.18, 0.2, 5),
-  shadow: hairline(0.42),
+  rim: rim(0.37, 0.18, 0.26, 5),
+  hairline: hairline(0.3),
+  cast: { thin: NO_CAST, thick: NO_CAST },
   tint: { shade: 0.47, vivid: 1.1, keep: 0.11 },
   pressScale: 1.02,
   pressLight: PRESS_LIGHT,
@@ -106,7 +118,7 @@ const CLEAR: GlassLook = {
  * shadow that falls downward.
  *
  * The frost is two pictures of the backdrop at once. Behind a step edge iOS
- * shows 0.7 of a blur of 16.5 pt and 0.3 of a sharper picture, whose own blur
+ * shows 0.7 of a blur of 17 pt and 0.3 of a sharper picture, whose own blur
  * grows with the glass: 0.6 pt up to 64 pt of height, 2.9 pt at 100 pt, about
  * 6 pt from 150 pt on. So text stays readable through a regular tab bar and
  * is gone behind a regular sheet.
@@ -114,17 +126,21 @@ const CLEAR: GlassLook = {
 const REGULAR_LIGHT: GlassLook = {
   ...CLEAR,
   blur: { thin: 0.6, thick: 6, thinSize: 64, thickSize: 150 },
-  frost: { share: 0.7, sigma: 16.5 },
+  frost: { share: 0.7, sigma: 17 },
   tone: { lift: 0.5335, gain: 0.4768, dim: 0, saturation: 1.937 },
-  rim: `${rim(0.2, 0.18, 0.12, 3.5)}, inset 0 6px 14px ${black(0.04)}`,
-  shadow: `${hairline(0.3)}, 0 0 0 0.5px ${black(0.12)}, 0 10px 26px ${black(0.07)}`,
+  rim: `${rim(0.12, 0.18, 0.17, 3.5)}, inset 0 6px 14px ${black(0.04)}`,
+  hairline: `${hairline(0.2)}, 0 0 0 0.5px ${black(0.12)}`,
+  cast: {
+    thin: { y: 3, blur: 8, alpha: 0.018 },
+    thick: { y: 8.5, blur: 34, alpha: 0.11 },
+  },
 };
 
 /**
  * Regular glass in the dark scheme: nearly the same frost (0.35 of the sharper
  * picture), lifted like clear glass, but dimmed where the backdrop is bright,
  * so it reads 119 of 255 over mid grey and only 128 over white. A tint keeps
- * its own colour on it.
+ * its own colour on it, and its shadow is half as dark again.
  */
 const REGULAR_DARK: GlassLook = {
   ...CLEAR,
@@ -132,7 +148,11 @@ const REGULAR_DARK: GlassLook = {
   frost: { share: 0.65, sigma: 16 },
   tone: { lift: 0.1251, gain: 0.9579, dim: 0.5741, saturation: 1.397 },
   rim: rim(0.14, 0.13, 0.11, 4),
-  shadow: `${hairline(0.85)}, 0 10px 24px ${black(0.1)}`,
+  hairline: hairline(0.85),
+  cast: {
+    thin: { y: 3, blur: 8, alpha: 0.018 },
+    thick: { y: 9, blur: 36, alpha: 0.165 },
+  },
   tint: { shade: 0, vivid: 1, keep: 0 },
 };
 
@@ -147,3 +167,16 @@ export const GLASS_LOOKS: Record<
   clear: { light: CLEAR, dark: { ...CLEAR } },
   regular: { light: REGULAR_LIGHT, dark: REGULAR_DARK },
 };
+
+/**
+ * What a piece of glass draws around itself, as CSS box shadows: its hairline
+ * and the shadow it casts. `side` is its smaller side in px.
+ */
+export function shadowFor(look: GlassLook, side: number): string {
+  const cast = castCss(
+    look.cast.thin,
+    look.cast.thick,
+    thickness(look.blur, side)
+  );
+  return cast ? `${look.hairline}, ${cast}` : look.hairline;
+}

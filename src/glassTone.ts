@@ -39,11 +39,44 @@ export interface GlassBlur {
   thickSize: number;
 }
 
+/**
+ * How thick a shape `side` px on its smaller side is, from 0 for thin glass
+ * to 1 for thick glass.
+ */
+export function thickness(
+  sizes: Pick<GlassBlur, 'thinSize' | 'thickSize'>,
+  side: number
+): number {
+  const span = sizes.thickSize - sizes.thinSize;
+  return span > 0 ? clamp01((side - sizes.thinSize) / span) : 1;
+}
+
 /** The blur of a shape `side` px on its smaller side. */
 export function blurFor(blur: GlassBlur, side: number): number {
-  const span = blur.thickSize - blur.thinSize;
-  const t = span > 0 ? clamp01((side - blur.thinSize) / span) : 1;
+  const t = thickness(blur, side);
   return Number((blur.thin + (blur.thick - blur.thin) * t).toFixed(2));
+}
+
+/** A shadow the glass casts on what is under it, as a CSS box shadow in black. */
+export interface GlassCast {
+  /** How far down it is moved, in px. */
+  y: number;
+  /** Its blur, as CSS box-shadow takes it: twice the Gaussian sigma, in px. */
+  blur: number;
+  /** How dark it is, 0 to 1. */
+  alpha: number;
+}
+
+/**
+ * The shadow of glass of a thickness (`thickness`) as a CSS box shadow, or
+ * an empty text for no shadow.
+ */
+export function castCss(thin: GlassCast, thick: GlassCast, t: number): string {
+  const mix = (a: number, b: number, digits: number): number =>
+    Number((a + (b - a) * clamp01(t)).toFixed(digits));
+  const alpha = mix(thin.alpha, thick.alpha, 3);
+  if (!(alpha > 0)) return '';
+  return `0 ${mix(thin.y, thick.y, 1)}px ${mix(thin.blur, thick.blur, 1)}px rgba(0, 0, 0, ${alpha})`;
 }
 
 /**

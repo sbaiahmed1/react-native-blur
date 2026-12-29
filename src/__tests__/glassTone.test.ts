@@ -1,7 +1,8 @@
-import { GLASS_LOOKS } from '../glassLook';
+import { GLASS_LOOKS, shadowFor } from '../glassLook';
 import {
   applyAffine,
   blurFor,
+  castCss,
   composeAffine,
   flatTint,
   frostReach,
@@ -9,6 +10,7 @@ import {
   saturationAffine,
   shadedTint,
   standInBlur,
+  thickness,
   tintAffine,
   toneColor,
   toneCss,
@@ -226,6 +228,69 @@ describe('blurFor', () => {
   it('is one value when thin and thick are the same', () => {
     const same = { ...blur, thin: 1.2, thick: 1.2 };
     expect([blurFor(same, 10), blurFor(same, 500)]).toEqual([1.2, 1.2]);
+  });
+});
+
+describe('thickness', () => {
+  const sizes = { thinSize: 64, thickSize: 150 };
+
+  it('is 0 for thin glass, 1 for thick glass and in between by the smaller side', () => {
+    expect(thickness(sizes, 44)).toBe(0);
+    expect(thickness(sizes, 64)).toBe(0);
+    expect(thickness(sizes, 107)).toBe(0.5);
+    expect(thickness(sizes, 150)).toBe(1);
+    expect(thickness(sizes, 600)).toBe(1);
+  });
+
+  it('is 1 when thin and thick are one size', () => {
+    expect(thickness({ thinSize: 80, thickSize: 80 }, 10)).toBe(1);
+  });
+});
+
+describe('castCss', () => {
+  const thin = { y: 3, blur: 8, alpha: 0.018 };
+  const thick = { y: 8.5, blur: 34, alpha: 0.11 };
+
+  it('is the shadow of thin glass, of thick glass, or one in between', () => {
+    expect(castCss(thin, thick, 0)).toBe('0 3px 8px rgba(0, 0, 0, 0.018)');
+    expect(castCss(thin, thick, 1)).toBe('0 8.5px 34px rgba(0, 0, 0, 0.11)');
+    expect(castCss(thin, thick, 0.5)).toBe('0 5.8px 21px rgba(0, 0, 0, 0.064)');
+    expect(castCss(thin, thick, 7)).toBe(castCss(thin, thick, 1));
+  });
+
+  it('is empty for glass that casts none', () => {
+    const none = { y: 0, blur: 0, alpha: 0 };
+    expect(castCss(none, none, 0.5)).toBe('');
+  });
+});
+
+describe('the shadow of the glass types', () => {
+  it('is the hairline alone for clear glass', () => {
+    const look = GLASS_LOOKS.clear.light;
+    expect(shadowFor(look, 300)).toBe(look.hairline);
+  });
+
+  it('grows with regular glass, as on iOS', () => {
+    const look = GLASS_LOOKS.regular.light;
+    const alphaOf = (css: string) => Number(/([\d.]+)\)$/.exec(css)![1]);
+    const pill = shadowFor(look, 64);
+    const card = shadowFor(look, 180);
+    expect(pill.startsWith(look.hairline)).toBe(true);
+    expect(alphaOf(card)).toBeGreaterThan(5 * alphaOf(pill));
+    // Level with the bottom edge a CSS shadow shows the share of its
+    // Gaussian that lies above its offset. iOS darkens white by 20 of 255
+    // under a 180 pt card and by 3 under a 56 pt circle.
+    const under = (cast: { y: number; blur: number; alpha: number }) => {
+      const z = cast.y / (cast.blur / 2) / Math.SQRT2;
+      // Within 2% of the error function for these small z.
+      const erf = Math.tanh(1.2 * z);
+      return 255 * cast.alpha * 0.5 * (1 + erf);
+    };
+    expect(Math.abs(under(look.cast.thick) - 20)).toBeLessThan(2.5);
+    expect(Math.abs(under(look.cast.thin) - 3)).toBeLessThan(1);
+    expect(under(GLASS_LOOKS.regular.dark.cast.thick)).toBeGreaterThan(
+      1.3 * under(look.cast.thick)
+    );
   });
 });
 
