@@ -147,6 +147,7 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
           flatBlur={standInBlur(cluster.blur, cluster.look.frost)}
           scheme={scheme}
           filterId={cluster.filterId}
+          tint={cluster.tint}
           radii={NO_RADII}
           mask={cluster.mask}
           maskBox={css.maskBox}

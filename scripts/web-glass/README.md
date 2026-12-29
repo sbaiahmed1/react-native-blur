@@ -59,7 +59,7 @@ Glass merged by a `LiquidGlassContainer` is one mirror for the whole shape, mask
 
 The shape's shadow is cut out along the glass in pixels, on the canvas that holds the rim light. The rest of it is a coarser canvas under that one, empty where the first one draws. A mask with the outline taken out of it (`mask-composite: exclude` over a full layer) would be simpler, but Safari drew the full layer at the size of the outline's box on a canvas added after the page had loaded, which left the shadow as a dark rectangle.
 
-A container with a `spacing` draws every view through its group, so a shape that forms keeps the mirror of its first view. When a shape falls apart, each view that leaves it gets layers of its own with a new mirror, and for one frame its glass is not bent. Four slides in Safari 27.3 and in Firefox 162 showed that frame twice, once at each parting, in 317 and 632 painted frames. To remove it, the mirror would have to tell the group when it is live, and the group would keep the old shape drawn until then. In headless Firefox 162 the same slides ran at a median of 8.3 ms a frame.
+A container with a `spacing` draws every view through its group, so a shape that forms keeps the mirror of its first view. When a shape falls apart, each view that leaves it gets layers of its own with a new mirror, and for one frame its glass is not bent. Four slides in Safari 27.3 and in Firefox 162 showed that frame twice, once at each parting, in 317 and 632 painted frames. To remove it, the mirror would have to tell the group when it is live, and the group would keep the old shape drawn until then. In headless Firefox 162 the same slides ran at a median of 8.3 ms a frame. A new mirror now copies the backdrop before its first paint: a glass showed its stand-in for its first one or two frames in Playwright's Firefox and WebKit, and for none after. A parting takes the same path, and was not counted again.
 
 ## Running the browsers on this Mac
 
@@ -177,6 +177,8 @@ The mirror route draws the same look without the frost, with one blur in its pla
 | Glass, all 33 | 7.17 | 2.01 | 7.43 | 2.21 |
 | Container, all 8 | 4.88 | 1.82 | 5.01 | 1.93 |
 | Regular glass, 14 | 8.37 | 2.67 | 8.52 | 2.63 |
+
+The mirror route has since been given the frost: it runs the backdrop route's own filter, with its frost and its room past the outline, over the copy, and WebKit draws frosted glass at one pixel per CSS px at most. On the same scenes regular glass then reads 1.64 in Firefox and 1.63 in WebKit against 1.58 in Chrome, clear glass 1.52 and 1.91 against 1.13, and the container scenes 1.40 and 1.59 against 1.00. Three regular views over a scrolling scene cost Safari on the iPhone 17e simulator a mean of 16.7 ms a frame before and after, and headless Firefox 8.3 to 8.6 ms.
 
 Chrome was also checked against the probes themselves, not only against the dev scenes. Over the ramps, the offsets it draws on the left and right ends of ten clear shapes are within 0.50 pt of those of iOS, root mean square over 700 readings. Over 30 flat patches its colours are those of iOS exactly for clear glass, within 1.0 level for light regular glass and 1.4 for dark. Over a step from dark to bright, the edge under regular glass is as wide as on iOS to about 1 pt at each of 19 sizes, and the levels either side of it are within 4.
 
