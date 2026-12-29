@@ -17,6 +17,7 @@ import { readTint } from '../glassTint.web';
 // Named `mock…` so the factory below may use them.
 let mockReport: ((state: MirrorState) => void) | null = null;
 const mockPrime = jest.fn();
+const mockSetRoom = jest.fn();
 
 jest.mock('../glassMirror.web', () => ({
   ...jest.requireActual('../glassMirror.web'),
@@ -26,7 +27,12 @@ jest.mock('../glassMirror.web', () => ({
     onState: (state: MirrorState) => void
   ) => {
     mockReport = onState;
-    return { prime: mockPrime, setShrink() {}, destroy() {} };
+    return {
+      prime: mockPrime,
+      setShrink() {},
+      setRoom: mockSetRoom,
+      destroy() {},
+    };
   },
 }));
 
@@ -93,4 +99,37 @@ it('leaves the tint to the view while there is no lens filter, and draws none wi
   const plain = render('lens-1', false);
   report('failed');
   expect(tintLayers(plain)).toHaveLength(0);
+});
+
+it('tells the mirror the room of a frosted layer before the first copy', () => {
+  mockPrime.mockClear();
+  mockSetRoom.mockClear();
+  act(() => {
+    TestRenderer.create(
+      <GlassBackdrop
+        route="mirror"
+        look={look}
+        blur={0.6}
+        flatBlur={12}
+        scheme="light"
+        filterId="lens"
+        radii={{}}
+        mask="url(data:image/png;base64,AAAA)"
+        pad={34}
+      />
+    );
+  });
+  // The first copy is refused for a glass past the largest area, and that
+  // area must not include the room, so the room comes first.
+  expect(mockSetRoom).toHaveBeenCalledWith(34);
+  expect(mockSetRoom.mock.invocationCallOrder[0]).toBeLessThan(
+    mockPrime.mock.invocationCallOrder[0]!
+  );
+});
+
+it('tells the mirror there is no room around a layer that keeps to the glass', () => {
+  mockSetRoom.mockClear();
+  render('lens');
+  expect(mockSetRoom).toHaveBeenCalledWith(0);
+  expect(mockSetRoom).not.toHaveBeenCalledWith(34);
 });

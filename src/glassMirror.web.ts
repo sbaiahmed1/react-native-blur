@@ -75,7 +75,7 @@ export const MIRROR_LIMITS = {
   step: 16,
   /** The most copies one mirror may hold. Past it the glass draws without a mirror. */
   copies: 3000,
-  /** The largest glass that gets a mirror, as an area. */
+  /** The largest glass that gets a mirror, as an area, without the room its layer takes around it. */
   area: 260000,
   /** How many pixels a mirror keeps per px of its blur radius (see `mirrorShrink`). */
   samples: 2,
@@ -472,6 +472,7 @@ class Mirror {
   /** The last error a pass ran into, kept for the report. */
   fault: string | null = null;
   private shrink = 1;
+  private room = 0;
   private failures = 0;
   /** A style or class changed since the page last went quiet, and when the copies were last pruned for it. */
   private restyled = false;
@@ -531,6 +532,10 @@ class Mirror {
   setShrink(shrink: number): void {
     this.shrink = shrink > 0 ? shrink : 1;
     if (this.stage) this.fit(this.stage);
+  }
+
+  setRoom(room: number): void {
+    this.room = room > 0 ? room : 0;
   }
 
   private fit(stage: MirrorElement): void {
@@ -880,7 +885,11 @@ class Mirror {
     if (rect.width < 1 || rect.height < 1) {
       return this.stage ? [() => this.clear('pending')] : null;
     }
-    if (rect.width * rect.height > MIRROR_LIMITS.area) {
+    // The limit is on the glass. The room a frosted layer takes around it is
+    // not counted, or regular glass would be too large far sooner than clear.
+    const ownWidth = Math.max(rect.width - 2 * this.room, 1);
+    const ownHeight = Math.max(rect.height - 2 * this.room, 1);
+    if (ownWidth * ownHeight > MIRROR_LIMITS.area) {
       return this.state === 'failed' ? null : [() => this.fail(now)];
     }
     const glass = boxOf(rect);
@@ -1483,6 +1492,12 @@ export interface MirrorHandle {
    * that much smaller than the glass and scaled back up by an ancestor.
    */
   setShrink(shrink: number): void;
+  /**
+   * Says how far the anchor reaches past the glass on every side, in px, as
+   * the layer of frosted glass does. That room does not count toward the
+   * largest glass a mirror takes.
+   */
+  setRoom(room: number): void;
   /** Removes every copy and stops watching the page. */
   destroy(): void;
 }
@@ -1523,6 +1538,7 @@ export function mountMirror(
       runPass(false);
     },
     setShrink: (shrink) => mirror.setShrink(shrink),
+    setRoom: (room) => mirror.setRoom(room),
     destroy() {
       if (!mirrors.delete(mirror)) return;
       mirror.destroy();
