@@ -134,6 +134,8 @@ const page = globalThis as unknown as {
   addEventListener?: (type: string, listener: () => void) => void;
   removeEventListener?: (type: string, listener: () => void) => void;
   requestAnimationFrame: (callback: () => void) => number;
+  cancelAnimationFrame?: (id: number) => void;
+  IntersectionObserver?: unknown;
 };
 
 /** Every image the group made, to ask the page whether it shows `data:` images. */
@@ -163,7 +165,16 @@ let windowListeners: Record<string, Array<() => void>> = {};
 
 let body: FakeElement;
 let container: FakeElement;
-let frames: Array<() => void> = [];
+let frames: Array<{ id: number; callback: () => void }> = [];
+let lastFrameId = 0;
+
+/** What the group set to watch where a piece is while it sleeps. */
+let sentries: Array<{
+  callback: () => void;
+  options: { root: FakeElement; rootMargin: string };
+  target: FakeElement | null;
+  live: boolean;
+}> = [];
 
 /** Lets the group's queued work run. */
 const settle = () => Promise.resolve().then(() => Promise.resolve());
@@ -173,7 +184,7 @@ function frame(count = 1) {
   for (let i = 0; i < count; i++) {
     const due = frames;
     frames = [];
-    for (const callback of due) callback();
+    for (const { callback } of due) callback();
   }
 }
 
@@ -207,6 +218,7 @@ function piece(
 }
 
 const originalFrame = page.requestAnimationFrame;
+const originalCancel = page.cancelAnimationFrame;
 
 beforeEach(() => {
   jest.resetModules();
@@ -230,7 +242,14 @@ beforeEach(() => {
     getElementById: () => null,
   };
   page.devicePixelRatio = 2;
-  page.requestAnimationFrame = (callback) => frames.push(callback);
+  page.requestAnimationFrame = (callback) => {
+    frames.push({ id: ++lastFrameId, callback });
+    return lastFrameId;
+  };
+  page.cancelAnimationFrame = (id) => {
+    frames = frames.filter((entry) => entry.id !== id);
+  };
+  sentries = [];
   observers = [];
   observed = [];
   page.MutationObserver = class {
@@ -272,6 +291,8 @@ afterEach(() => {
   delete page.ResizeObserver;
   delete page.addEventListener;
   delete page.removeEventListener;
+  delete page.IntersectionObserver;
+  page.cancelAnimationFrame = originalCancel;
   delete page.getComputedStyle;
   page.requestAnimationFrame = originalFrame;
 });
@@ -700,18 +721,123 @@ describe('GlassGroup', () => {
     expect(group.clusterOf(a.token)!.layer.width).toBe(108);
     asleep();
 
-    // A scroll of anything wakes it for one frame, in which it measures.
-    b.element.rect = { ...b.element.rect, left: 54 };
+    // A scroll does not wake a group whose pieces all scroll with the page.
     expect(windowListeners.scroll).toHaveLength(1);
+    windowListeners.scroll![0]!();
+    expect(frames).toHaveLength(0);
+    // A resize of the window does, for one frame.
+    windowListeners.resize![0]!();
+    expect(frames).toHaveLength(1);
+    asleep();
+
+    // With a sticky piece a scroll wakes it for one frame, in which it measures.
+    page.getComputedStyle = (node: FakeElement) => ({
+      position: node === b.element ? 'sticky' : 'static',
+    });
+    b.element.rect = { ...b.element.rect, left: 54 };
+    mutate();
+    expect(group.clusterOf(a.token)!.layer.width).toBe(106);
+    asleep();
+    b.element.rect = { ...b.element.rect, left: 52 };
     windowListeners.scroll![0]!();
     expect(frames).toHaveLength(1);
     frame();
-    expect(group.clusterOf(a.token)!.layer.width).toBe(106);
+    expect(group.clusterOf(a.token)!.layer.width).toBe(104);
     asleep();
     // Nothing had moved: one frame and back to sleep.
     windowListeners.scroll![0]!();
     frame();
     expect(frames).toHaveLength(0);
+  });
+
+  it('lets the turn of the frame loop measure a write that comes before it', async () => {
+    const timeline = { currentTime: 100 };
+    (page.document as { timeline?: unknown }).timeline = timeline;
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    frame();
+    const measured = jest.spyOn(b.element, 'getBoundingClientRect');
+    const loop = () => frames.map((entry) => entry.id);
+
+    // The page writes after the loop's turn of this frame: followed at once,
+    // and the loop's next turn is put behind the page's own frame callback.
+    const pages = jest.fn();
+    page.requestAnimationFrame(pages);
+    const before = loop();
+    b.element.rect = { ...b.element.rect, left: 58 };
+    mutate();
+    expect(group.clusterOf(a.token)!.layer.width).toBe(110);
+    expect(measured).toHaveBeenCalledTimes(1);
+    expect(loop()).toHaveLength(2);
+    expect(loop()[0]).toBe(before[1]);
+
+    // The next frame: three writes from three callbacks of the page, all
+    // before the loop's turn. Nothing is measured until the turn, once.
+    timeline.currentTime = 116;
+    for (const left of [57, 56, 55]) {
+      b.element.rect = { ...b.element.rect, left };
+      mutate();
+    }
+    expect(measured).toHaveBeenCalledTimes(1);
+    expect(group.clusterOf(a.token)!.layer.width).toBe(110);
+    frame();
+    expect(measured).toHaveBeenCalledTimes(2);
+    expect(group.clusterOf(a.token)!.layer.width).toBe(107);
+  });
+
+  it('watches where the pieces are while it sleeps, and wakes when one moves', async () => {
+    page.IntersectionObserver = class {
+      private readonly entry: (typeof sentries)[number];
+      constructor(callback: () => void, options: never) {
+        this.entry = { callback, options, target: null, live: true };
+        sentries.push(this.entry);
+      }
+      observe(target: FakeElement) {
+        this.entry.target = target;
+      }
+      disconnect() {
+        this.entry.live = false;
+      }
+    };
+    container.rect = { left: 10, top: 20, width: 400, height: 52 };
+    const { group } = mount(24);
+    const a = piece(10);
+    const b = piece(70);
+    for (const item of [a, b]) {
+      item.element.rect = { ...item.element.rect, top: 20 };
+    }
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    // Awake: nothing is watched this way.
+    expect(sentries).toHaveLength(0);
+    frame(40);
+    expect(frames).toHaveLength(0);
+    // Asleep: one watch for each piece, cut to where the piece is in the container.
+    expect(sentries.map((sentry) => sentry.target)).toEqual([
+      a.element,
+      b.element,
+    ]);
+    expect(sentries[1]!.options.root).toBe(container);
+    expect(sentries[1]!.options.rootMargin).toBe('0px -288px 0px -60px');
+    // Each reports once when it starts, which wakes nothing.
+    for (const sentry of sentries) sentry.callback();
+    expect(frames).toHaveLength(0);
+
+    // An animation started from script moves a piece: no write, no event.
+    b.element.rect = { ...b.element.rect, left: 66 };
+    sentries[1]!.callback();
+    expect(frames).toHaveLength(1);
+    frame();
+    expect(group.clusterOf(a.token)!.layer.width).toBe(108);
+    // What was drawn moved the pieces' boxes: the old watches are let go.
+    expect(sentries.every((sentry) => !sentry.live)).toBe(true);
+    frame(40);
+    expect(sentries.filter((sentry) => sentry.live)).toHaveLength(2);
   });
 
   it('stays awake while an animation runs on something a piece is in', async () => {

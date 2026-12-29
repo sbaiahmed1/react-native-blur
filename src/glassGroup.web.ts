@@ -19,6 +19,7 @@ import { dom } from './glassDom.web';
 import type {
   DomCanvas,
   DomElement,
+  DomIntersectionObserver,
   DomMutationObserver,
   DomResizeObserver,
 } from './glassDom.web';
@@ -141,6 +142,8 @@ interface Piece extends GlassPieceInfo {
   scope: DomElement | null;
   /** Whether the piece is `position: fixed`: its layers are then fixed too. */
   fixed: boolean;
+  /** Whether the piece is `position: sticky`: a scroll then moves it against its layers. */
+  sticky: boolean;
   /** What a fixed piece is placed in when that is not the window. */
   fixedIn: DomElement | null;
 }
@@ -501,8 +504,18 @@ function askForMaskImages(): void {
 const groups = new Set<GlassGroup>();
 let frame: number | null = null;
 
+/** The frame time of the last turn of the loop. */
+let turnedAt = -1;
+
+/** The time of the frame being drawn, or null where the page cannot tell. */
+function frameTime(): number | null {
+  const time = dom.document?.timeline?.currentTime;
+  return typeof time === 'number' ? time : null;
+}
+
 function run(): void {
   frame = null;
+  turnedAt = frameTime() ?? -1;
   for (const group of [...groups]) {
     if (!group.tick()) groups.delete(group);
   }
@@ -512,6 +525,30 @@ function run(): void {
 function watch(): void {
   if (frame === null && groups.size > 0) frame = requestAnimationFrame(run);
 }
+
+/**
+ * Whether the loop still has its turn to come in the frame being drawn. A
+ * change that is told of before it need not be measured twice.
+ */
+function turnAhead(): boolean {
+  const time = frameTime();
+  return frame !== null && time !== null && Math.abs(time - turnedAt) > 0.5;
+}
+
+/**
+ * Puts the loop's next turn after every frame callback the page has asked
+ * for so far. When pages move views from callbacks of their own, the loop
+ * then comes after them and measures once, where each of them would have had
+ * to be followed on its own.
+ */
+function turnLast(): void {
+  if (frame === null || typeof dom.cancelAnimationFrame !== 'function') return;
+  dom.cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(run);
+}
+
+/** The shares of a piece inside its own box at which its sentry reports. */
+const SENTRY = [0, 0.25, 0.5, 0.75, 0.9, 0.98, 1];
 
 /** What tells a group that its pieces may be moving, heard on its container. */
 const EVENTS = [
@@ -529,24 +566,28 @@ const EVENTS = [
 // A scroll moves pieces that are fixed or sticky against what scrolls, and a
 // resize of the window can move anything. Both are heard once for all groups.
 // A scroll event comes before the frame callbacks of its frame, so a group
-// it wakes measures and draws in that same frame.
+// it wakes measures and draws in that same frame. Only a group with such
+// pieces is woken by a scroll: the others cost a scrolling page nothing.
 let listening = false;
-const nudgeAll = (): void => {
-  for (const group of [...attached]) group.nudge();
+const scrolledAll = (): void => {
+  for (const group of [...attached]) group.nudge(true);
+};
+const resizedAll = (): void => {
+  for (const group of [...attached]) group.nudge(false);
 };
 
 function listen(): void {
   if (listening || typeof dom.addEventListener !== 'function') return;
   listening = true;
-  dom.addEventListener('scroll', nudgeAll, { capture: true, passive: true });
-  dom.addEventListener('resize', nudgeAll, { passive: true });
+  dom.addEventListener('scroll', scrolledAll, { capture: true, passive: true });
+  dom.addEventListener('resize', resizedAll, { passive: true });
 }
 
 function unlisten(): void {
   if (!listening || attached.size > 0) return;
   listening = false;
-  dom.removeEventListener?.('scroll', nudgeAll, { capture: true });
-  dom.removeEventListener?.('resize', nudgeAll);
+  dom.removeEventListener?.('scroll', scrolledAll, { capture: true });
+  dom.removeEventListener?.('resize', resizedAll);
 }
 
 /** The glass views of one LiquidGlassContainer and the shapes they merge into. */
@@ -568,6 +609,8 @@ export class GlassGroup {
   private still = 0;
   private scopesStale = true;
   private watchStale = true;
+  private scrolled = false;
+  private sentries: DomIntersectionObserver[] = [];
   private holdUntil = 0;
   private strikes = 0;
   /** Whether an observer has measured since the last turn of the frame loop, and whether it drew. */
@@ -597,7 +640,6 @@ export class GlassGroup {
   attach(container: DomElement): () => void {
     this.container = container;
     attached.add(this);
-    askForMaskImages();
     // Whatever moves the pieces by writing styles is followed at once, in the
     // frame it writes them, and not a frame later when the loop next turns. A
     // piece that left the page takes its layers with it the same way.
@@ -612,8 +654,15 @@ export class GlassGroup {
           ) {
             this.watchStale = true;
           }
-          this.look();
           this.wake();
+          // The loop's turn of this frame is still to come and will see it.
+          if (groups.has(this) && turnAhead()) {
+            this.looked = null;
+            return;
+          }
+          this.look();
+          // The page wrote after the loop's turn: next time the loop goes last.
+          turnLast();
         })
       : null;
     // A change of size is known after layout, in time to draw in its frame.
@@ -646,9 +695,11 @@ export class GlassGroup {
   private look(): void {
     const drawn = this.guarded(() => this.refresh(true)) === true;
     this.looked = this.looked === true || drawn;
+    if (drawn) this.disarm();
   }
 
   private unwatch(): void {
+    this.disarm();
     this.mutations?.disconnect();
     this.resizes?.disconnect();
     for (const element of this.watched) {
@@ -705,8 +756,53 @@ export class GlassGroup {
   }
 
   /** Wakes the group for one frame: enough to see whether a scroll or a resize moved anything. */
-  nudge(): void {
+  nudge(scroll: boolean): void {
+    if (scroll && !this.scrolled) return;
     this.wake(1);
+  }
+
+  /**
+   * Sets a watch on where every piece is against the container, for while the
+   * group sleeps. Something can move a piece without a word: an animation
+   * started from script, or a style rule that starts to match somewhere
+   * above. An intersection observer whose root is cut to the piece's own box
+   * tells when the piece leaves that box.
+   */
+  private arm(): void {
+    const Sentry = dom.IntersectionObserver;
+    const container = this.container;
+    if (!Sentry || !container || this.sentries.length > 0) return;
+    const base = container.getBoundingClientRect();
+    for (const piece of this.pieces.values()) {
+      const element = piece.element;
+      // A fixed piece moves against the container with every scroll, and its
+      // layers stay with it by themselves.
+      if (piece.fixed || !container.contains(element)) continue;
+      const rect = element.getBoundingClientRect();
+      if (!(rect.width > 0) || !(rect.height > 0)) continue;
+      const inset = [
+        rect.top - base.top,
+        base.left + base.width - rect.left - rect.width,
+        base.top + base.height - rect.top - rect.height,
+        rect.left - base.left,
+      ].map((value) => `${-Math.floor(value)}px`);
+      let first = true;
+      const sentry = new Sentry(
+        () => {
+          // An observer reports once when it starts.
+          if (first) first = false;
+          else this.wake();
+        },
+        { root: container, rootMargin: inset.join(' '), threshold: SENTRY }
+      );
+      sentry.observe(element);
+      this.sentries.push(sentry);
+    }
+  }
+
+  private disarm(): void {
+    for (const sentry of this.sentries) sentry.disconnect();
+    this.sentries = [];
   }
 
   /** Hands the glass back to the views, for a page that cannot show the group's layers. */
@@ -730,6 +826,7 @@ export class GlassGroup {
       token,
       scope: null,
       fixed: false,
+      sticky: false,
       fixedIn: null,
     });
     this.scopesStale = true;
@@ -763,6 +860,7 @@ export class GlassGroup {
     });
     // A group that failed waits for the next change to its pieces.
     if (drawn === null) return false;
+    if (drawn) this.disarm();
     this.still = drawn ? 0 : this.still + 1;
     if (this.still < SETTLE_FRAMES) return true;
     // An animation can hold its pieces still for a while and then go on,
@@ -771,6 +869,7 @@ export class GlassGroup {
       this.still = 0;
       return true;
     }
+    this.arm();
     return false;
   }
 
@@ -838,6 +937,8 @@ export class GlassGroup {
   private wake(frames = SETTLE_FRAMES): void {
     this.still = Math.min(this.still, SETTLE_FRAMES - frames);
     if (this.isIdle()) return;
+    // Only a group that draws needs to know whether its mask can be shown.
+    askForMaskImages();
     listen();
     groups.add(this);
     watch();
@@ -916,12 +1017,19 @@ export class GlassGroup {
     }
     if (this.scopesStale) {
       const computed = dom.getComputedStyle;
+      let scrolled = false;
       for (const piece of this.pieces.values()) {
         piece.scope = scopeOf(piece.element, container);
-        piece.fixed =
-          !!computed && computed(piece.element).position === 'fixed';
+        const position = computed ? computed(piece.element).position : '';
+        piece.fixed = position === 'fixed';
+        piece.sticky = position === 'sticky';
         piece.fixedIn = piece.fixed ? fixedRootOf(piece.element) : null;
+        // A scroll moves these against what scrolls, or against each other.
+        if (piece.fixed || piece.sticky || piece.scope === null) {
+          scrolled = true;
+        }
       }
+      this.scrolled = scrolled;
       this.scopesStale = false;
     }
     const signature: Array<number | string> = [
