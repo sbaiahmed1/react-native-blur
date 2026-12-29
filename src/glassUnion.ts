@@ -362,6 +362,46 @@ function findCusps(
   return cusps;
 }
 
+const NO_PIECES: readonly Prepared[] = [];
+
+/** The side of a bucket of the grid that says what is near a cell, in px. */
+const BUCKET = 32;
+
+/**
+ * For every bucket of a grid over `box`, which of `items` are within `reach`
+ * of it, in the order of `items`. A cell then looks at what is near it and
+ * not at the whole group, which is what keeps a group of many pieces fast.
+ */
+function nearBuckets<T>(
+  items: readonly T[],
+  bounds: (
+    item: T
+  ) => [left: number, top: number, right: number, bottom: number],
+  box: UnionBox,
+  reach: number
+): { lists: T[][]; across: number; down: number } {
+  const across = Math.max(1, Math.ceil(box.width / BUCKET));
+  const down = Math.max(1, Math.ceil(box.height / BUCKET));
+  const lists: T[][] = Array.from({ length: across * down }, () => []);
+  for (const item of items) {
+    const [left, top, right, bottom] = bounds(item);
+    const from = Math.max(0, Math.floor((left - reach - box.x) / BUCKET));
+    const to = Math.min(
+      across - 1,
+      Math.floor((right + reach - box.x) / BUCKET)
+    );
+    const first = Math.max(0, Math.floor((top - reach - box.y) / BUCKET));
+    const last = Math.min(
+      down - 1,
+      Math.floor((bottom + reach - box.y) / BUCKET)
+    );
+    for (let j = first; j <= last; j++) {
+      for (let i = from; i <= to; i++) lists[j * across + i]!.push(item);
+    }
+  }
+  return { lists, across, down };
+}
+
 /**
  * Every place a disc of `radius` rests on two of the pieces and on no third
  * one: the corners of the room such a disc's centre has around the group.
@@ -405,6 +445,10 @@ function allCusps(prepared: readonly Prepared[], radius: number): Cusp[] {
  *
  * With `lens` false only the distance is worked out: the offsets are empty
  * and there is no tint.
+ *
+ * The distance is exact from the outline to as deep under the glass as
+ * anything is drawn from it, and for a few px outside. Deeper inside and
+ * further out it is only known to be at least that far.
  */
 export function unionField(
   pieces: readonly UnionPiece[],
@@ -430,6 +474,34 @@ export function unionField(
   const cusps = allCusps(prepared, fillet);
   const boxed = new Float64Array(count);
   const outward = new Float64Array(2);
+  // As deep as the lens bends and a rim light reaches. A cell deeper than
+  // this under a piece is drawn the same whatever joins that piece.
+  const deep = rim + 32;
+  // What can matter to a cell: a piece that could hold the disc that rests
+  // straight out from it, and a fillet point that is its nearest.
+  const pieceReach = 2 * fillet + deep + 2 * cell;
+  const cuspReach = fillet + deep + 2 * cell;
+  const order = prepared.map((_, n) => n);
+  const nearPieces = nearBuckets(
+    order,
+    (n) => {
+      const piece = prepared[n]!;
+      return [
+        piece.cx - piece.halfWidth,
+        piece.cy - piece.halfHeight,
+        piece.cx + piece.halfWidth,
+        piece.cy + piece.halfHeight,
+      ];
+    },
+    box,
+    pieceReach
+  );
+  const nearCusps = nearBuckets(
+    cusps,
+    (cusp) => [cusp.x, cusp.y, cusp.x, cusp.y],
+    box,
+    cuspReach
+  );
 
   for (let row = 0; row < rows; row++) {
     const y = box.y + (row + 0.5) * cell;
@@ -440,11 +512,21 @@ export function unionField(
         distance[index] = Infinity;
         continue;
       }
+      const bucket =
+        Math.min(nearPieces.down - 1, Math.floor((y - box.y) / BUCKET)) *
+          nearPieces.across +
+        Math.min(nearPieces.across - 1, Math.floor((x - box.x) / BUCKET));
+      const near = nearPieces.lists[bucket]!;
+      if (near.length === 0) {
+        // Too far from every piece for the exact distance to matter.
+        distance[index] = pieceReach;
+        continue;
+      }
       // The nearest piece. A piece is never nearer than its box, so the one
       // whose box is nearest goes first and most of the others drop out.
-      let nearest = 0;
+      let nearest = near[0]!;
       let merged = Infinity;
-      for (let n = 0; n < count; n++) {
+      for (const n of near) {
         const piece = prepared[n]!;
         const least = Math.max(
           Math.abs(x - piece.cx) - piece.halfWidth,
@@ -457,7 +539,7 @@ export function unionField(
         }
       }
       merged = pieceDistance(prepared[nearest]!, x, y);
-      for (let n = 0; n < count; n++) {
+      for (const n of near) {
         if (n === nearest || boxed[n]! >= merged) continue;
         const d = pieceDistance(prepared[n]!, x, y);
         if (d < merged) {
@@ -474,11 +556,12 @@ export function unionField(
       let first = Infinity;
       let second = Infinity;
       let other: Cusp | null = null;
-      if (merged < fillet && cusps.length > 0) {
+      let filled = false;
+      if (merged < fillet && merged > -deep && cusps.length > 0) {
         // Only a piece this near can hold that disc.
         const within = 2 * fillet - merged;
         let crowded = false;
-        for (let n = 0; n < count; n++) {
+        for (const n of near) {
           if (n !== nearest && boxed[n]! < within) {
             crowded = true;
             break;
@@ -497,7 +580,7 @@ export function unionField(
           const footX = x + (fillet - merged) * outward[0]!;
           const footY = y + (fillet - merged) * outward[1]!;
           let clear = true;
-          for (let n = 0; n < count; n++) {
+          for (const n of near) {
             if (n === nearest || boxed[n]! >= within) continue;
             if (pieceDistance(prepared[n]!, footX, footY) < fillet - 1e-4) {
               clear = false;
@@ -505,7 +588,8 @@ export function unionField(
             }
           }
           if (!clear) {
-            for (const candidate of cusps) {
+            filled = true;
+            for (const candidate of nearCusps.lists[bucket]!) {
               const away = Math.hypot(x - candidate.x, y - candidate.y);
               if (away < first) {
                 second = first;
@@ -517,7 +601,8 @@ export function unionField(
                 other = candidate;
               }
             }
-            if (cusp) merged = fillet - first;
+            // With no fillet point near, the cell is deep in a filled gap.
+            merged = fillet - Math.min(first, cuspReach);
           }
         }
       }
@@ -527,7 +612,7 @@ export function unionField(
       const coloured = tint !== null && merged < 2 * cell;
       if (!bends && !coloured) continue;
 
-      if (!cusp) {
+      if (!filled) {
         const piece = prepared[nearest]!;
         if (coloured && piece.tint) {
           const colour = piece.tint;
@@ -570,7 +655,7 @@ export function unionField(
       const fromOne = pieceDistance(one, x, y);
       let two = one;
       let fromTwo = Infinity;
-      for (let n = 0; n < count; n++) {
+      for (const n of near) {
         if (n === nearest) continue;
         const d = pieceDistance(prepared[n]!, x, y);
         if (d < fromTwo) {
@@ -602,7 +687,13 @@ export function unionField(
         tint![index * 4 + 3] = alpha;
       }
       const bezel = one.bezel + (two.bezel - one.bezel) * share;
-      if (!bends || !(bezel > 0) || -merged >= bezel || !(first > 1e-3)) {
+      if (
+        !cusp ||
+        !bends ||
+        !(bezel > 0) ||
+        -merged >= bezel ||
+        !(first > 1e-3)
+      ) {
         continue;
       }
       // Toward the centre of the disc. Where a bridge is thin the discs on
@@ -1028,13 +1119,36 @@ export function unionShade(
   const prepared = pieces.map(prepare);
   const shades = lit(shadows, 1 / pixel);
   const cover = coverage();
+  // A point looks at the pieces whose shadow can reach it, not at them all.
+  let far = 0;
+  for (const l of shades) {
+    far = Math.max(far, l.reach + Math.max(Math.abs(l.x), Math.abs(l.y)));
+  }
+  const area = growBox(unionExtent(pieces), Math.ceil(far) + 1);
+  const near = nearBuckets(
+    prepared,
+    (piece) => [
+      piece.cx - piece.halfWidth,
+      piece.cy - piece.halfHeight,
+      piece.cx + piece.halfWidth,
+      piece.cy + piece.halfHeight,
+    ],
+    area,
+    far
+  );
   return {
     at(x, y, out) {
       let red = 0;
       let green = 0;
       let blue = 0;
       let alpha = 0;
-      for (const piece of prepared) {
+      const column = Math.floor((x - area.x) / BUCKET);
+      const row = Math.floor((y - area.y) / BUCKET);
+      const reached =
+        column >= 0 && column < near.across && row >= 0 && row < near.down
+          ? near.lists[row * near.across + column]!
+          : NO_PIECES;
+      for (const piece of reached) {
         for (let n = shades.length - 1; n >= 0; n--) {
           const l = shades[n]!;
           const px = x - l.x - piece.cx;
@@ -1170,7 +1284,10 @@ export function unionLight(
         alpha *= inside;
       }
       if (cast && inside < 1) {
-        cast.shade.at(box.x + (x + 0.5) * fine.stepX, py, shade);
+        // The shadow is soft: between the cells of its coarse grid it is as
+        // good as worked out anew, and the edge along the glass is the
+        // outline's, which is fine.
+        castAt(cast, cast.whole, box.x + (x + 0.5) * fine.stepX, py, shade);
         const outside = 1 - inside;
         red += shade[0]! * outside;
         green += shade[1]! * outside;

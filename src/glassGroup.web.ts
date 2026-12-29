@@ -66,11 +66,26 @@ const SHADOW_CELL = 2;
 /** The most pixels the mask or the rim light image of one shape may have. */
 const IMAGE_PIXELS = 1_500_000;
 /**
- * The same two limits for a shape that is moving, which is drawn on every
- * frame: a large one gets coarser cells and softer edges until it stops.
+ * The same two limits for a shape that is changing, which is drawn on every
+ * frame: a large one gets coarser cells and softer edges until it stops. At
+ * rest a cell is at most 4 px and an image has at least one pixel per px;
+ * while it changes, a shape of any size stays within these limits, down to
+ * cells of 16 px and one image pixel for 4 px.
  */
-const HURRIED_CELLS = 40_000;
-const HURRIED_PIXELS = 64_000;
+const HURRIED_CELLS = 80_000;
+const HURRIED_PIXELS = 128_000;
+/** The most cells the coarse image of a shadow may have. */
+const SHADOW_CELLS = 60_000;
+/**
+ * The longest drawing a changing shape may take, in ms, before the group
+ * draws less often. One slow drawing is let pass. After `HURRIED_STRIKES` in
+ * a row the group waits as long as the last one took before it draws again,
+ * so drawing takes no more than half of the time. The glass of a very large
+ * or very crowded group then follows its views a few frames late until they
+ * rest.
+ */
+const HURRIED_TIME = 12;
+const HURRIED_STRIKES = 3;
 /** How far the blur of the glass thins out from the edge of its layer, in standard deviations. */
 const BLUR_REACH = 2.5;
 /** Frames without a change after which a shape drawn in a hurry is drawn again in full. */
@@ -161,6 +176,10 @@ function deviceRatio(): number {
   const ratio = dom.devicePixelRatio;
   return ratio && Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
 }
+
+/** The time in ms, for telling how long a drawing took. */
+const now = (): number =>
+  typeof performance !== 'undefined' ? performance.now() : Date.now();
 
 /** What a shape without a shadow shows for one. */
 const EMPTY_IMAGE: UnionImage = {
@@ -358,19 +377,23 @@ function scratchCanvas(): DomCanvas | null {
 /**
  * How finely a shape of this size is drawn within a budget: the px one cell
  * of its field covers, and the image pixels per px of its mask and rim light.
+ * `coarsest` and `bluntest` are as far as the two may go to stay within it.
  */
 function detail(
   extent: UnionBox,
   ratio: number,
   cells: number,
-  pixels: number
+  pixels: number,
+  coarsest: number,
+  bluntest: number
 ): [cell: number, sharp: number] {
   const area = extent.width * extent.height;
   let cell = 1;
-  while (cell < 4 && area / (cell * cell) > cells) cell += 1;
-  const sharp = Math.min(ratio, Math.max(1, Math.sqrt(pixels / area)));
-  // In quarters, so the same shape gets the same images again.
-  return [cell, Math.max(1, Math.floor(sharp * 4) / 4)];
+  while (cell < coarsest && area / (cell * cell) > cells) cell += 1;
+  const sharp = Math.min(ratio, Math.sqrt(pixels / area));
+  // In quarters, so the same shape gets the same images again, and so the
+  // margin of the shadow is a whole number of image pixels.
+  return [cell, Math.max(bluntest, Math.floor(sharp * 4) / 4)];
 }
 
 function imageUrl(image: UnionImage): string | null {
@@ -545,6 +568,8 @@ export class GlassGroup {
   private still = 0;
   private scopesStale = true;
   private watchStale = true;
+  private holdUntil = 0;
+  private strikes = 0;
   private queued = false;
   private mutations: DomMutationObserver | null = null;
   private resizes: DomResizeObserver | null = null;
@@ -846,6 +871,20 @@ export class GlassGroup {
   private refresh(hurried = false): boolean {
     const container = this.container;
     if (!container || container.isConnected === false) return false;
+    // After a drawing that took too long, the next ones in a hurry wait. The
+    // group stays awake meanwhile, and what moved is still there to see.
+    if (hurried && now() < this.holdUntil) return true;
+    const started = now();
+    const changed = this.measure(container, hurried);
+    if (changed && hurried) {
+      const took = now() - started;
+      this.strikes = took > HURRIED_TIME ? this.strikes + 1 : 0;
+      this.holdUntil = this.strikes >= HURRIED_STRIKES ? now() + took : 0;
+    }
+    return changed;
+  }
+
+  private measure(container: DomElement, hurried: boolean): boolean {
     if (!this.draws()) {
       // Nothing merges, or nothing can be shown: every piece draws itself.
       if (this.clusters.size === 0 && this.merged.size === 0) return false;
@@ -1078,9 +1117,19 @@ export class GlassGroup {
     if (extent.width < 1 || extent.height < 1) return null;
     const rim = shadowsOf(look.rim, true);
     const shadow = shadowsOf(look.shadow, false);
-    const full = detail(extent, ratio, FIELD_CELLS, IMAGE_PIXELS);
-    const draft = detail(extent, ratio, HURRIED_CELLS, HURRIED_PIXELS);
-    const [cell, sharp] = hurried ? draft : full;
+    const full = detail(extent, ratio, FIELD_CELLS, IMAGE_PIXELS, 4, 1);
+    const draft = detail(
+      extent,
+      ratio,
+      HURRIED_CELLS,
+      HURRIED_PIXELS,
+      16,
+      0.25
+    );
+    // Never finer in a hurry than at rest.
+    const [cell, sharp] = hurried
+      ? [Math.max(draft[0], full[0]), Math.min(draft[1], full[1])]
+      : full;
     const key = `${shapeKey}_${cell}_${sharp}`;
     const layer = growBox(extent, 0, cell);
     // Chromium blurs what the lens filter hands it with nothing around it, so
@@ -1092,10 +1141,15 @@ export class GlassGroup {
     const backdrop = growBox(layer, room, cell);
     // The shadow is soft: one coarse image around the box of the glass, and
     // next to the glass a fine part drawn with the rim light.
-    const far = Math.max(cell, SHADOW_CELL);
+    // Its cells are whole cells of the field, and few enough for any size.
+    const reach = shadowReach(shadow);
+    const shaded = (extent.width + 2 * reach) * (extent.height + 2 * reach);
+    const far =
+      cell *
+      Math.ceil(Math.max(SHADOW_CELL, Math.sqrt(shaded / SHADOW_CELLS)) / cell);
     const margin = shadow.length > 0 ? CAST_MARGIN * far : 0;
     const lit = growBox(layer, margin, cell);
-    const around = growBox(layer, Math.max(shadowReach(shadow), margin), far);
+    const around = growBox(layer, Math.max(reach, margin), far);
     // The lens, the outline and the rim light need every cell of the shape,
     // and a little past it for a light that is moved off the edge.
     let near: UnionField | null = null;
