@@ -70,8 +70,8 @@ const noGroup = () => () => {};
 const notMerged = () => false;
 const noCluster = () => null;
 
-const place = (box: UnionBox): CSSProperties => ({
-  position: 'absolute',
+const place = (box: UnionBox, fixed: boolean): CSSProperties => ({
+  position: fixed ? 'fixed' : 'absolute',
   left: box.x,
   top: box.y,
   width: box.width,
@@ -107,13 +107,16 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
   }, [cluster]);
   const css = useMemo(() => {
     if (!cluster) return null;
-    const { backdrop, layer, around, lit } = cluster;
+    const { backdrop, layer, around, lit, fixed } = cluster;
     return {
       // The two canvases overlap and fade into each other, so there is no
       // line between them to show as a seam: see `unionCast`.
-      shadow: place(around),
-      light: place(lit),
+      shadow: place(around, fixed),
+      light: place(lit, fixed),
       backdrop: {
+        // Fixed pieces have fixed layers, which stay with them while the
+        // page scrolls. React Native has no such position, the browser does.
+        position: (fixed ? 'fixed' : 'absolute') as 'absolute',
         left: backdrop.x,
         top: backdrop.y,
         width: backdrop.width,

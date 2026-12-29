@@ -16,7 +16,12 @@
  * light. With no `spacing` nothing merges and every piece draws itself.
  */
 import { dom } from './glassDom.web';
-import type { DomCanvas, DomElement } from './glassDom.web';
+import type {
+  DomCanvas,
+  DomElement,
+  DomMutationObserver,
+  DomResizeObserver,
+} from './glassDom.web';
 import { acquireMapFilter } from './glassFilter.web';
 import type { LensFilterHandle } from './glassFilter.web';
 import { lensScale } from './glassLens';
@@ -52,10 +57,8 @@ import type {
   UnionShadow,
 } from './glassUnion';
 
-/** Frames without a change after which a group stops measuring every frame. */
+/** Frames without a change after which a group stops measuring until something wakes it. */
 const SETTLE_FRAMES = 30;
-/** How often a settled group looks for pieces that moved without telling, in ms. */
-const IDLE_INTERVAL = 250;
 /** Above this many cells the merged shape is worked out on a coarser grid. */
 const FIELD_CELLS = 160_000;
 /** The shadow is soft, so it is worked out on cells of at least this many px. */
@@ -90,6 +93,12 @@ export interface GlassPieceInfo {
 /** One merged shape, as its layers are drawn. Boxes are in the px of the first piece's offset parent. */
 export interface GlassCluster {
   look: GlassLook;
+  /**
+   * True when the pieces are `position: fixed`. The layers are fixed as well
+   * then, and the boxes are in the px of what fixed boxes are placed in, so
+   * the glass stays with its pieces while the page scrolls under them.
+   */
+  fixed: boolean;
   /** The id of the lens filter of the whole shape, made for `backdrop`. */
   filterId: string;
   /**
@@ -115,6 +124,10 @@ interface Piece extends GlassPieceInfo {
   token: object;
   /** What clips or isolates the piece under the container, or the container. */
   scope: DomElement | null;
+  /** Whether the piece is `position: fixed`: its layers are then fixed too. */
+  fixed: boolean;
+  /** What a fixed piece is placed in when that is not the window. */
+  fixedIn: DomElement | null;
 }
 
 interface Built extends GlassCluster {
@@ -258,6 +271,49 @@ function scopeOf(
     node = node.parentNode;
   }
   return node === container ? container : null;
+}
+
+/** Whether fixed boxes inside an element are placed in it and not in the window. */
+function holdsFixed(style: Record<string, string>): boolean {
+  const set = (value: string | undefined): boolean =>
+    !!value && value !== 'none';
+  return (
+    set(style.transform) ||
+    set(style.perspective) ||
+    set(style.filter) ||
+    set(style.backdropFilter) ||
+    /transform|perspective|filter/.test(style.willChange ?? '') ||
+    /paint|layout|strict|content/.test(style.contain ?? '')
+  );
+}
+
+/** What a `position: fixed` element is placed in, or null for the window. */
+function fixedRootOf(element: DomElement): DomElement | null {
+  const computed = dom.getComputedStyle;
+  if (!computed) return null;
+  let node = element.parentNode;
+  while (node && isElement(node)) {
+    if (holdsFixed(computed(node))) return node;
+    node = node.parentNode;
+  }
+  return null;
+}
+
+/**
+ * The highest element above `element` that the container is not under: what
+ * to watch for a piece that is drawn outside the container, through a portal.
+ */
+function portalRootOf(
+  element: DomElement,
+  container: DomElement
+): DomElement | null {
+  let root: DomElement | null = null;
+  let node: DomElement | null = element;
+  while (node && isElement(node) && !node.contains(container)) {
+    root = node;
+    node = node.parentNode;
+  }
+  return root;
 }
 
 const documentOrder = (a: Measured, b: Measured): number => {
@@ -409,40 +465,66 @@ function askForMaskImages(): void {
   probe.src = PIXEL;
 }
 
-// Every group with pieces to watch takes its turn in one frame callback. It
-// runs on each frame while something moves, and a few times a second when
-// nothing does.
+// Every group that is awake takes its turn in one frame callback, on each
+// frame while something moves. A group whose pieces have been still for a
+// while goes to sleep and asks for no more frames: it is woken by what can
+// move its pieces. Those are a write to the page under the container, a
+// change of size of the container, of a piece or of what a piece is in, a
+// CSS transition or animation, an image that loads, a scroll and a resize of
+// the window. Nothing runs on a timer. What moves the pieces without any of
+// these, such as a style rule that starts to match somewhere above the
+// container and shifts them without resizing anything, is seen at the next
+// one.
 const groups = new Set<GlassGroup>();
 let frame: number | null = null;
-let timer: ReturnType<typeof setTimeout> | null = null;
 
 function run(): void {
   frame = null;
-  let busy = false;
   for (const group of [...groups]) {
-    if (group.tick()) busy = true;
+    if (!group.tick()) groups.delete(group);
   }
-  if (busy) watch();
-  else rest();
+  watch();
 }
 
 function watch(): void {
-  if (timer !== null) {
-    clearTimeout(timer);
-    timer = null;
-  }
   if (frame === null && groups.size > 0) frame = requestAnimationFrame(run);
 }
 
-function rest(): void {
-  if (frame !== null || timer !== null || groups.size === 0) return;
-  timer = setTimeout(() => {
-    timer = null;
-    if (frame === null && groups.size > 0) frame = requestAnimationFrame(run);
-  }, IDLE_INTERVAL);
+/** What tells a group that its pieces may be moving, heard on its container. */
+const EVENTS = [
+  'transitionrun',
+  'transitionstart',
+  'transitionend',
+  'transitioncancel',
+  'animationstart',
+  'animationiteration',
+  'animationend',
+  'animationcancel',
+  'load',
+] as const;
+
+// A scroll moves pieces that are fixed or sticky against what scrolls, and a
+// resize of the window can move anything. Both are heard once for all groups.
+// A scroll event comes before the frame callbacks of its frame, so a group
+// it wakes measures and draws in that same frame.
+let listening = false;
+const nudgeAll = (): void => {
+  for (const group of [...attached]) group.nudge();
+};
+
+function listen(): void {
+  if (listening || typeof dom.addEventListener !== 'function') return;
+  listening = true;
+  dom.addEventListener('scroll', nudgeAll, { capture: true, passive: true });
+  dom.addEventListener('resize', nudgeAll, { passive: true });
 }
 
-const EVENTS = ['transitionrun', 'animationstart'] as const;
+function unlisten(): void {
+  if (!listening || attached.size > 0) return;
+  listening = false;
+  dom.removeEventListener?.('scroll', nudgeAll, { capture: true });
+  dom.removeEventListener?.('resize', nudgeAll);
+}
 
 /** The glass views of one LiquidGlassContainer and the shapes they merge into. */
 export class GlassGroup {
@@ -462,7 +544,12 @@ export class GlassGroup {
   private signature: Array<number | string> = [];
   private still = 0;
   private scopesStale = true;
+  private watchStale = true;
   private queued = false;
+  private mutations: DomMutationObserver | null = null;
+  private resizes: DomResizeObserver | null = null;
+  private watched: DomElement[] = [];
+  private readonly heard = () => this.wake();
 
   /** Calls `listener` whenever a shape is drawn anew, forms or falls apart. */
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -484,38 +571,106 @@ export class GlassGroup {
     this.container = container;
     attached.add(this);
     askForMaskImages();
-    const wake = () => this.wake();
     // Whatever moves the pieces by writing styles is followed at once, in the
     // frame it writes them, and not a frame later when the loop next turns. A
     // piece that left the page takes its layers with it the same way.
-    const changed = () => {
-      this.scopesStale = true;
-      this.guarded(() => this.refresh(true));
-      this.wake();
-    };
     const Mutation = dom.MutationObserver;
-    const mutations = Mutation ? new Mutation(changed) : null;
-    mutations?.observe(container, {
-      attributes: true,
-      attributeFilter: ['style', 'class'],
-      childList: true,
-      subtree: true,
-    });
+    this.mutations = Mutation
+      ? new Mutation((records) => {
+          this.scopesStale = true;
+          // Only a change to what is in the page changes what is watched.
+          if (
+            !records ||
+            records.some((record) => record.type !== 'attributes')
+          ) {
+            this.watchStale = true;
+          }
+          this.guarded(() => this.refresh(true));
+          this.wake();
+        })
+      : null;
+    // A change of size is known after layout, in time to draw in its frame.
     const Resize = dom.ResizeObserver;
-    const resizes = Resize ? new Resize(wake) : null;
-    resizes?.observe(container);
-    for (const type of EVENTS) container.addEventListener(type, wake);
+    this.resizes = Resize
+      ? new Resize(() => {
+          this.guarded(() => this.refresh(true));
+          this.wake();
+        })
+      : null;
+    this.watchStale = true;
     this.wake();
     return () => {
-      mutations?.disconnect();
-      resizes?.disconnect();
-      for (const type of EVENTS) container.removeEventListener(type, wake);
+      this.unwatch();
+      this.mutations = null;
+      this.resizes = null;
       this.container = null;
       attached.delete(this);
+      unlisten();
       groups.delete(this);
       this.apply(new Map(), new Set());
       this.release();
     };
+  }
+
+  private unwatch(): void {
+    this.mutations?.disconnect();
+    this.resizes?.disconnect();
+    for (const element of this.watched) {
+      for (const type of EVENTS) {
+        element.removeEventListener(type, this.heard, { capture: true });
+      }
+    }
+    this.watched = [];
+  }
+
+  /**
+   * Watches everything that can move the pieces: the container and all under
+   * it, and for a piece drawn elsewhere through a portal, the part of the
+   * page it is in. Sizes are watched on the container, on every piece and on
+   * what lies between the two.
+   */
+  private watch(): void {
+    const container = this.container;
+    if (!container) return;
+    this.unwatch();
+    const roots = new Set<DomElement>([container]);
+    const sized = new Set<DomElement>([container]);
+    for (const piece of this.pieces.values()) {
+      const element = piece.element;
+      if (element.isConnected === false) continue;
+      const inside = container.contains(element);
+      if (!inside) {
+        const root = portalRootOf(element, container);
+        if (root) roots.add(root);
+      }
+      let node: DomElement | null = element;
+      while (node && isElement(node) && !roots.has(node)) {
+        sized.add(node);
+        node = node.parentNode;
+      }
+    }
+    for (const root of roots) {
+      this.mutations?.observe(root, {
+        attributes: true,
+        attributeFilter: ['style', 'class'],
+        characterData: true,
+        childList: true,
+        subtree: true,
+      });
+      for (const type of EVENTS) {
+        root.addEventListener(type, this.heard, {
+          capture: true,
+          passive: true,
+        });
+      }
+      this.watched.push(root);
+    }
+    for (const element of sized) this.resizes?.observe(element);
+  }
+
+  /** Wakes the group for one frame: enough to see whether a scroll or a resize moved anything. */
+  nudge(): void {
+    this.wake(1);
   }
 
   /** Hands the glass back to the views, for a page that cannot show the group's layers. */
@@ -533,11 +688,20 @@ export class GlassGroup {
 
   /** Adds a piece, or describes it anew. Returns what removes it. */
   add(token: object, info: GlassPieceInfo): () => void {
-    this.pieces.set(token, { ...info, token, scope: null });
+    const known = this.pieces.get(token);
+    this.pieces.set(token, {
+      ...info,
+      token,
+      scope: null,
+      fixed: false,
+      fixedIn: null,
+    });
     this.scopesStale = true;
+    if (known?.element !== info.element) this.watchStale = true;
     this.queue();
     return () => {
       this.pieces.delete(token);
+      this.watchStale = true;
       this.queue();
     };
   }
@@ -561,7 +725,31 @@ export class GlassGroup {
     // A group that failed waits for the next change to its pieces.
     if (drawn === null) return false;
     this.still = drawn ? 0 : this.still + 1;
-    return this.still < SETTLE_FRAMES;
+    if (this.still < SETTLE_FRAMES) return true;
+    // An animation can hold its pieces still for a while and then go on,
+    // with nothing to tell of it. While one runs the group stays awake.
+    if (this.animated()) {
+      this.still = 0;
+      return true;
+    }
+    return false;
+  }
+
+  /** Whether an animation or transition is running on a piece or on something a piece is in. */
+  private animated(): boolean {
+    for (const root of this.watched) {
+      const running = root.getAnimations?.({ subtree: true });
+      if (!running) continue;
+      for (const animation of running) {
+        if (animation.playState !== 'running') continue;
+        const target = animation.effect?.target;
+        if (!target) continue;
+        for (const piece of this.pieces.values()) {
+          if (target.contains(piece.element)) return true;
+        }
+      }
+    }
+    return false;
   }
 
   /**
@@ -607,9 +795,11 @@ export class GlassGroup {
     return this.spacing > 0 && maskImages !== false;
   }
 
-  private wake(): void {
-    this.still = 0;
+  /** Has the group measure on the coming frames: `frames` of them if nothing has moved. */
+  private wake(frames = SETTLE_FRAMES): void {
+    this.still = Math.min(this.still, SETTLE_FRAMES - frames);
     if (this.isIdle()) return;
+    listen();
     groups.add(this);
     watch();
   }
@@ -667,9 +857,17 @@ export class GlassGroup {
     const scale = scaleOf(container, base);
     const ratio = pixelRatio();
     const device = deviceRatio();
+    if (this.watchStale) {
+      this.watchStale = false;
+      this.watch();
+    }
     if (this.scopesStale) {
+      const computed = dom.getComputedStyle;
       for (const piece of this.pieces.values()) {
         piece.scope = scopeOf(piece.element, container);
+        piece.fixed =
+          !!computed && computed(piece.element).position === 'fixed';
+        piece.fixedIn = piece.fixed ? fixedRootOf(piece.element) : null;
       }
       this.scopesStale = false;
     }
@@ -713,6 +911,7 @@ export class GlassGroup {
         fine(item.height),
         ...item.radii.map(fine),
         idOf(piece.scope),
+        piece.fixed ? idOf(piece.fixedIn) + 1 : 0,
         lookKey(piece.look),
         piece.tint ?? '',
         piece.tintStrength
@@ -729,7 +928,10 @@ export class GlassGroup {
     const fillet = this.spacing * MERGE_RADIUS * scale;
     const buckets = new Map<string, Measured[]>();
     for (const item of measured) {
-      const key = `${idOf(item.piece.scope)}_${idOf(item.piece.look)}`;
+      // Fixed pieces and others do not share a layer: one of the two would
+      // slide away from its glass when the page scrolls.
+      const { scope, fixed, fixedIn, look } = item.piece;
+      const key = `${idOf(scope)}_${fixed ? idOf(fixedIn) + 1 : 0}_${idOf(look)}`;
       const bucket = buckets.get(key);
       if (bucket) bucket.push(item);
       else buckets.set(key, [item]);
@@ -774,14 +976,28 @@ export class GlassGroup {
   ): Built | null {
     // The layers are drawn next to the first piece, so they are placed in the
     // space of what that piece is positioned in.
-    const anchor = members[0]!.piece.element;
-    const origin = anchor.offsetParent ?? anchor.parentNode;
-    if (!origin) return null;
-    const frameOfOrigin = origin.getBoundingClientRect();
-    const scale = scaleOf(origin, frameOfOrigin);
-    const left = frameOfOrigin.left + origin.clientLeft * scale;
-    const top = frameOfOrigin.top + origin.clientTop * scale;
-    const look = members[0]!.piece.look;
+    const first = members[0]!.piece;
+    const anchor = first.element;
+    // Fixed pieces get fixed layers, placed as they are: in the window, or in
+    // what holds fixed boxes above them.
+    const origin = first.fixed
+      ? first.fixedIn
+      : (anchor.offsetParent ?? anchor.parentNode);
+    if (!origin && !first.fixed) return null;
+    let scale = 1;
+    let left = 0;
+    let top = 0;
+    let scrollLeft = 0;
+    let scrollTop = 0;
+    if (origin) {
+      const frameOfOrigin = origin.getBoundingClientRect();
+      scale = scaleOf(origin, frameOfOrigin);
+      left = frameOfOrigin.left + origin.clientLeft * scale;
+      top = frameOfOrigin.top + origin.clientTop * scale;
+      scrollLeft = origin.scrollLeft;
+      scrollTop = origin.scrollTop;
+    }
+    const look = first.look;
     // A browser draws a box on whole device pixels of the space it is laid
     // out in, and so does every box of the layers. The pieces are put on those
     // pixels too: boxes that were each rounded on their own would come apart
@@ -792,8 +1008,8 @@ export class GlassGroup {
       const colour = member.piece.tint ? cssColor(member.piece.tint) : null;
       const strength = colour ? colour[3] * member.piece.tintStrength : 0;
       return {
-        x: onDevice((member.x - left) / scale + origin.scrollLeft),
-        y: onDevice((member.y - top) / scale + origin.scrollTop),
+        x: onDevice((member.x - left) / scale + scrollLeft),
+        y: onDevice((member.y - top) / scale + scrollTop),
         width: fine(member.width / scale),
         height: fine(member.height / scale),
         radii: member.radii.map((radius) => radius / scale) as [
@@ -839,11 +1055,16 @@ export class GlassGroup {
     ]);
     // A shape already drawn in full is not drawn again in a hurry.
     if (previous?.shape === shapeKey && (previous.final || hurried)) {
-      if (previous.shiftX === shiftX && previous.shiftY === shiftY) {
+      if (
+        previous.shiftX === shiftX &&
+        previous.shiftY === shiftY &&
+        previous.fixed === first.fixed
+      ) {
         return previous;
       }
       return {
         ...previous,
+        fixed: first.fixed,
         shiftX,
         shiftY,
         backdrop: moved(previous.local.backdrop, shiftX, shiftY),
@@ -925,6 +1146,7 @@ export class GlassGroup {
       final: cell === full[0] && sharp === full[1],
       filter,
       look,
+      fixed: first.fixed,
       filterId: filter.id,
       shiftX,
       shiftY,

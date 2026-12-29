@@ -33,6 +33,7 @@ export interface DomElement {
   parentNode: DomElement | null;
   firstChild: DomElement | null;
   compareDocumentPosition?(other: DomElement): number;
+  getAnimations?(options?: { subtree?: boolean }): DomAnimation[];
   checkVisibility?(options?: Record<string, boolean>): boolean;
   setAttribute(name: string, value: string): void;
   setAttributeNS(namespace: string | null, name: string, value: string): void;
@@ -44,12 +45,18 @@ export interface DomElement {
   addEventListener(
     type: string,
     listener: (event: DomPointerEvent) => void,
-    options?: { passive?: boolean }
+    options?: { passive?: boolean; capture?: boolean }
   ): void;
   removeEventListener(
     type: string,
-    listener: (event: DomPointerEvent) => void
+    listener: (event: DomPointerEvent) => void,
+    options?: { capture?: boolean }
   ): void;
+}
+
+export interface DomAnimation {
+  playState?: string;
+  effect?: { target?: DomElement | null } | null;
 }
 
 export interface DomPointerEvent {
@@ -100,17 +107,18 @@ export interface DomDocument {
   getElementById(id: string): DomElement | null;
 }
 
-interface DomResizeObserver {
+export interface DomResizeObserver {
   observe(target: DomElement): void;
   disconnect(): void;
 }
 
-interface DomMutationObserver {
+export interface DomMutationObserver {
   observe(
     target: DomElement,
     options: {
       attributes?: boolean;
       attributeFilter?: string[];
+      characterData?: boolean;
       childList?: boolean;
       subtree?: boolean;
     }
@@ -126,7 +134,19 @@ interface DomGlobals {
   };
   getComputedStyle?: (element: DomElement) => Record<string, string>;
   ResizeObserver?: new (callback: () => void) => DomResizeObserver;
-  MutationObserver?: new (callback: () => void) => DomMutationObserver;
+  MutationObserver?: new (
+    callback: (records?: ReadonlyArray<{ type?: string }>) => void
+  ) => DomMutationObserver;
+  addEventListener?: (
+    type: string,
+    listener: () => void,
+    options?: { passive?: boolean; capture?: boolean }
+  ) => void;
+  removeEventListener?: (
+    type: string,
+    listener: () => void,
+    options?: { capture?: boolean }
+  ) => void;
   devicePixelRatio?: number;
   ImageData?: new (
     data: Uint8ClampedArray,
