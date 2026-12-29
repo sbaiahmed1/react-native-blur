@@ -124,7 +124,7 @@ Every capture is compared with its backdrop file away from the effects. A scene 
 
 `--src <checkout>` draws with the library sources of another checkout or worktree. The scene components always come from this one.
 
-`--look` lays values over `GLASS_LOOKS` before the first render, without touching a source file. `GLASS_LOOKS` holds one look per glass type and colour scheme:
+`--look` lays values over `GLASS_LOOKS` before the first render, without touching a source file. `GLASS_LOOKS` holds one look per glass type and colour scheme, and a patch has the same shape: the page refuses one that names a key the looks do not have, such as the `{"clear":{"blur":3}}` of before the looks were split by scheme.
 
 ```sh
 node calibrate/capture-web.mjs --engine chromium --out /tmp/try \
@@ -156,19 +156,19 @@ node calibrate/fit.mjs --ref $DATA/ios-27.3-sim/dev --group regular-light --roun
 
 It fits how strong the rim light, the hairline and the shadow are, and the blur within the bounds a probe gave. It does not fit the lens, the tone, the frost's sharp share or the tint rule: those are measured (see [What iOS glass does](#what-ios-glass-does)), and a mean difference per pixel would trade them for blur.
 
-Nine dev scenes are held out (`HELD_OUT` in the script): small shapes, tints, the dark scheme, unequal corners and two container scenes. The fit never draws them to decide anything, and reports their score before and after next to the fitted scenes'.
+Nine dev scenes are held out (`HELD_OUT` in the script): small shapes, tints, the dark scheme, unequal corners and two container scenes. The fit never draws them to decide anything, and reports their score before and after next to the fitted scenes'. They are blind to the fit only. Whoever changes the model sees their rows too, and one of them (unequal corners under regular glass) is what showed that a wrapper cannot clip the larger frost layer.
 
 On 29 December 2026, Chrome 159 against the iOS 27.3 simulator, mean `glass%`:
 
 | Scenes | The 7.0.0 blur | The lens before the fit | The fitted glass |
 | --- | --- | --- | --- |
-| Glass, all 33 | 9.21 | 7.22 | 1.36 |
-| Container, all 8 | 5.30 | 4.88 | 1.06 |
-| Glass, the 26 fitted | | 7.32 | 1.36 |
-| Glass, the 7 held out | | 6.84 | 1.34 |
-| Container, the 2 held out | | 4.91 | 1.10 |
+| Glass, all 33 | 9.21 | 7.22 | 1.33 |
+| Container, all 8 | 5.30 | 4.88 | 0.96 |
+| Glass, the 26 fitted | | 7.32 | 1.33 |
+| Glass, the 7 held out | | 6.84 | 1.33 |
+| Container, the 2 held out | | 4.91 | 1.00 |
 
-The fit itself moved little: with every measured value in place the fitted scenes of clear glass stood at 1.107 and ended at 1.092, those of regular glass in the light scheme at 1.617 and 1.614, and in the dark scheme at 1.460 and 1.440. Where it wanted a value outside what a probe measured (a wider blur every time), the measured value stayed.
+The fit itself moved little: with every measured value in place the fitted scenes of clear glass stood at 1.107 and ended at 1.092, those of regular glass in the light scheme at 1.617 and 1.614, and in the dark scheme at 1.460 and 1.440. The values it moved inside what the probes measured were taken: a wider rim glow and a softer hairline for clear glass, and a softer hairline and a darker shadow for dark regular glass. The rest stayed as measured: every blur the fit was allowed to move ended at its upper bound, and the two rim lines it thinned (for 0.003 and 0.002 of score) are as bright as the flat probes show them. So the light scheme of regular glass ships at its start values.
 
 ### Limits
 
@@ -276,7 +276,8 @@ Measured on 29 December 2026 on UIGlassEffect in the example app, on the iOS 27.
 | Clear glass | Lifts the backdrop and does not veil it: `0.956 * saturated(1.11) + 0.125`, so black reads 32 of 255, mid grey 154 and anything over 234 white. The same in both schemes. A step edge behind it is a mix of a sharp picture (sigma 0.3 pt) and a soft one (1.5 pt), with more of the sharp one toward the top and bottom of the glass. | The same colour, to 0.2 levels. One blur of 1.2 pt: the mix would cost two more passes, and scores worse, since the sharp picture is squeezed by a lens that samples without filtering. |
 | Regular glass, light scheme | `0.477 * saturated(1.94) + 0.534`: black reads 134, mid grey 198. | The same, to 1 level. |
 | Regular glass, dark scheme | Lets less through the brighter the backdrop is: `(0.958 - 0.574 * luma) * saturated(1.40) + 0.125`, so mid grey reads 119, white 128, pure green 0, 191, 0. | The same, to 1.4 levels: two colour matrices and their product. One matrix alone is off by 12 levels. |
-| Frost of regular glass | Two pictures at once: 0.70 (light) or 0.65 (dark) of a blur of 16 to 17 pt that takes in what lies around the glass, and the rest a sharper picture that the lens bends. The sharper picture's own blur grows with the glass: 0.6 pt up to 64 pt on the smaller side, 1.5 pt at 80, 2.9 pt at 100, about 6 pt from 150 on. The share is the same from the top of the glass to the bottom. | The same. The large blur is a blur of the backdrop as it is: bending it as well scored 2.15 against 1.89 over the regular scenes. |
+| Frost of regular glass | Two pictures at once: 0.70 (light) or 0.65 (dark) of a blur of 16 to 17 pt that takes in what lies around the glass, and the rest a sharper picture that the lens bends. The sharper picture's own blur grows with the glass: 0.6 pt up to 64 pt on the smaller side, 1.5 pt at 80, 2.9 pt at 100, about 6 pt from 150 on. The share is the same from the top of the glass to the bottom. So text behind a regular button or tab bar stays readable, faintly, and is gone behind a regular sheet. | The same. The large blur is a blur of the backdrop as it is: bending it as well scored 2.15 against 1.89 over the regular scenes. |
+| Lens of regular glass | Weaker than that of clear glass on a small shape. Grid lines behind a 64 pt pill show 12.5 pt inside its edge, where clear glass shows nothing nearer than 15.5 pt, and their offsets are those of clear glass 44 pt high. Ramps behind it give no better: the frost hides them. | The lens of clear glass with the size rule moved: the rim is 0.22 of the smaller side and the full depth comes at 134 pt. That took the regular scenes from 1.67 to 1.60 and three merged circles from 1.33 to 1.13. Large regular glass is unchecked. |
 | Rim light | Along the top and the bottom edge alike, none on the sides: a bright line 1 pt wide, then a glow that is gone by 6 pt. It brightens what is under it more the brighter that is, and vanishes on white. | White inset shadows, moved along y only. They cannot brighten more over a brighter backdrop. |
 | Hairline | Just outside the left and right edges, 0.67 pt wide and dark, weaker along the top and bottom of regular glass. It darkens a mid grey by 60% and white by 30%, and dark regular glass darkens any backdrop by 85%. | Black box shadows half a px to each side, at one strength per look. |
 | Shadow | None for clear glass. Regular glass casts a soft one that falls downward and grows with the glass, as its blur does: under the bottom edge a 56 pt circle darkens white by 3 of 255 over 9 pt, a 100 pt card by 11, and a card of 180 pt or more by 20 over 40 pt (14 at its sides, 9 above). Half as dark again in the dark scheme. | A box shadow between `0 3px 8px` at 1.8% and `0 8.5px 34px` at 11%, by the smaller side of the glass. |

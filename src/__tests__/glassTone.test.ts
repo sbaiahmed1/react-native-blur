@@ -1,3 +1,4 @@
+import { fitOptics } from '../glassLens';
 import { GLASS_LOOKS, shadowFor } from '../glassLook';
 import {
   applyAffine,
@@ -74,9 +75,9 @@ describe('composeAffine', () => {
 });
 
 describe('matrixValues', () => {
-  it('writes the rows of an feColorMatrix and makes every pixel opaque', () => {
+  it('writes the rows of an feColorMatrix and leaves alpha alone', () => {
     expect(matrixValues(IDENTITY)).toBe(
-      '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 0 1'
+      '1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0'
     );
     expect(
       matrixValues(saturationAffine(1, 0.5, 0.125)).split(' ')
@@ -147,6 +148,25 @@ describe('the tones of the glass types', () => {
 
   it('is the same for clear glass in both schemes', () => {
     expect(GLASS_LOOKS.clear.dark.tone).toEqual(GLASS_LOOKS.clear.light.tone);
+  });
+});
+
+describe('the lens of the glass types', () => {
+  it('bends the sharper picture of regular glass less than clear glass does', () => {
+    const clear = GLASS_LOOKS.clear.light.optics;
+    const regular = GLASS_LOOKS.regular.light.optics;
+    // On iOS a 64 pt pill of regular glass bends as clear glass of 44 pt does.
+    const pill = fitOptics({ width: 300, height: 64 }, regular);
+    const small = fitOptics({ width: 300, height: 44 }, clear);
+    expect(Math.abs(pill.bezel - small.bezel)).toBeLessThan(1);
+    expect(Math.abs(pill.depth - small.depth)).toBeLessThan(1);
+    // A large sheet of either bends alike.
+    expect(fitOptics({ width: 300, height: 300 }, regular)).toEqual({
+      ...fitOptics({ width: 300, height: 300 }, clear),
+      bezelShare: regular.bezelShare,
+      fullSize: regular.fullSize,
+    });
+    expect(GLASS_LOOKS.regular.dark.optics).toEqual(regular);
   });
 });
 

@@ -125,6 +125,11 @@ const CLEAR: GlassLook = {
  */
 const REGULAR_LIGHT: GlassLook = {
   ...CLEAR,
+  // The sharper picture of regular glass is bent less than clear glass of
+  // the same size: a 64 pt pill bends it as clear glass of 44 pt does. Grid
+  // lines behind it show 12.5 pt inside its edge where clear glass shows
+  // nothing nearer than 15.5 pt.
+  optics: { ...GLASS_OPTICS, bezelShare: 0.22, fullSize: 134 },
   blur: { thin: 0.6, thick: 6, thinSize: 64, thickSize: 150 },
   frost: { share: 0.7, sigma: 17 },
   tone: { lift: 0.5335, gain: 0.4768, dim: 0, saturation: 1.937 },
@@ -144,6 +149,7 @@ const REGULAR_LIGHT: GlassLook = {
  */
 const REGULAR_DARK: GlassLook = {
   ...CLEAR,
+  optics: REGULAR_LIGHT.optics,
   blur: REGULAR_LIGHT.blur,
   frost: { share: 0.65, sigma: 16 },
   tone: { lift: 0.1251, gain: 0.9579, dim: 0.5741, saturation: 1.397 },
