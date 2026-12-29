@@ -4,7 +4,8 @@ import type { LiquidGlassViewProps } from './LiquidGlassView';
 import { getFallbackOverlayColor } from './colorUtils';
 import { GlassBackdrop } from './GlassBackdrop.web';
 import { useGlassGroupPiece } from './glassGroupLayers.web';
-import { GLASS_LOOKS } from './glassLook';
+import { outlinePath } from './glassLens';
+import { GLASS_LOOKS, shadowFor } from './glassLook';
 import { blurFor, frostReach, standInBlur } from './glassTone';
 import { useGlassRoute } from './glassSupport.web';
 import { readTint } from './glassTint.web';
@@ -97,10 +98,18 @@ const LiquidGlassViewComponent = forwardRef<
       pad,
       frosted
     );
-    const blur = blurFor(
-      look.blur,
-      shape ? Math.min(shape.width, shape.height) : 0
-    );
+    const side = shape ? Math.min(shape.width, shape.height) : 0;
+    const blur = blurFor(look.blur, side);
+    // The larger layer of frosted glass is cut to the outline by a mask.
+    const outline = useMemo(() => {
+      if (!shape || !(pad > 0)) return null;
+      const { width, height } = shape;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" preserveAspectRatio="none"><path d="${outlinePath(shape)}"/></svg>`;
+      return {
+        mask: `url("data:image/svg+xml,${encodeURIComponent(svg)}")`,
+        box: { left: pad, top: pad, width, height },
+      };
+    }, [shape, pad]);
     const pressed = useGlassPress(hostRef, lens && isInteractive);
     // Inside a LiquidGlassContainer, glass that merges with its neighbours is
     // drawn once for the whole shape, by `group.layers`.
@@ -143,7 +152,7 @@ const LiquidGlassViewComponent = forwardRef<
     const hostStyle = useMemo((): GlassStyle | null => {
       if (!lens) return null;
       return {
-        boxShadow: merged ? undefined : look.shadow,
+        boxShadow: merged ? undefined : shadowFor(look, side),
         // The CSS `scale` property, so a `transform` in `style` still applies.
         scale: pressed ? String(look.pressScale) : undefined,
         transitionProperty: isInteractive ? 'scale' : undefined,
@@ -152,7 +161,7 @@ const LiquidGlassViewComponent = forwardRef<
           ? 'cubic-bezier(0.2, 0.8, 0.2, 1)'
           : undefined,
       };
-    }, [lens, merged, look, pressed, isInteractive]);
+    }, [lens, merged, look, side, pressed, isInteractive]);
 
     const glass = (
       <View
@@ -171,6 +180,8 @@ const LiquidGlassViewComponent = forwardRef<
             blur={blur}
             flatBlur={standInBlur(blur, look.frost)}
             pad={pad}
+            mask={outline?.mask}
+            maskBox={outline?.box}
             scheme={scheme}
             filterId={filterId}
             radii={radii}

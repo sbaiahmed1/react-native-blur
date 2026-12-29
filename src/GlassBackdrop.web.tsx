@@ -32,8 +32,10 @@ export interface GlassBackdropProps {
   /**
    * On the `backdrop` route, how far in px the layer reaches past the glass
    * on every side, so that the frost takes in what lies around the glass. The
-   * lens filter is made for the same reach, and what holds the layer clips it
-   * to the outline.
+   * lens filter is made for the same reach, and `mask` with `maskBox` cuts
+   * the layer to the outline. A corner radius cannot: on a larger layer it
+   * is the wrong outline, and an ancestor that clips to it loses its corners
+   * in Chromium once another rounded ancestor clips as well.
    */
   pad?: number;
   scheme: MaterialScheme;
@@ -290,6 +292,8 @@ export const GlassBackdrop = memo(function GlassBackdrop({
   maskBox,
 }: GlassBackdropProps) {
   const hasBackdropFilter = useBackdropFilterSupport();
+  // A layer that reaches past the glass has no corners of its own.
+  const reach = route === 'backdrop' && filterId && mask && pad > 0 ? pad : 0;
   const style = useMemo(() => {
     let layer: WebBlurStyle;
     if (route === 'backdrop') {
@@ -308,9 +312,6 @@ export const GlassBackdrop = memo(function GlassBackdrop({
         hasBackdropFilter
       );
     }
-    // A layer that reaches past the glass has no corners of its own: the
-    // glass view clips it to the outline.
-    const reach = route === 'backdrop' && filterId && pad > 0 ? pad : 0;
     return [
       StyleSheet.absoluteFill,
       styles.layer,
@@ -318,14 +319,16 @@ export const GlassBackdrop = memo(function GlassBackdrop({
       reach
         ? { left: -reach, top: -reach, right: -reach, bottom: -reach }
         : radii,
-      mask ? maskStyle(mask, maskBox) : null,
+      // The mask of a single piece of glass is for its larger layer only.
+      mask && (reach || pad === 0) ? maskStyle(mask, maskBox) : null,
     ];
   }, [
+    reach,
+    pad,
     route,
     look,
     blur,
     flatBlur,
-    pad,
     scheme,
     filterId,
     hasBackdropFilter,

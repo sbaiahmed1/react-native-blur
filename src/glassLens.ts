@@ -76,6 +76,22 @@ export function fitRadii(
 }
 
 /**
+ * The outline of a shape as the `d` of an SVG path, in a box of its width and
+ * height.
+ */
+export function outlinePath(shape: LensShape): string {
+  const { width: w, height: h } = shape;
+  const [tl, tr, br, bl] = fitRadii(w, h, shape.radii);
+  const n = (value: number): number => Math.round(value * 100) / 100;
+  const arc = (r: number, x: number, y: number): string =>
+    r > 0 ? `A${n(r)} ${n(r)} 0 0 1 ${n(x)} ${n(y)}` : '';
+  return (
+    `M${n(tl)} 0H${n(w - tr)}${arc(tr, w, tr)}V${n(h - br)}${arc(br, w - br, h)}` +
+    `H${n(bl)}${arc(bl, 0, h - bl)}V${n(tl)}${arc(tl, tl, 0)}Z`
+  );
+}
+
+/**
  * The refraction strength at `t` across the rim, from 1 at the outline
  * (t = 0) to 0 where the flat glass starts (t = 1). It drops fast in the
  * first px and then fades: 0.75 a nineteenth of the way in, 0.37 a quarter of

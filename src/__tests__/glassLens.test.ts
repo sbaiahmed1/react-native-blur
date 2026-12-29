@@ -9,6 +9,7 @@ import {
   lensProfile,
   lensScale,
   lensStrength,
+  outlinePath,
   spreadRadius,
 } from '../glassLens';
 import type { LensOptics, LensShape } from '../glassLens';
@@ -37,6 +38,30 @@ describe('fitRadii', () => {
 
   it('reads a negative or broken radius as square', () => {
     expect(fitRadii(100, 100, [-5, NaN, Infinity, 10])).toEqual([0, 0, 0, 10]);
+  });
+});
+
+describe('outlinePath', () => {
+  it('goes around a rounded rectangle, corner by corner', () => {
+    expect(
+      outlinePath({ width: 120, height: 44, radii: [22, 22, 22, 22] })
+    ).toBe(
+      'M22 0H98A22 22 0 0 1 120 22V22A22 22 0 0 1 98 44H22A22 22 0 0 1 0 22V22A22 22 0 0 1 22 0Z'
+    );
+  });
+
+  it('gives every corner its own radius, and none to a square one', () => {
+    expect(
+      outlinePath({ width: 240, height: 160, radii: [8, 60, 0, 60] })
+    ).toBe(
+      'M8 0H180A60 60 0 0 1 240 60V160H60A60 60 0 0 1 0 100V8A8 8 0 0 1 8 0Z'
+    );
+  });
+
+  it('fits radii that are too large, as CSS does', () => {
+    expect(
+      outlinePath({ width: 100, height: 40, radii: [99, 99, 99, 99] })
+    ).toBe(outlinePath({ width: 100, height: 40, radii: [20, 20, 20, 20] }));
   });
 });
 
