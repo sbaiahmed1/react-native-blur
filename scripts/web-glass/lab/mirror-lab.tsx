@@ -61,6 +61,7 @@ for (const name of [
   'samples',
   'density',
   'lead',
+  'shrinkGecko',
 ]) {
   if (params.has(name)) MIRROR_LIMITS[name] = number(name, MIRROR_LIMITS[name]);
 }
@@ -458,9 +459,24 @@ function Lab() {
             }
             host.style.filter = 'url(#lab-invert)';
           } else if (fx === 'nolens') {
+            // The lens swapped for a filter that changes nothing. Dropping
+            // it would start the chain with the blur, and Safari then draws
+            // the rest of the chain a few pixels off.
+            if (!document.getElementById('lab-same')) {
+              const svg = document.createElementNS(
+                'http://www.w3.org/2000/svg',
+                'svg'
+              );
+              svg.setAttribute('width', '0');
+              svg.setAttribute('height', '0');
+              svg.style.position = 'absolute';
+              svg.innerHTML =
+                '<filter id="lab-same" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feOffset dx="0" dy="0"/></filter>';
+              document.body.appendChild(svg);
+            }
             host.style.filter = host.dataset.filter.replace(
-              /url\([^)]*lens[^)]*\)\s*/,
-              ''
+              /url\([^)]*lens[^)]*\)/,
+              'url(#lab-same)'
             );
           } else if (fx === 'none') host.style.filter = 'none';
           else if (fx === 'hue') host.style.filter = 'hue-rotate(120deg)';
