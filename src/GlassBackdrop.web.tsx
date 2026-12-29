@@ -2,8 +2,12 @@ import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import { FALLBACK_BLUR_AMOUNT } from './colorUtils';
-import { MIRROR_SOLID_FILTER, mountMirror } from './glassMirror.web';
-import type { MirrorState } from './glassMirror.web';
+import { mirrorShrink, mountMirror } from './glassMirror.web';
+import type { MirrorHandle, MirrorState } from './glassMirror.web';
+import {
+  MIRROR_SOLID_FILTER,
+  acquireScaledFilter,
+} from './glassMirrorFilter.web';
 import type { GlassRoute } from './glassSupport.web';
 import type { GlassLook } from './glassLook';
 import { materialFor } from './materials';
@@ -68,13 +72,36 @@ const maskStyle = (mask: string, box: GlassMaskBox | undefined): MaskStyle => {
 type LayerProps = Omit<GlassBackdropProps, 'route'>;
 
 /** The web-only CSS of the mirror's layers. */
-type MirrorStyle = WebBlurStyle & { filter?: string; visibility?: string };
+type MirrorStyle = WebBlurStyle & { visibility?: string };
+
+/**
+ * The lens filter for a copy drawn `shrink` times smaller than the glass:
+ * `filterId` itself at 1, and otherwise a version of it with its distances
+ * divided, once that is in the page.
+ */
+function useScaledFilter(
+  filterId: string | null,
+  shrink: number
+): string | null {
+  const [scaled, setScaled] = useState<string | null>(null);
+  useEffect(() => {
+    if (!filterId || shrink === 1) {
+      setScaled(null);
+      return undefined;
+    }
+    const filter = acquireScaledFilter(filterId, shrink);
+    setScaled(filter ? filter.id : null);
+    return () => filter?.release();
+  }, [filterId, shrink]);
+  return shrink === 1 ? filterId : scaled;
+}
 
 /**
  * The bottom layer on the `mirror` route: a live copy of what is behind the
  * glass, with the lens filter, the blur and the saturation boost run over the
- * copy. While the copy is not there, and for a backdrop too large to copy, the
- * layer blurs the real backdrop without bending it.
+ * copy. While the copy is not there the layer blurs the real backdrop without
+ * bending it, and for a backdrop too large to copy it draws the strong blur of
+ * the `none` route.
  */
 const MirrorBackdrop = memo(function MirrorBackdrop({
   look,
@@ -86,24 +113,41 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
 }: LayerProps) {
   const anchorRef = useRef<React.ComponentRef<typeof View>>(null);
   const hostRef = useRef<React.ComponentRef<typeof View>>(null);
+  const mirrorRef = useRef<MirrorHandle | null>(null);
   const [state, setState] = useState<MirrorState>('pending');
+  const shrink = mirrorShrink(look.blur);
+  const lensId = useScaledFilter(filterId, shrink);
+  const hasBackdropFilter = useBackdropFilterSupport();
+
   useEffect(() => {
     const anchor = anchorRef.current;
     const host = hostRef.current;
     if (!anchor || !host) return undefined;
     const mirror = mountMirror(anchor, host, setState);
+    mirrorRef.current = mirror;
     return () => {
+      mirrorRef.current = null;
       mirror?.destroy();
       setState('pending');
     };
   }, []);
+  useEffect(() => {
+    mirrorRef.current?.setShrink(shrink);
+  }, [shrink]);
   const live = state === 'live';
 
   const anchorStyle = useMemo(() => {
-    const flat = `blur(${look.blur}px) saturate(${look.saturation})`;
-    const layer: MirrorStyle = live
-      ? {}
-      : { backdropFilter: flat, WebkitBackdropFilter: flat };
+    let layer: MirrorStyle = {};
+    if (state === 'failed') {
+      layer = blurLayerStyle(
+        materialFor('regular', scheme),
+        FALLBACK_BLUR_AMOUNT,
+        hasBackdropFilter
+      );
+    } else if (!live) {
+      const flat = `blur(${look.blur}px) saturate(${look.saturation})`;
+      layer = { backdropFilter: flat, WebkitBackdropFilter: flat };
+    }
     return [
       StyleSheet.absoluteFill,
       styles.layer,
@@ -112,29 +156,50 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
       radii,
       mask ? maskStyle(mask, maskBox) : null,
     ];
-  }, [look, live, radii, mask, maskBox]);
+  }, [look, scheme, state, live, hasBackdropFilter, radii, mask, maskBox]);
+
+  // The copy is drawn `shrink` times smaller and scaled back up here.
+  const scaleStyle = useMemo(() => {
+    if (shrink === 1) return StyleSheet.absoluteFill;
+    const layer: MirrorStyle = {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      width: `${100 / shrink}%`,
+      height: `${100 / shrink}%`,
+      transform: [{ scale: shrink }],
+      transformOrigin: 'left top',
+    };
+    return layer;
+  }, [shrink]);
 
   const hostStyle = useMemo(() => {
-    const lens = filterId ? `url(#${filterId}) ` : '';
+    const lens = lensId ? `url(#${lensId}) ` : '';
+    const sigma = Number((look.blur / shrink).toFixed(3));
     // The blur fades the edge of the copy, and the next filter makes it solid
     // again. The parent's outline then clips what the two grew past it.
     const soft =
-      look.blur > 0 ? `blur(${look.blur}px) url(#${MIRROR_SOLID_FILTER}) ` : '';
+      sigma > 0 ? `blur(${sigma}px) url(#${MIRROR_SOLID_FILTER}) ` : '';
     const layer: MirrorStyle = {
       filter: `${lens}${soft}saturate(${look.saturation})`,
       visibility: live ? 'visible' : 'hidden',
     };
     return [StyleSheet.absoluteFill, styles.clip, layer];
-  }, [look, filterId, live]);
+  }, [look, lensId, shrink, live]);
 
   const veilStyle = useMemo(
-    () => [StyleSheet.absoluteFill, { backgroundColor: look.veil[scheme] }],
-    [look, scheme]
+    () => [
+      StyleSheet.absoluteFill,
+      { backgroundColor: state === 'failed' ? undefined : look.veil[scheme] },
+    ],
+    [look, scheme, state]
   );
 
   return (
     <View ref={anchorRef} style={anchorStyle}>
-      <View ref={hostRef} style={hostStyle} />
+      <View style={scaleStyle}>
+        <View ref={hostRef} style={hostStyle} />
+      </View>
       <View style={veilStyle} />
     </View>
   );

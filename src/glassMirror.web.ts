@@ -12,10 +12,15 @@
  * copies follow the page through a MutationObserver, scroll events and one
  * measuring pass per frame while something moves.
  */
-import { dom, SVG_NS } from './glassDom.web';
+import { dom } from './glassDom.web';
+import {
+  releaseMirrorFilters,
+  retainMirrorFilters,
+} from './glassMirrorFilter.web';
 import { ELEMENT_NODE, page } from './glassMirrorDom.web';
 import type {
   ComputedStyle,
+  MirrorAnimation,
   MirrorCanvas,
   MirrorDocument,
   MirrorElement,
@@ -37,6 +42,7 @@ import {
   boxOf,
   cloneKind,
   cloneTree,
+  flatTransform,
   flatten,
   grown,
   holdSize,
@@ -56,9 +62,6 @@ import type {
 /** What a mirror is doing. Only `live` shows the copy. */
 export type MirrorState = 'pending' | 'live' | 'failed';
 
-/** The id of the filter that makes the blurred edge of a mirror solid again. */
-export const MIRROR_SOLID_FILTER = 'rnblur-mirror-solid';
-
 /** Limits and distances of a mirror, in CSS px. A lab page can change them. */
 export const MIRROR_LIMITS = {
   /** Children of a copy that reach within this distance of the glass are copied with their content. */
@@ -73,11 +76,78 @@ export const MIRROR_LIMITS = {
   copies: 3000,
   /** The largest glass that gets a mirror, as an area. */
   area: 260000,
+  /** How many pixels a mirror keeps per px of its blur radius (see `mirrorShrink`). */
+  samples: 2,
+  /** The fewest pixels per CSS px a mirror is drawn with. */
+  density: 0.5,
   /** How long the measuring pass keeps running after the last change, in ms. */
   burst: 320,
   /** How long a mirror that failed waits before it tries again, in ms. */
   retry: 1500,
 };
+
+/** An element that an animation is changing, and the properties it changes. */
+interface Moving {
+  target: MirrorElement;
+  /** camelCase names, as a computed style has them. */
+  names: string[];
+}
+
+/** What a copy holds for the animations of its original. */
+interface Sample {
+  source: MirrorElement;
+  names: Set<string>;
+}
+
+const KEYFRAME_KEYS = new Set([
+  'offset',
+  'computedOffset',
+  'easing',
+  'composite',
+]);
+const animatedNames = new WeakMap<object, string[]>();
+
+/** The elements that animations are changing right now, and whether any is still running. */
+function movingElements(): { moving: Moving[]; running: boolean } {
+  const moving: Moving[] = [];
+  let running = false;
+  let animations: MirrorAnimation[] = [];
+  try {
+    animations = page.document?.getAnimations?.() ?? [];
+  } catch {
+    // An engine without the Web Animations API has nothing to sample.
+  }
+  for (const animation of animations) {
+    const effect = animation.effect;
+    const target = effect?.target;
+    if (!effect || !target || effect.pseudoElement) continue;
+    let names = animatedNames.get(animation);
+    if (!names) {
+      const found = new Set<string>();
+      for (const keyframe of effect.getKeyframes?.() ?? []) {
+        for (const key of Object.keys(keyframe)) {
+          if (!KEYFRAME_KEYS.has(key)) found.add(key);
+        }
+      }
+      names = Array.from(found);
+      animatedNames.set(animation, names);
+    }
+    if (!names.length) continue;
+    moving.push({ target, names });
+    if (animation.playState === 'running') running = true;
+  }
+  return { moving, running };
+}
+
+/** A camelCase property name as CSS writes it. */
+const cssName = (name: string): string =>
+  name === 'cssFloat'
+    ? 'float'
+    : name === 'cssOffset'
+      ? 'offset'
+      : name.startsWith('--')
+        ? name
+        : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
 interface Pin {
   x: number;
@@ -255,6 +325,9 @@ function readDecor(source: MirrorElement): Array<[string, string]> {
   return decor;
 }
 
+const STAGE_STYLE =
+  'position:absolute;left:0;top:0;width:0;height:0;transform-origin:0 0;contain:layout style;pointer-events:none;user-select:none;-webkit-user-select:none';
+
 const LAYER_STYLE =
   'position:absolute;left:0;top:0;margin:0;padding:0;box-sizing:border-box;transform-origin:0 0';
 
@@ -264,7 +337,9 @@ const isGecko = (): boolean => !!dom.CSS?.supports?.('-moz-appearance', 'none');
 // What every copy obeys, whatever its own classes say.
 const SHEET_RULES = [
   // A copy of a box that scrolls is scrolled by the mirror, never by itself.
-  `[${MIRROR_ATTRIBUTE}] * { scroll-behavior: auto !important; scroll-snap-type: none !important; }`,
+  // A copy never animates by itself either: it would start over when it is
+  // made, out of step with its original. The mirror samples the original.
+  `[${MIRROR_ATTRIBUTE}] * { scroll-behavior: auto !important; scroll-snap-type: none !important; animation: none !important; transition: none !important; }`,
 ];
 
 // WebKit draws some boxes in a layer of their own, and an SVG filter on an
@@ -326,46 +401,6 @@ function removeSheet(): void {
   sheetElement = null;
 }
 
-let defs: MirrorElement | null = null;
-
-/** Puts the solid-edge filter in the page while a mirror needs it. */
-function addSolidFilter(): void {
-  const document = page.document;
-  if (!document?.body || (defs && defs.parentNode)) return;
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('aria-hidden', 'true');
-  svg.setAttribute('width', '0');
-  svg.setAttribute('height', '0');
-  svg.setAttribute(
-    'style',
-    'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none'
-  );
-  const filter = document.createElementNS(SVG_NS, 'filter');
-  filter.setAttribute('id', MIRROR_SOLID_FILTER);
-  filter.setAttribute('x', '0');
-  filter.setAttribute('y', '0');
-  filter.setAttribute('width', '100%');
-  filter.setAttribute('height', '100%');
-  filter.setAttribute('color-interpolation-filters', 'sRGB');
-  // A blur fades the edge of the copy toward transparent. Scaling the alpha
-  // back up keeps the colour, which is the blur of what is inside the edge.
-  const transfer = document.createElementNS(SVG_NS, 'feComponentTransfer');
-  const alpha = document.createElementNS(SVG_NS, 'feFuncA');
-  alpha.setAttribute('type', 'linear');
-  alpha.setAttribute('slope', '8');
-  alpha.setAttribute('intercept', '0');
-  transfer.appendChild(alpha);
-  filter.appendChild(transfer);
-  svg.appendChild(filter);
-  document.body.appendChild(svg);
-  defs = svg;
-}
-
-function removeSolidFilter(): void {
-  defs?.parentNode?.removeChild(defs);
-  defs = null;
-}
-
 class Mirror {
   private stage: MirrorElement | null = null;
   private backing: MirrorElement | null = null;
@@ -392,6 +427,11 @@ class Mirror {
   private retryAt = 0;
   private size: BoxSize = { width: 0, height: 0 };
   private lastGlass: Box | null = null;
+  /** The last error a pass ran into, kept for the report. */
+  fault: string | null = null;
+  private shrink = 1;
+  /** The copies that hold sampled values of an animation, with the properties sampled. */
+  private sampled = new Map<MirrorElement, Sample>();
   /** Whether the copies were all counted in this pass. */
   private counted = false;
   private watchedTargets: MirrorElement[] = [];
@@ -429,6 +469,20 @@ class Mirror {
       );
       this.sight.observe(anchor);
     }
+  }
+
+  /**
+   * Draws the copy `shrink` times smaller than the page. The host is then
+   * that much smaller than the glass, and something above it scales it back.
+   */
+  setShrink(shrink: number): void {
+    this.shrink = shrink > 0 ? shrink : 1;
+    if (this.stage) this.fit(this.stage);
+  }
+
+  private fit(stage: MirrorElement): void {
+    if (this.shrink === 1) stage.style.removeProperty('transform');
+    else stage.style.setProperty('transform', `scale(${1 / this.shrink})`);
   }
 
   destroy(): void {
@@ -480,6 +534,7 @@ class Mirror {
       layers: this.layers.length,
       roots: this.layers.reduce((sum, layer) => sum + layer.roots.length, 0),
       budget: this.job.budget.left,
+      fault: this.fault,
     };
   }
 
@@ -560,18 +615,9 @@ class Mirror {
         if (!copy) {
           this.touchWhole(element);
         } else if (name && syncAttribute(element, copy, name)) {
-          if (name === 'style' || name === 'class') {
-            if (cloneKind(element) === 'element') {
-              flatten(element, copy, this.job);
-            }
-          }
-          if (name === 'style') {
-            // The copied style replaced what holds the copy in place.
-            const size = stubs.get(copy);
-            if (size) holdSize(copy, size);
-            const root = this.rootOf.get(element);
-            if (root?.pin) placeRoot(copy, root.pin);
-          }
+          // The copied style replaced what the mirror keeps in it, and a
+          // new class may ask for something else.
+          if (name === 'style' || name === 'class') this.hold(element, copy);
         }
         continue;
       }
@@ -674,7 +720,7 @@ class Mirror {
    * there are none. Nothing is written here, so a frame measures every mirror
    * before it changes any of them.
    */
-  measure(now: number): MirrorWrite[] | null {
+  measure(now: number, moving: Moving[] = []): MirrorWrite[] | null {
     if (!this.inSight) return null;
     if (this.state === 'failed' && now < this.retryAt) return null;
     const rect = this.anchor.getBoundingClientRect();
@@ -734,6 +780,7 @@ class Mirror {
       this.dirtyWholes.clear();
       this.stale = false;
       this.rescan = false;
+      this.sample(moving, writes);
       this.decorate(glass, writes);
       this.pin(glass, writes);
     } catch (error) {
@@ -774,6 +821,66 @@ class Mirror {
       this.setState('live');
     });
     return writes;
+  }
+
+  /**
+   * Gives each copy the values its original's animations have right now. A
+   * copy never animates by itself, so this is how it moves with its original.
+   * Returns whether any original with a copy is animating.
+   */
+  private sample(moving: Moving[], writes: MirrorWrite[]): void {
+    const { copies, flat } = this.job;
+    const next = new Map<MirrorElement, Sample>();
+    for (const { target, names } of moving) {
+      const layer = this.layerOf.get(target);
+      if (layer) this.dirtyDecor.add(layer);
+      const copy = copies.get(target) as MirrorElement | undefined;
+      if (!copy || copy.nodeType !== ELEMENT_NODE) continue;
+      const style = styleOf(target);
+      let sample = next.get(copy);
+      if (!sample) {
+        sample = { source: target, names: new Set() };
+        next.set(copy, sample);
+      }
+      for (const name of names) {
+        sample.names.add(name);
+        const raw = style[name];
+        const value =
+          name === 'transform' && flat ? (flatTransform(raw) ?? 'none') : raw;
+        if (value === undefined) continue;
+        writes.push(() =>
+          copy.style.setProperty(cssName(name), value, 'important')
+        );
+      }
+    }
+    // An animation that ended leaves its copy to its classes again.
+    for (const [copy, sample] of this.sampled) {
+      const kept = next.get(copy)?.names;
+      const dropped = Array.from(sample.names).filter(
+        (name) => !kept?.has(name)
+      );
+      if (!dropped.length) continue;
+      const source = sample.source;
+      writes.push(() => {
+        for (const name of dropped) copy.style.removeProperty(cssName(name));
+        this.hold(source, copy);
+      });
+    }
+    this.sampled = next;
+  }
+
+  /** Whether any copy is following an animation. */
+  following(): boolean {
+    return this.sampled.size > 0;
+  }
+
+  /** Puts back what the mirror keeps in the inline style of a copy. */
+  private hold(source: MirrorElement, copy: MirrorElement): void {
+    if (cloneKind(source) === 'element') flatten(source, copy, this.job);
+    const size = this.job.stubs.get(copy);
+    if (size) holdSize(copy, size);
+    const root = this.rootOf.get(source);
+    if (root?.pin && root.node === copy) placeRoot(copy, root.pin);
   }
 
   private recopy(source: MirrorElement, writes: MirrorWrite[]): void {
@@ -876,10 +983,8 @@ class Mirror {
     stage.setAttribute(MIRROR_ATTRIBUTE, '');
     stage.setAttribute('aria-hidden', 'true');
     stage.setAttribute('inert', '');
-    stage.setAttribute(
-      'style',
-      'position:absolute;left:0;top:0;width:0;height:0;contain:layout style;pointer-events:none;user-select:none;-webkit-user-select:none'
-    );
+    stage.setAttribute('style', STAGE_STYLE);
+    this.fit(stage);
     const backing = document.createElement('div');
     backing.setAttribute('style', 'position:absolute;left:0;top:0');
     stage.appendChild(backing);
@@ -993,25 +1098,54 @@ let frame = 0;
 let quietAt = 0;
 let listening = false;
 
+/** How long the measuring passes took, for the lab page. */
+export const MIRROR_STATS = { passes: 0, ms: 0 };
+
+const clock = (): number =>
+  (globalThis as { performance?: { now(): number } }).performance?.now() ??
+  Date.now();
+
 function tick(): void {
+  const started = clock();
+  try {
+    pass();
+  } finally {
+    MIRROR_STATS.passes += 1;
+    MIRROR_STATS.ms += clock() - started;
+  }
+}
+
+function pass(): void {
   frame = 0;
   const now = Date.now();
   const plans: Array<[Mirror, MirrorWrite[] | null]> = [];
+  const { moving, running } = movingElements();
   for (const mirror of mirrors) {
     try {
-      plans.push([mirror, mirror.measure(now)]);
-    } catch {
+      plans.push([mirror, mirror.measure(now, moving)]);
+    } catch (error) {
       // A page the mirror cannot read draws its glass without one.
+      mirror.fault = String(error);
       plans.push([mirror, null]);
     }
   }
-  for (const [, writes] of plans) {
+  for (const [mirror, writes] of plans) {
     if (!writes) continue;
     for (const write of writes) {
       try {
         write();
-      } catch {
+      } catch (error) {
         // One failed change must not stop the others.
+        mirror.fault = String(error);
+      }
+    }
+  }
+  // An animation one of the copies follows keeps the pass running.
+  if (running) {
+    for (const mirror of mirrors) {
+      if (mirror.following()) {
+        quietAt = Math.max(quietAt, now + 100);
+        break;
       }
     }
   }
@@ -1069,6 +1203,16 @@ const onSettle = (): void => {
 
 const CAPTURE = { capture: true, passive: true };
 
+// What tends to start an animation. An animation started from script alone
+// sends no event, so it is picked up with the next of these.
+const WAKING = [
+  'animationstart',
+  'transitionrun',
+  'pointerdown',
+  'pointerup',
+  'keydown',
+];
+
 function listen(): void {
   const document = page.document;
   if (listening || !document) return;
@@ -1079,6 +1223,7 @@ function listen(): void {
   document.addEventListener('load', onSettle, CAPTURE);
   document.addEventListener('transitionend', onSettle, CAPTURE);
   document.addEventListener('animationend', onSettle, CAPTURE);
+  for (const type of WAKING) document.addEventListener(type, wake, CAPTURE);
   page.addEventListener?.('resize', onLayout, { passive: true });
 }
 
@@ -1092,6 +1237,7 @@ function unlisten(): void {
   document.removeEventListener('load', onSettle, CAPTURE);
   document.removeEventListener('transitionend', onSettle, CAPTURE);
   document.removeEventListener('animationend', onSettle, CAPTURE);
+  for (const type of WAKING) document.removeEventListener(type, wake, CAPTURE);
   page.removeEventListener?.('resize', onLayout);
   if (frame) {
     if (typeof page.cancelAnimationFrame === 'function') {
@@ -1103,6 +1249,11 @@ function unlisten(): void {
 
 /** A mirror in the page. */
 export interface MirrorHandle {
+  /**
+   * Draws the copy `shrink` times smaller than the page, for a host that is
+   * that much smaller than the glass and scaled back up by an ancestor.
+   */
+  setShrink(shrink: number): void;
   /** Removes every copy and stops watching the page. */
   destroy(): void;
 }
@@ -1131,17 +1282,18 @@ export function mountMirror(
     onState
   );
   mirrors.add(mirror);
-  addSolidFilter();
+  retainMirrorFilters();
   addSheet();
   listen();
   wake();
   return {
+    setShrink: (shrink) => mirror.setShrink(shrink),
     destroy() {
       if (!mirrors.delete(mirror)) return;
       mirror.destroy();
       if (mirrors.size) return;
       unlisten();
-      removeSolidFilter();
+      releaseMirrorFilters();
       removeSheet();
     },
   };
@@ -1156,6 +1308,29 @@ export interface MirrorReport {
   roots: number;
   /** How many copies it may still make before it is too large. */
   budget: number;
+  /** The last error a pass of this mirror ran into, if any. */
+  fault: string | null;
+}
+
+/**
+ * How many times smaller than the glass a mirror is drawn under a blur of
+ * `blur` px, before it is scaled back up. A blur hides detail finer than its
+ * radius, so the copy keeps a few pixels per px of radius and no more. That
+ * matters in WebKit, which draws SVG filters on the CPU at the size of the
+ * filtered element: at 3 device pixels per px, half the size is a quarter of
+ * the work. Other engines draw the filter at the final size either way, so
+ * they get 1.
+ */
+export function mirrorShrink(blur: number): number {
+  if (isGecko() || !(blur > 0)) return 1;
+  const ratio = (globalThis as { devicePixelRatio?: number }).devicePixelRatio;
+  const dpr = ratio && ratio > 0 ? ratio : 1;
+  const density = Math.min(
+    Math.max(MIRROR_LIMITS.samples / blur, MIRROR_LIMITS.density),
+    dpr
+  );
+  const shrink = Math.round((dpr / density) * 4) / 4;
+  return shrink < 1.25 ? 1 : shrink;
 }
 
 /** A report for every mirror in the page. */
