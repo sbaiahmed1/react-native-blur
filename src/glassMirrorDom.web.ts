@@ -119,9 +119,20 @@ export interface MirrorEvent {
 type Listener = (event: MirrorEvent) => void;
 type ListenerOptions = { capture?: boolean; passive?: boolean };
 
+/** A CSS animation, a CSS transition or a script animation that is running or holding its last frame. */
+export interface MirrorAnimation {
+  playState: string;
+  effect: {
+    target?: MirrorElement | null;
+    pseudoElement?: string | null;
+    getKeyframes?: () => Array<Record<string, unknown>>;
+  } | null;
+}
+
 export interface MirrorDocument {
   body: MirrorElement | null;
   documentElement: MirrorElement | null;
+  getAnimations?: () => MirrorAnimation[];
   createElement(name: string): MirrorElement;
   createElementNS(namespace: string, name: string): MirrorElement;
   addEventListener(

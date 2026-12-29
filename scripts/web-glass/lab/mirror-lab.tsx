@@ -33,7 +33,11 @@ import {
 } from '@sbaiahmed1/react-native-blur';
 import type { GlassType } from '@sbaiahmed1/react-native-blur';
 // @ts-expect-error resolved by the lab's bundler
-import { MIRROR_LIMITS, mirrorReports } from '@lib/glassMirror.web';
+import {
+  MIRROR_LIMITS,
+  MIRROR_STATS,
+  mirrorReports,
+} from '@lib/glassMirror.web';
 // @ts-expect-error resolved by the lab's bundler
 import { glassRoute } from '@lib/glassSupport.web';
 
@@ -44,7 +48,16 @@ const number = (name: string, fallback: number) => {
   return params.has(name) && Number.isFinite(value) ? value : fallback;
 };
 
-for (const name of ['zone', 'far', 'copies', 'area', 'near', 'step']) {
+for (const name of [
+  'zone',
+  'far',
+  'copies',
+  'area',
+  'near',
+  'step',
+  'samples',
+  'density',
+]) {
   if (params.has(name)) MIRROR_LIMITS[name] = number(name, MIRROR_LIMITS[name]);
 }
 
@@ -383,8 +396,12 @@ function Lab() {
       const lines = [
         `route ${glassRoute()} available ${isLiquidGlassAvailable()} dpr ${devicePixelRatio} ${draw}/${glassType}/${scene}`,
         `mirrors live ${count('live')} pending ${count('pending')} failed ${count('failed')} | copies ${copies} of ${document.querySelectorAll('*').length} nodes | roots ${reports.map((report) => report.roots).join(',')} layers ${reports.map((report) => report.layers).join(',')}`,
-        `recent: ${format(api.recent())}`,
+        `recent: ${format(api.recent())} | passes ${MIRROR_STATS.passes}, ${(MIRROR_STATS.ms / Math.max(MIRROR_STATS.passes, 1)).toFixed(2)} ms each`,
         api.result ? `auto: ${format(api.result)}` : '',
+        (reports as Array<{ fault?: string | null }>)
+          .map((report) => report.fault)
+          .filter(Boolean)
+          .join(' | '),
         (window as unknown as { __errors: string[] }).__errors.join(' | '),
       ];
       if (hud) hud.textContent = lines.filter(Boolean).join('\n');
@@ -417,7 +434,23 @@ function Lab() {
             (host.dataset.filter ??= getComputedStyle(host).filter).match(
               /url\([^)]*lens[^)]*\)/
             )?.[0] ?? 'none';
-          if (fx === 'none') host.style.filter = 'none';
+          if (fx === 'invert') {
+            // An SVG filter, like the lens: a copy that Safari draws in a
+            // layer of its own escapes it and keeps its colours.
+            if (!document.getElementById('lab-invert')) {
+              const svg = document.createElementNS(
+                'http://www.w3.org/2000/svg',
+                'svg'
+              );
+              svg.setAttribute('width', '0');
+              svg.setAttribute('height', '0');
+              svg.style.position = 'absolute';
+              svg.innerHTML =
+                '<filter id="lab-invert" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="-1 0 0 0 1  0 -1 0 0 1  0 0 -1 0 1  0 0 0 1 0"/></filter>';
+              document.body.appendChild(svg);
+            }
+            host.style.filter = 'url(#lab-invert)';
+          } else if (fx === 'none') host.style.filter = 'none';
           else if (fx === 'hue') host.style.filter = 'hue-rotate(120deg)';
           else if (fx === 'lens') host.style.filter = lens;
           else if (fx === 'lensblur') host.style.filter = `${lens} blur(2px)`;

@@ -430,6 +430,21 @@ function pictureFor(source: MirrorElement, job: CloneJob): MirrorElement {
 const SCROLLS = new Set(['auto', 'scroll', 'overlay']);
 
 /**
+ * A computed transform as its 2D matrix, or null for none. WebKit reports a
+ * 3D transform that leaves the plane alone, such as translateZ(0), as a 2D
+ * matrix too, so the computed value cannot tell which transforms make a
+ * layer: every one is written out flat.
+ */
+export function flatTransform(transform: string | undefined): string | null {
+  if (!transform || transform === 'none') return null;
+  const m = (transform.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+  if (m.length === 16) {
+    return `matrix(${[m[0], m[1], m[4], m[5], m[12], m[13]].join(', ')})`;
+  }
+  return m.length === 6 ? `matrix(${m.join(', ')})` : null;
+}
+
+/**
  * Keeps a copy in the same paint layer as the rest of the mirror, where the
  * engine needs that (`CloneJob.flat`): the copy of a box that scrolls is
  * marked for the page to stop it scrolling by itself, and a transform is
@@ -442,27 +457,11 @@ export function flatten(
   job: CloneJob
 ): void {
   if (!job.flat) return;
+  // A copy of a copy: the original is flat already, and its mark came along.
+  if (source.getAttribute(SCROLL_ATTRIBUTE) !== null) return;
   const style = job.styleOf(source);
-  // Any transform is written out as its 2D matrix. WebKit reports a 3D one
-  // that leaves the plane alone, such as translateZ(0), as a 2D matrix too,
-  // so the computed value cannot tell which transforms make a layer.
-  const transform = style.transform ?? 'none';
-  if (transform !== 'none') {
-    const m = (transform.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
-    const flat =
-      m.length === 16
-        ? [m[0], m[1], m[4], m[5], m[12], m[13]]
-        : m.length === 6
-          ? m
-          : null;
-    if (flat) {
-      copy.style.setProperty(
-        'transform',
-        `matrix(${flat.join(', ')})`,
-        'important'
-      );
-    }
-  }
+  const transform = flatTransform(style.transform);
+  if (transform) copy.style.setProperty('transform', transform, 'important');
   if (
     !SCROLLS.has(style.overflowX ?? '') &&
     !SCROLLS.has(style.overflowY ?? '')
