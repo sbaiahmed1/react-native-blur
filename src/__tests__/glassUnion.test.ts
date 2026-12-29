@@ -381,6 +381,79 @@ describe('unionMask', () => {
   });
 });
 
+describe('a corner radius of more than half a side', () => {
+  // A tab rounded on top only: the arcs of its top corners are as high as
+  // the tab, and run down past the middle of it.
+  const tab: UnionPiece = {
+    x: 0,
+    y: 0,
+    width: 120,
+    height: 40,
+    radii: [40, 40, 0, 0],
+    optics: OPTICS,
+  };
+  // As CSS draws it: how far a point is outside (above 0) or inside.
+  const css = (x: number, y: number): number => {
+    if (x < 40 && y < 40) return Math.hypot(x - 40, y - 40) - 40;
+    if (x > 80 && y < 40) return Math.hypot(x - 80, y - 40) - 40;
+    if (x < 0 && y > 40) return Math.hypot(x, y - 40);
+    if (x > 120 && y > 40) return Math.hypot(x - 120, y - 40);
+    return Math.max(-x, x - 120, -y, y - 40);
+  };
+
+  it('draws the outline CSS draws, with no step where the arc passes the middle', () => {
+    const area = growBox(unionExtent([tab]), 2);
+    const field = unionField([tab], 0, growBox(area, 2), 1, false);
+    const mask = unionMask(field, area, 1);
+    let opaqueOutside = 0;
+    let clearInside = 0;
+    for (let y = 0; y < mask.height; y++) {
+      for (let x = 0; x < mask.width; x++) {
+        const d = css(area.x + x + 0.5, area.y + y + 0.5);
+        const alpha = pixel(mask, x, y)[3]!;
+        if (d > 0.75 && alpha > 0) opaqueOutside += 1;
+        if (d < -0.75 && alpha < 255) clearInside += 1;
+      }
+    }
+    expect(opaqueOutside).toBe(0);
+    expect(clearInside).toBe(0);
+    // On the left edge below the middle, where a quarter-by-quarter rule
+    // takes the square bottom corner's radius: 1.27 px in, the arc.
+    const at = (x: number, y: number) =>
+      field.distance[
+        Math.floor(y - field.box.y) * field.columns +
+          Math.floor(x - field.box.x)
+      ]!;
+    expect(at(0.5, 30.5)).toBeCloseTo(css(0.5, 30.5), 4);
+    expect(at(0.5, 30.5)).toBeGreaterThan(0.5);
+  });
+
+  it('casts the shadow of that outline', () => {
+    const band = [
+      { x: 0, y: 0, blur: 0, spread: 0, color: [0, 0, 0, 1] as const },
+    ];
+    const out = new Float64Array(4);
+    const shade = unionShade([tab], band);
+    // Outside the arc, inside the box.
+    shade.at(0.5, 30.5, out);
+    expect(out[3]).toBeLessThan(0.1);
+    shade.at(3.5, 30.5, out);
+    expect(out[3]).toBeCloseTo(1, 5);
+  });
+
+  it('merges such a tab with a neighbour along its real outline', () => {
+    const pill: UnionPiece = {
+      x: -40,
+      y: 0,
+      width: 34,
+      height: 40,
+      radii: [17, 17, 17, 17],
+      optics: OPTICS,
+    };
+    expect(wrongCells([pill, tab], 8.4, css)).toBe(0);
+  });
+});
+
 describe('images at a sharpness that is not a whole number', () => {
   // 54 px at 1.25 pixels per px is 67.5 pixels: the image has 68, and each
   // is a little narrower than 1 / 1.25 px once it is stretched over the box.
@@ -682,12 +755,17 @@ describe('unionLight', () => {
  * How many cells `unionField` puts on the wrong side of the outline, counted
  * by a search that knows nothing of how the field is worked out: a cell is
  * outside the shape when a disc of `radius` that is clear of every piece
- * reaches it. Cells within 1 px of the outline are not counted.
+ * reaches it. Cells within 1 px of the outline are not counted. `last` is the
+ * distance to the last piece, for one whose corners take more than half a side.
  */
-function wrongCells(pieces: UnionPiece[], radius: number): number {
+function wrongCells(
+  pieces: UnionPiece[],
+  radius: number,
+  last?: (x: number, y: number) => number
+): number {
   const distanceTo = (x: number, y: number): number => {
-    let least = Infinity;
-    for (const piece of pieces) {
+    let least = last ? last(x, y) : Infinity;
+    for (const piece of last ? pieces.slice(0, -1) : pieces) {
       const px = x - (piece.x + piece.width / 2);
       const py = y - (piece.y + piece.height / 2);
       // A piece is never nearer than its box.
