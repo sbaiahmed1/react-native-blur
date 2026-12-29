@@ -176,6 +176,7 @@
     "Known cost: a tint is part of the filter, so animating glassOpacity or the tint colour makes a new filter for each value.",
     "Not drawn: iOS lifts light regular glass by 3 to 5 levels as it grows, and lightens tints on dark regular glass.",
     "Not done: frame time on a real phone.",
+    "Fixed: in Safari and Firefox the limit on the size of glass that is copied counted the frost's margin, so a regular sheet of 390 by 500 fell back to the blur. It counts the view again, as for clear glass. Checked in Firefox.",
     "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
   ],
   "measured": [
@@ -226,8 +227,8 @@
     },
     {
       "what": "Web bundle of an app that renders glass",
-      "value": "21.3 KB",
-      "how": "Minified and gzipped, without React. With LiquidGlassContainer it is 31.9 KB. An app that imports only BlurView pays 1.7 KB, less than the 3.8 KB every app paid in 7.0.0. Every export together is 35.5 KB."
+      "value": "21.6 KB",
+      "how": "Minified and gzipped, without React. With LiquidGlassContainer it is 32.3 KB. An app that imports only BlurView pays 1.7 KB, less than the 3.8 KB every app paid in 7.0.0. Every export together is 35.9 KB."
     }
   ],
   "images": [
