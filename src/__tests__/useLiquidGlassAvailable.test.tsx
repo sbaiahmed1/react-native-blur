@@ -61,6 +61,20 @@ describe('useLiquidGlassAvailable', () => {
     );
   });
 
+  it('is true on native where the device draws the glass', () => {
+    jest.isolateModules(() => {
+      jest.doMock('../NativeReactNativeBlur', () => ({
+        __esModule: true,
+        default: { getConstants: () => ({ isLiquidGlassAvailable: true }) },
+      }));
+      const support =
+        require('../platformSupport') as typeof import('../platformSupport');
+      expect(support.isLiquidGlassAvailable()).toBe(true);
+      expect(read(support.useLiquidGlassAvailable)).toBe(true);
+    });
+    jest.dontMock('../NativeReactNativeBlur');
+  });
+
   it('is false on the web where there is no browser', () => {
     expect(read(webIndex.useLiquidGlassAvailable)).toBe(false);
     expect(webIndex.isLiquidGlassAvailable()).toBe(false);

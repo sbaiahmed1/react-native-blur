@@ -1,6 +1,6 @@
 {
-  "updated": "29 December 2026, evening",
-  "stage": "fitted to iOS and holding on held-out scenes in Chrome, Safari and Firefox; regular glass is frosted in all three; docs are written",
+  "updated": "29 December 2026, late evening",
+  "stage": "pull request #279 is open on GitHub, with screenshots; the nine findings of its first review are fixed",
   "browsers": [
     "Chrome 159",
     "Safari 27.3 (iPhone simulator)",
@@ -177,6 +177,8 @@
     "Not drawn: iOS lifts light regular glass by 3 to 5 levels as it grows, and lightens tints on dark regular glass.",
     "Not done: frame time on a real phone.",
     "Fixed: in Safari and Firefox the limit on the size of glass that is copied counted the frost's margin, so a regular sheet of 390 by 500 fell back to the blur. It counts the view again, as for clear glass. Checked in Firefox.",
+    "Fixed after the first review of the pull request: inside a container, a view that fades now takes its glass with it, and a view raised with zIndex is no longer covered. A page that starts hidden gets its glass once it is shown, in Safari and Firefox. A file chosen in an input behind glass no longer stops the copy. Each was run in Chrome or Firefox before and after.",
+    "Fixed after the first review, with unit tests only: a percentage corner radius on a view with a border, and two cases where Safari and Firefox measured more than they needed to.",
     "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
   ],
   "measured": [
