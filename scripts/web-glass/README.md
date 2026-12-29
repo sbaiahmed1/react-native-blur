@@ -124,11 +124,11 @@ Every capture is compared with its backdrop file away from the effects. A scene 
 
 `--src <checkout>` draws with the library sources of another checkout or worktree. The scene components always come from this one.
 
-`--look` lays values over `GLASS_LOOKS` before the first render, without touching a source file:
+`--look` lays values over `GLASS_LOOKS` before the first render, without touching a source file. `GLASS_LOOKS` holds one look per glass type and colour scheme:
 
 ```sh
 node calibrate/capture-web.mjs --engine chromium --out /tmp/try \
-  --look '{"clear":{"blur":3,"optics":{"bezel":19,"depth":52}}}'
+  --look '{"clear":{"light":{"blur":{"thin":2,"thick":2},"optics":{"depth":40}}}}'
 ```
 
 A script that fits a look can keep one browser open:
@@ -144,6 +144,31 @@ await web.close();
 ```
 
 The page itself is `calibrate/web/`: `?scene=<id>` or `?spec=`, `&look=<base64url JSON>`, `&draw=before`.
+
+### Fitting a look
+
+```sh
+node calibrate/fit.mjs --ref $DATA/ios-27.3-sim/dev --out fit.json
+node calibrate/fit.mjs --ref $DATA/ios-27.3-sim/dev --group regular-light --rounds 3
+```
+
+`fit.mjs` draws the dev scenes in Chrome with one value changed at a time and keeps a change that brings the mean `glass%` closer to iOS, one glass type and colour scheme after the other. It prints the values, which go into `src/glassLook.ts` by hand, and a `--start` argument to go on from them.
+
+It fits how strong the rim light, the hairline and the shadow are, and the blur within the bounds a probe gave. It does not fit the lens, the tone, the frost's sharp share or the tint rule: those are measured (see [What iOS glass does](#what-ios-glass-does)), and a mean difference per pixel would trade them for blur.
+
+Nine dev scenes are held out (`HELD_OUT` in the script): small shapes, tints, the dark scheme, unequal corners and two container scenes. The fit never draws them to decide anything, and reports their score before and after next to the fitted scenes'.
+
+On 29 December 2026, Chrome 159 against the iOS 27.3 simulator, mean `glass%`:
+
+| Scenes | The 7.0.0 blur | The lens before the fit | The fitted glass |
+| --- | --- | --- | --- |
+| Glass, all 33 | 9.21 | 7.22 | 1.36 |
+| Container, all 8 | 5.30 | 4.88 | 1.08 |
+| Glass, the 26 fitted | | 7.32 | 1.36 |
+| Glass, the 7 held out | | 6.84 | 1.34 |
+| Container, the 2 held out | | 4.91 | 1.13 |
+
+The fit itself moved little: with every measured value in place the fitted scenes of clear glass stood at 1.107 and ended at 1.092, those of regular glass in the light scheme at 1.617 and 1.614, and in the dark scheme at 1.460 and 1.440. Where it wanted a value outside what a probe measured (a wider blur every time), the measured value stayed.
 
 ### Limits
 
@@ -222,6 +247,32 @@ Drawing the three views several times finds the limit. In headless Chrome at 60 
 - The lens in Safari and Firefox, which draw the blur today. Safari was not measured.
 - A picture Playwright takes of Firefox never shows a `backdrop-filter`, in a window either, although the window draws it. So Firefox has no pixel check here, and a window too short for the viewport is fitted (390×786 above), or the tab bar would be off the screen.
 
+## What iOS glass does
+
+Measured on 29 December 2026 on UIGlassEffect in the example app, on the iOS 27.3 simulator, with probe scenes: flat colours, patches of colour, a step edge and ramps behind glass of many sizes. The web glass draws what is in the middle column, and `src/glassLook.ts` holds the numbers.
+
+| | iOS | The web glass |
+| --- | --- | --- |
+| Rim | 19 pt wide. Every rim pixel shows what is further inside the shape: 52 pt in at a sixth of a pt from the outline, 40 pt at 1 pt, 20 pt at 5 pt, 8 pt at 10 pt, nothing from 19 pt. So the picture in the outer 13.5 pt runs backwards and is squeezed, and the 16.7 pt along the outline are never shown. The same on all four sides, in both schemes. | The same curve, `depth * (1 - t)^1.72 / (1 + 1.49 * sqrt(t))`, within 0.3 pt of the trace. |
+| Size | A shape under 92 pt on its smaller side bends less in proportion (24.6 pt at the outline of a 44 pt pill), and its rim is a third of that side when that is under 19 pt. The larger side and the corner radius do not matter. | The same rule (`fitOptics`). |
+| Direction | Normal to an outline with rounder corners: over 22 shapes the offsets fit an outline whose corner radii are 1.45 to 1.7 times the shape's own, 1.53 to 1.6 best. A square corner has a mitre along its diagonal. | 1.55 times. The whole lens is within 0.75 pt of the measured offsets, root mean square, where the trace itself is good to about 0.5 pt. |
+| Colour fringe | None: red, green and blue coincide in the rim. | One displacement pass. |
+| Clear glass | Lifts the backdrop and does not veil it: `0.956 * saturated(1.11) + 0.125`, so black reads 32 of 255, mid grey 154 and anything over 234 white. The same in both schemes. A step edge behind it is a mix of a sharp picture (sigma 0.3 pt) and a soft one (1.5 pt), with more of the sharp one toward the top and bottom of the glass. | The same colour, to 0.2 levels. One blur of 1.2 pt: the mix would cost two more passes, and scores worse, since the sharp picture is squeezed by a lens that samples without filtering. |
+| Regular glass, light scheme | `0.477 * saturated(1.94) + 0.534`: black reads 134, mid grey 198. | The same, to 1 level. |
+| Regular glass, dark scheme | Lets less through the brighter the backdrop is: `(0.958 - 0.574 * luma) * saturated(1.40) + 0.125`, so mid grey reads 119, white 128, pure green 0, 191, 0. | The same, to 1.4 levels: two colour matrices and their product. One matrix alone is off by 12 levels. |
+| Frost of regular glass | Two pictures at once: 0.70 (light) or 0.65 (dark) of a blur of 16 to 17 pt that takes in what lies around the glass, and the rest a sharper picture that the lens bends. The sharper picture's own blur grows with the glass: 0.6 pt up to 64 pt on the smaller side, 1.5 pt at 80, 2.9 pt at 100, about 6 pt from 150 on. The share is the same from the top of the glass to the bottom. | The same. The large blur is a blur of the backdrop as it is: bending it as well scored 2.15 against 1.89 over the regular scenes. |
+| Rim light | Along the top and the bottom edge alike, none on the sides: a bright line 1 pt wide, then a glow that is gone by 6 pt. It brightens what is under it more the brighter that is, and vanishes on white. | White inset shadows, moved along y only. They cannot brighten more over a brighter backdrop. |
+| Hairline | Just outside the left and right edges, 0.67 pt wide and dark, weaker along the top and bottom of regular glass. It darkens a mid grey by 60% and white by 30%, and dark regular glass darkens any backdrop by 85%. | Black box shadows half a px to each side, at one strength per look. |
+| Shadow | None for clear glass. Regular glass casts a soft one that falls downward and grows with the glass, as its blur does: under the bottom edge a 56 pt circle darkens white by 3 of 255 over 9 pt, a 100 pt card by 11, and a card of 180 pt or more by 20 over 40 pt (14 at its sides, 9 above). Half as dark again in the dark scheme. | A box shadow between `0 3px 8px` at 1.8% and `0 8.5px 34px` at 11%, by the smaller side of the glass. |
+| Tint | A blend of the glass with the tint by `glassOpacity` times the tint's alpha, up to opaque colour at 1. The tint is darker over darker glass: over black glass it keeps its hue and saturation and loses 47% of its lightness (HSL), over white glass it is itself, and in between in proportion to the brightness of the glass. White, black and greys do not change. On dark regular glass no tint changes. | The same rule, as a colour matrix in the lens filter: 4.9 levels from 288 readings of 16 tints, root mean square, where a plain blend is 24 off. |
+
+Not on the web:
+
+- The outline of iOS glass has continuous corners. It is within 1 pt of the circular corners CSS draws.
+- Dark regular glass dims by the brightness of a wider area than its blur: over a white screen it reads 121, behind a white patch 128. The web dims by what is behind each pixel.
+- A tint on dark regular glass is a little lighter over a light backdrop (up to 17 levels).
+- In merged glass, pieces with different tints get flat colours that do not follow the backdrop, and the hairline is drawn on a grid of 2 px.
+
 ## How glass merges in a container
 
 `src/glassUnion.ts` joins the glass views of a `LiquidGlassContainer` by closing the gaps between them with a disc: every gap and notch too narrow for the disc is filled, which leaves round fillets. The disc's radius is `MERGE_RADIUS` × `spacing`.
@@ -297,5 +348,26 @@ The second column is one run, the third the range of four. So two screen-sized p
 
 ## A blur after the lens filter thins out at the edge
 
-In Chromium, `backdrop-filter: url(#lens) blur(10px)` blurs the lens filter's result with nothing around it, so the blur fades to the sharp backdrop over about 2.5 standard deviations from the edge of the element. `blur(10px)` alone, and `blur(10px) url(#lens)`, blur evenly up to the edge. A 52 px view of `regular` glass (10 px) shows the lines behind it almost sharp for that reason. The layer a container's group draws is wider than its outline by that distance and masked, so glass in a container with a `spacing` is blurred evenly, alone or merged, and looks more frosted than the same view does on its own.
+In Chromium, `backdrop-filter: url(#lens) blur(10px)` blurs the lens filter's result with nothing around it, so the blur fades to the sharp backdrop over about 2.5 standard deviations from the edge of the element. `blur(10px)` alone, and `blur(10px) url(#lens)`, blur evenly up to the edge.
+
+The library therefore writes `blur() url(#lens)` in Chromium, which is also the order iOS shows: a 1 pt line of the backdrop that the rim squeezes ninefold is still 2 px wide there, so the blur comes before the lens. On the mirror route the lens stays first, because Safari draws an SVG filter that follows a leading `blur()` a few px off.
+
+A blur inside the lens filter (`feGaussianBlur`, as the frost of regular glass uses) has the same limit: it reads nothing past the element. So in Chromium the backdrop layer of frosted glass is larger than the glass by two sigmas of the frost on every side, and the lens map is drawn for the larger layer. Chromium reads the backdrop under the whole layer, so the frost takes in what lies around the glass as it does on iOS. Across the scenes of regular glass that brought the score from 2.48 to 2.15.
+
+## Rounded clips around a backdrop-filter
+
+The larger layer has to be cut back to the outline of the glass, and in Chromium only one way holds. `probe/rounded-clips.html` shows ten cases; in Chrome 159:
+
+| The layer with the `backdrop-filter` | Alone | Under an ancestor that clips to rounded corners |
+| --- | --- | --- |
+| Has the corners of the glass itself (clear glass) | Draws. | Draws. Draws nothing when the glass view and the ancestor both have unequal corners. |
+| Larger, cut by the `overflow: hidden` of the glass view | Draws. | Draws with square corners: the glass view's rounded clip is lost. |
+| Larger, inside a wrapper that clips to the corners | Draws nothing when the corners are unequal. | |
+| Larger, with a mask of the outline (in use) | Draws. | Draws. Draws nothing when the glass view and the ancestor both have unequal corners, as the first row. |
+
+So the layer of frosted glass carries an SVG mask of its outline (`outlinePath`), which holds wherever the plain layer of clear glass does. What remains is Chromium's own limit, on both: a glass view with four different corner radii inside an ancestor that clips to four different corner radii shows no glass at all.
+
+## A blend mode on a layer of the glass takes the backdrop away
+
+`mix-blend-mode` on a layer inside the glass view would let a tint multiply what is under it. It cannot be used: react-native-web makes every View a stacking context (`z-index: 0`), a blended child makes Chromium draw that context into a surface of its own, and a `backdrop-filter` inside the surface then reads the empty surface and not the page. The glass comes out as the flat blend colour. `probe/blend-mode.html` shows the four cases. The tint is drawn by the lens filter for that reason.
 

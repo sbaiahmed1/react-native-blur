@@ -5,7 +5,7 @@
 //     [--src <checkout>]       the library sources to draw with, default this checkout
 //     [--scenes <file.json>]   scenes to capture, default the dev list
 //     [--only <ids>]           ids separated by commas, * matches any text
-//     [--look <json|@file>]    values laid over GLASS_LOOKS, e.g. '{"clear":{"blur":3}}'
+//     [--look <json|@file>]    values laid over GLASS_LOOKS, e.g. '{"clear":{"light":{"optics":{"depth":40}}}}'
 //     [--draw before]          glass as 7.0.0 drew it, the baseline
 //     [--channel <name>]       chromium only: chrome (default), msedge, or bundled
 //     [--headed]               open a window
