@@ -1,5 +1,5 @@
 {
-  "exclude": ["node_modules", "website"],
+  "exclude": ["node_modules", "website", "scripts/web-glass"],
   "compilerOptions": {
     "rootDir": ".",
     "paths": {
