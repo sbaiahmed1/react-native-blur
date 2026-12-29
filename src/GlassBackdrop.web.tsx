@@ -1,7 +1,9 @@
-import { memo, useMemo } from 'react';
+import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import { FALLBACK_BLUR_AMOUNT } from './colorUtils';
+import { MIRROR_SOLID_FILTER, mountMirror } from './glassMirror.web';
+import type { MirrorState } from './glassMirror.web';
 import type { GlassRoute } from './glassSupport.web';
 import type { GlassLook } from './glassLook';
 import { materialFor } from './materials';
@@ -63,6 +65,81 @@ const maskStyle = (mask: string, box: GlassMaskBox | undefined): MaskStyle => {
   };
 };
 
+type LayerProps = Omit<GlassBackdropProps, 'route'>;
+
+/** The web-only CSS of the mirror's layers. */
+type MirrorStyle = WebBlurStyle & { filter?: string; visibility?: string };
+
+/**
+ * The bottom layer on the `mirror` route: a live copy of what is behind the
+ * glass, with the lens filter, the blur and the saturation boost run over the
+ * copy. While the copy is not there, and for a backdrop too large to copy, the
+ * layer blurs the real backdrop without bending it.
+ */
+const MirrorBackdrop = memo(function MirrorBackdrop({
+  look,
+  scheme,
+  filterId,
+  radii,
+  mask,
+  maskBox,
+}: LayerProps) {
+  const anchorRef = useRef<React.ComponentRef<typeof View>>(null);
+  const hostRef = useRef<React.ComponentRef<typeof View>>(null);
+  const [state, setState] = useState<MirrorState>('pending');
+  useEffect(() => {
+    const anchor = anchorRef.current;
+    const host = hostRef.current;
+    if (!anchor || !host) return undefined;
+    const mirror = mountMirror(anchor, host, setState);
+    return () => {
+      mirror?.destroy();
+      setState('pending');
+    };
+  }, []);
+  const live = state === 'live';
+
+  const anchorStyle = useMemo(() => {
+    const flat = `blur(${look.blur}px) saturate(${look.saturation})`;
+    const layer: MirrorStyle = live
+      ? {}
+      : { backdropFilter: flat, WebkitBackdropFilter: flat };
+    return [
+      StyleSheet.absoluteFill,
+      styles.layer,
+      styles.clip,
+      layer,
+      radii,
+      mask ? maskStyle(mask, maskBox) : null,
+    ];
+  }, [look, live, radii, mask, maskBox]);
+
+  const hostStyle = useMemo(() => {
+    const lens = filterId ? `url(#${filterId}) ` : '';
+    // The blur fades the edge of the copy, and the next filter makes it solid
+    // again. The parent's outline then clips what the two grew past it.
+    const soft =
+      look.blur > 0 ? `blur(${look.blur}px) url(#${MIRROR_SOLID_FILTER}) ` : '';
+    const layer: MirrorStyle = {
+      filter: `${lens}${soft}saturate(${look.saturation})`,
+      visibility: live ? 'visible' : 'hidden',
+    };
+    return [StyleSheet.absoluteFill, styles.clip, layer];
+  }, [look, filterId, live]);
+
+  const veilStyle = useMemo(
+    () => [StyleSheet.absoluteFill, { backgroundColor: look.veil[scheme] }],
+    [look, scheme]
+  );
+
+  return (
+    <View ref={anchorRef} style={anchorStyle}>
+      <View ref={hostRef} style={hostStyle} />
+      <View style={veilStyle} />
+    </View>
+  );
+});
+
 /**
  * The bottom layer of a piece of glass: what is behind it, as the glass shows
  * it. Each route draws it its own way, and every other layer of the glass
@@ -70,6 +147,8 @@ const maskStyle = (mask: string, box: GlassMaskBox | undefined): MaskStyle => {
  *
  * - `backdrop`: the lens filter, a blur and a saturation boost run as one
  *   `backdrop-filter` under the glass's own veil.
+ * - `mirror`: the same three run as a `filter` over a live copy of what is
+ *   behind the glass, kept inside this layer.
  * - `none`: the fallback, a strong "regular" blur as on Android and older iOS.
  */
 export const GlassBackdrop = memo(function GlassBackdrop({
@@ -108,11 +187,26 @@ export const GlassBackdrop = memo(function GlassBackdrop({
       mask ? maskStyle(mask, maskBox) : null,
     ];
   }, [route, look, scheme, filterId, hasBackdropFilter, radii, mask, maskBox]);
+  if (route === 'mirror') {
+    return (
+      <MirrorBackdrop
+        look={look}
+        scheme={scheme}
+        filterId={filterId}
+        radii={radii}
+        mask={mask}
+        maskBox={maskBox}
+      />
+    );
+  }
   return <View style={style} />;
 });
 
 const styles = StyleSheet.create({
   layer: {
     pointerEvents: 'none',
+  },
+  clip: {
+    overflow: 'hidden',
   },
 });

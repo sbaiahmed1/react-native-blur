@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { dom } from './glassDom.web';
+import { page } from './glassMirrorDom.web';
 
 /**
  * How this browser draws Liquid Glass.
@@ -7,9 +8,11 @@ import { dom } from './glassDom.web';
  * - `backdrop`: an SVG lens runs as a `backdrop-filter`, so the glass refracts
  *   whatever is behind it. Chromium only: Safari and Firefox accept the same
  *   CSS and draw nothing for it.
+ * - `mirror`: the glass keeps a live copy of what is behind it and runs the
+ *   lens as a `filter` on the copy. Safari and Firefox.
  * - `none`: no refraction. LiquidGlassView draws its blur fallback.
  */
-export type GlassRoute = 'backdrop' | 'none';
+export type GlassRoute = 'backdrop' | 'mirror' | 'none';
 
 let route: GlassRoute | undefined;
 
@@ -22,6 +25,21 @@ function isChromium(): boolean {
   // Browsers on iOS are WebKit and say CriOS or EdgiOS, never Chrome/.
   const userAgent = navigator.userAgent ?? '';
   return /\bChrome\/\d+/.test(userAgent) && !/\bEdge\/\d+/.test(userAgent);
+}
+
+/** Whether the page can keep a copy of the backdrop that nothing but the eye meets. */
+function canMirror(supports: (property: string, value: string) => boolean) {
+  const element = page.HTMLElement?.prototype;
+  return (
+    typeof page.MutationObserver === 'function' &&
+    typeof page.requestAnimationFrame === 'function' &&
+    typeof page.getComputedStyle === 'function' &&
+    // `inert` keeps the copy out of focus order, hit testing and the
+    // accessibility tree.
+    !!element &&
+    'inert' in element &&
+    supports('filter', 'url(#a)')
+  );
 }
 
 /**
@@ -41,13 +59,12 @@ export function glassRoute(): GlassRoute {
     !!canvas &&
     typeof canvas.getContext === 'function' &&
     typeof canvas.toDataURL === 'function';
-  route =
-    drawsMaps &&
-    typeof dom.ResizeObserver === 'function' &&
-    isChromium() &&
-    css.supports('backdrop-filter', 'url(#a)')
-      ? 'backdrop'
-      : 'none';
+  const supports = (property: string, value: string): boolean =>
+    css.supports!(property, value);
+  if (!drawsMaps || typeof dom.ResizeObserver !== 'function') route = 'none';
+  else if (isChromium() && supports('backdrop-filter', 'url(#a)')) {
+    route = 'backdrop';
+  } else route = canMirror(supports) ? 'mirror' : 'none';
   return route;
 }
 
