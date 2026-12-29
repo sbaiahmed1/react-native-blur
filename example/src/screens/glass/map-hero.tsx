@@ -8,7 +8,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 
-import { chipFill, NATIVE_GLASS } from '@/ui/glass-support';
+import { chipFill, useGlass } from '@/ui/glass-support';
 import { useTheme } from '@/ui/theme';
 import { useReduceTransparency } from '@/ui/use-reduce-transparency';
 
@@ -117,6 +117,7 @@ export function MapHero({
   const top = fullScreen ? insets.top : 0;
   const bottom = fullScreen ? insets.bottom : 0;
   const reduce = useReduceTransparency();
+  const glass = useGlass();
   const [filter, setFilter] = useState(0);
   const [zoom, setZoom] = useState(1.25);
   const place = FILTERS[filter] ?? FILTERS[0];
@@ -133,7 +134,7 @@ export function MapHero({
       >
         {FILTERS.map((f, i) => {
           const selected = filter === i;
-          const fill = chipFill(selected, NATIVE_GLASS, reduce);
+          const fill = chipFill(selected, glass, reduce);
           const color = fill === 'none' ? t.colors.text : '#FFFFFF';
           return (
             <LiquidGlassView

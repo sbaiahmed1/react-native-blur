@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SymbolView } from 'expo-symbols';
 import { LiquidGlassView } from '@sbaiahmed1/react-native-blur';
 
-import { NATIVE_GLASS } from '@/ui/glass-support';
+import { useGlass } from '@/ui/glass-support';
 import { MaterialCard, Section } from '@/ui/screen';
 import { SHAPES, useTheme } from '@/ui/theme';
 import { useReduceTransparency } from '@/ui/use-reduce-transparency';
@@ -15,6 +15,7 @@ const COVERS = [SHAPES.blue, SHAPES.violet, SHAPES.pink] as const;
 function ButtonsOverMedia() {
   const t = useTheme();
   const reduce = useReduceTransparency();
+  const glass = useGlass();
   const [cover, setCover] = useState(0);
   const [playing, setPlaying] = useState(false);
   const step = (by: number) =>
@@ -58,7 +59,7 @@ function ButtonsOverMedia() {
               key={i}
               glassType="clear"
               // The blur fallback is pale over bright art, so a dark tint keeps the white icons above 3:1.
-              glassTintColor={NATIVE_GLASS ? undefined : '#000000'}
+              glassTintColor={glass ? undefined : '#000000'}
               reducedTransparencyFallbackColor={t.colors.surface}
               style={styles.control}
             >
