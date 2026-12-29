@@ -36,4 +36,7 @@ export type { BlurSwitchProps } from './BlurSwitch';
 export { VibrancyView } from './VibrancyView';
 export type { VibrancyViewProps, VibrancyViewRef } from './VibrancyView';
 
-export { isLiquidGlassAvailable } from './platformSupport';
+export {
+  isLiquidGlassAvailable,
+  useLiquidGlassAvailable,
+} from './platformSupport';

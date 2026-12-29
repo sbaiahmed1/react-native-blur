@@ -30,3 +30,12 @@ export function isLiquidGlassAvailable(): boolean {
   if (iosLiquidGlass === undefined) iosLiquidGlass = readIosLiquidGlass();
   return iosLiquidGlass;
 }
+
+/**
+ * `isLiquidGlassAvailable()` as a hook. On iOS and Android the answer never
+ * changes while the app runs. On the web it is false while a page rendered on
+ * a server hydrates, so read it through this hook in a component.
+ */
+export function useLiquidGlassAvailable(): boolean {
+  return isLiquidGlassAvailable();
+}
