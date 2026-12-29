@@ -28,6 +28,8 @@ export interface DomElement {
   scrollTop: number;
   offsetParent?: DomElement | null;
   isConnected?: boolean;
+  /** 1 for an element. A document or a shadow root has another number. */
+  nodeType?: number;
   parentNode: DomElement | null;
   firstChild: DomElement | null;
   compareDocumentPosition?(other: DomElement): number;
@@ -83,9 +85,16 @@ export interface DomCanvas extends DomElement {
   toDataURL(type?: string): string;
 }
 
+export interface DomImage extends DomElement {
+  onload: (() => void) | null;
+  onerror: (() => void) | null;
+  src: string;
+}
+
 export interface DomDocument {
   body: DomElement | null;
   createElement(name: 'canvas'): DomCanvas;
+  createElement(name: 'img'): DomImage;
   createElement(name: string): DomElement;
   createElementNS(namespace: string, name: string): DomElement;
   getElementById(id: string): DomElement | null;
