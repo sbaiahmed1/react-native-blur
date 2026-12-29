@@ -18,6 +18,11 @@ interface Rect {
 }
 
 class FakeElement {
+  nodeType = 1;
+  // An image.
+  src = '';
+  onload: (() => void) | null = null;
+  onerror: (() => void) | null = null;
   style = { setProperty() {}, removeProperty() {} };
   children: FakeElement[] = [];
   parentNode: FakeElement | null = null;
@@ -34,7 +39,8 @@ class FakeElement {
   constructor(public name = 'div') {}
 
   get isConnected(): boolean {
-    return this.parentNode ? this.parentNode.isConnected : this.name === 'body';
+    if (this.parentNode) return this.parentNode.isConnected;
+    return this.name === 'body' || this.name === '#document';
   }
   get firstChild(): FakeElement | null {
     return this.children[0] ?? null;
@@ -110,8 +116,12 @@ const page = globalThis as unknown as {
   document?: unknown;
   devicePixelRatio?: number;
   MutationObserver?: unknown;
+  getComputedStyle?: unknown;
   requestAnimationFrame: (callback: () => void) => number;
 };
+
+/** Every image the group made, to ask the page whether it shows `data:` images. */
+let images: FakeElement[] = [];
 
 /** What the group asked to hear of changes to the page with. */
 let observers: Array<() => void> = [];
@@ -177,9 +187,14 @@ beforeEach(() => {
   container = new FakeElement();
   container.rect = { left: 0, top: 0, width: 400, height: 52 };
   body.appendChild(container);
+  images = [];
   page.document = {
     body,
-    createElement: (name: string) => new FakeElement(name),
+    createElement: (name: string) => {
+      const element = new FakeElement(name);
+      if (name === 'img') images.push(element);
+      return element;
+    },
     createElementNS: (_namespace: string, name: string) =>
       new FakeElement(name),
     getElementById: () => null,
@@ -203,6 +218,7 @@ afterEach(() => {
   delete page.document;
   delete page.devicePixelRatio;
   delete page.MutationObserver;
+  delete page.getComputedStyle;
   page.requestAnimationFrame = originalFrame;
 });
 
@@ -507,5 +523,122 @@ describe('GlassGroup', () => {
     expect(frames).toHaveLength(1);
     frame();
     expect(frames).toHaveLength(0);
+  });
+  it('leaves the glass to the views on a page that refuses data: images', async () => {
+    const { group, changes } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    // Until the page has answered, the group draws.
+    expect(group.isMerged(a.token)).toBe(true);
+    expect(images).toHaveLength(1);
+    expect(images[0]!.src).toMatch(/^data:image\/png;base64,/);
+
+    // The Content-Security-Policy turned the image down.
+    images[0]!.onerror!();
+    expect(group.isMerged(a.token)).toBe(false);
+    expect(group.isMerged(b.token)).toBe(false);
+    expect(group.clusterOf(a.token)).toBeNull();
+    expect(changes).toHaveBeenCalledTimes(2);
+    frame(2);
+    expect(filters()).toHaveLength(0);
+    expect(frames).toHaveLength(0);
+
+    // A container that comes later draws nothing either, and asks no more.
+    const later = new Group();
+    later.setSpacing(24);
+    const detach = later.attach(container as never);
+    const c = piece(120);
+    later.add(c.token, c.info);
+    await settle();
+    expect(later.isMerged(c.token)).toBe(false);
+    expect(images).toHaveLength(1);
+    detach();
+  });
+
+  it('keeps drawing on a page that shows data: images', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    images[0]!.onload!();
+    b.element.rect = { ...b.element.rect, left: 56 };
+    frame();
+    expect(group.clusterOf(a.token)!.layer.width).toBe(108);
+  });
+
+  it('draws a piece that is outside the container, through a portal', async () => {
+    // As in a browser: only an element has a style.
+    const root = new FakeElement('#document');
+    root.nodeType = 9;
+    root.appendChild(body);
+    page.getComputedStyle = (node: FakeElement) => {
+      if (node.nodeType !== 1) throw new TypeError('not of type Element');
+      return {};
+    };
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    // The pieces are under the body, not under the container.
+    container.removeChild(a.element);
+    container.removeChild(b.element);
+    body.appendChild(a.element);
+    body.appendChild(b.element);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    frame(2);
+    expect(group.isMerged(a.token)).toBe(true);
+    expect(group.clusterOf(a.token)!.layer.width).toBe(112);
+  });
+
+  it('does not let a group that throws stop the others', async () => {
+    const { group: broken } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    broken.add(a.token, a.info);
+    broken.add(b.token, b.info);
+    await settle();
+    expect(broken.isMerged(a.token)).toBe(true);
+
+    const other = new FakeElement();
+    other.rect = { left: 0, top: 100, width: 400, height: 52 };
+    body.appendChild(other);
+    const sound = new Group();
+    sound.setSpacing(24);
+    sound.attach(other as never);
+    const c = piece(0);
+    const d = piece(60);
+    container.removeChild(c.element);
+    container.removeChild(d.element);
+    other.appendChild(c.element);
+    other.appendChild(d.element);
+    sound.add(c.token, c.info);
+    sound.add(d.token, d.info);
+    await settle();
+    expect(sound.clusterOf(c.token)!.layer.width).toBe(112);
+
+    // The first group's pieces can no longer be measured, and both move.
+    a.element.getBoundingClientRect = () => {
+      throw new Error('gone wrong');
+    };
+    b.element.rect = { ...b.element.rect, left: 56 };
+    d.element.rect = { ...d.element.rect, left: 56 };
+    expect(() => frame()).not.toThrow();
+    // Its views draw themselves again, and the other group went on.
+    expect(broken.isMerged(a.token)).toBe(false);
+    expect(broken.isMerged(b.token)).toBe(false);
+    expect(sound.clusterOf(c.token)!.layer.width).toBe(108);
+    // Nor does a write to the page under the broken group throw.
+    expect(() => mutate()).not.toThrow();
+    // Once its pieces can be measured again, the next change brings it back.
+    delete (a.element as { getBoundingClientRect?: unknown })
+      .getBoundingClientRect;
+    mutate();
+    expect(broken.clusterOf(a.token)!.layer.width).toBe(108);
   });
 });

@@ -23,6 +23,7 @@ import { lensScale } from './glassLens';
 import type { LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
 import type { GlassRoute } from './glassSupport.web';
+import { warnOnce } from './warnOnce';
 import {
   MERGE_RADIUS,
   clusterPieces,
@@ -193,6 +194,9 @@ function scaleOf(
   return scale > 0 && Number.isFinite(scale) ? scale : 1;
 }
 
+const isElement = (node: DomElement): boolean =>
+  node.nodeType === undefined || node.nodeType === 1;
+
 function isVisible(element: DomElement): boolean {
   if (typeof element.checkVisibility !== 'function') return true;
   return element.checkVisibility({
@@ -232,12 +236,13 @@ function scopeOf(
 ): DomElement | null {
   const computed = dom.getComputedStyle;
   let node = element.parentNode;
-  while (node && node !== container) {
+  // A piece drawn through a portal is not under the container: the way up
+  // from it ends at the document, or at a shadow root, which have no style.
+  while (node && node !== container && isElement(node)) {
     if (computed && isolates(computed(node))) return node;
     node = node.parentNode;
   }
-  // Null for a piece that is drawn outside the container, through a portal.
-  return node;
+  return node === container ? container : null;
 }
 
 const documentOrder = (a: Measured, b: Measured): number => {
@@ -360,6 +365,35 @@ const images = new Map<
   { mask: string; light: UnionImage; shadow: UnionImage }
 >();
 
+/** A transparent PNG of one pixel. */
+const PIXEL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4AWMAAQAABQABNtCI3QAAAABJRU5ErkJggg==';
+
+// The outline of a shape is a `data:` image used as a mask, and a page's
+// Content-Security-Policy may refuse those (`img-src` without `data:`). The
+// glass would then be masked away whole, so the group asks the page once, and
+// where the answer is no it draws nothing: every view keeps its own glass.
+// Until the page has answered, the group goes ahead as if it were yes.
+let maskImages: boolean | null = null;
+let asked = false;
+const attached = new Set<GlassGroup>();
+
+function askForMaskImages(): void {
+  if (asked) return;
+  const document = dom.document;
+  if (!document) return;
+  asked = true;
+  const probe = document.createElement('img');
+  probe.onload = () => {
+    maskImages = true;
+  };
+  probe.onerror = () => {
+    maskImages = false;
+    for (const group of [...attached]) group.giveUp();
+  };
+  probe.src = PIXEL;
+}
+
 // Every group with pieces to watch takes its turn in one frame callback. It
 // runs on each frame while something moves, and a few times a second when
 // nothing does.
@@ -433,13 +467,15 @@ export class GlassGroup {
   /** Starts to follow the container on the page. Returns what stops it and drops every shape. */
   attach(container: DomElement): () => void {
     this.container = container;
+    attached.add(this);
+    askForMaskImages();
     const wake = () => this.wake();
     // Whatever moves the pieces by writing styles is followed at once, in the
     // frame it writes them, and not a frame later when the loop next turns. A
     // piece that left the page takes its layers with it the same way.
     const changed = () => {
       this.scopesStale = true;
-      this.refresh(true);
+      this.guarded(() => this.refresh(true));
       this.wake();
     };
     const Mutation = dom.MutationObserver;
@@ -460,10 +496,16 @@ export class GlassGroup {
       resizes?.disconnect();
       for (const type of EVENTS) container.removeEventListener(type, wake);
       this.container = null;
+      attached.delete(this);
       groups.delete(this);
       this.apply(new Map(), new Set());
       this.release();
     };
+  }
+
+  /** Hands the glass back to the views, for a page that cannot show the group's layers. */
+  giveUp(): void {
+    this.guarded(() => this.refresh());
   }
 
   /** The container's `spacing`. */
@@ -492,16 +534,43 @@ export class GlassGroup {
       groups.delete(this);
       return false;
     }
-    if (this.refresh(true)) this.still = 0;
-    else {
-      this.still += 1;
-      if (this.still === REFINE_FRAMES && this.hasDrafts()) {
+    const drawn = this.guarded(() => {
+      if (this.refresh(true)) return true;
+      if (this.still + 1 === REFINE_FRAMES && this.hasDrafts()) {
         // The pieces have stopped: draw what was hurried again in full.
         this.signature = [];
         this.refresh();
       }
-    }
+      return false;
+    });
+    // A group that failed waits for the next change to its pieces.
+    if (drawn === null) return false;
+    this.still = drawn ? 0 : this.still + 1;
     return this.still < SETTLE_FRAMES;
+  }
+
+  /**
+   * Runs one turn of the group's work. If it throws, the views get their own
+   * glass back and null is returned: a group that cannot draw must not take
+   * the page's other glass, or the frame loop, down with it.
+   */
+  private guarded<T>(work: () => T): T | null {
+    try {
+      return work();
+    } catch (error) {
+      groups.delete(this);
+      this.signature = [];
+      try {
+        this.apply(new Map(), new Set());
+      } catch {
+        // A listener that throws too has nothing more to lose.
+      }
+      warnOnce(
+        'glass-group',
+        `LiquidGlassContainer: the glass could not be merged (${String(error)}).`
+      );
+      return null;
+    }
   }
 
   private hasDrafts(): boolean {
@@ -512,10 +581,15 @@ export class GlassGroup {
   /** Nothing to measure and nothing to clean up. */
   private isIdle(): boolean {
     return (
-      (this.pieces.size === 0 || !(this.spacing > 0)) &&
+      (this.pieces.size === 0 || !this.draws()) &&
       this.clusters.size === 0 &&
       this.retired.length === 0
     );
+  }
+
+  /** Whether the group draws glass at all: only with a spacing, on a page that shows its masks. */
+  private draws(): boolean {
+    return this.spacing > 0 && maskImages !== false;
   }
 
   private wake(): void {
@@ -531,7 +605,7 @@ export class GlassGroup {
     this.queued = true;
     Promise.resolve().then(() => {
       this.queued = false;
-      this.refresh();
+      this.guarded(() => this.refresh());
       this.wake();
     });
   }
@@ -567,8 +641,8 @@ export class GlassGroup {
   private refresh(hurried = false): boolean {
     const container = this.container;
     if (!container || container.isConnected === false) return false;
-    if (!(this.spacing > 0)) {
-      // Nothing merges: every piece draws itself.
+    if (!this.draws()) {
+      // Nothing merges, or nothing can be shown: every piece draws itself.
       if (this.clusters.size === 0 && this.merged.size === 0) return false;
       this.signature = [];
       this.apply(new Map(), new Set());
