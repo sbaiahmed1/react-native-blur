@@ -80,6 +80,13 @@ export const MIRROR_LIMITS = {
   samples: 2,
   /** The fewest pixels per CSS px a mirror is drawn with. */
   density: 0.5,
+  /**
+   * How many scroll events ahead a copy is scrolled where copies stay in one
+   * layer (WebKit). The page there scrolls on another thread, and by the time
+   * the mirror has drawn what a scroll event told it, the page has moved on:
+   * in Safari on an iPhone simulator the copy trailed by about two frames.
+   */
+  lead: 2,
   /** How long the measuring pass keeps running after the last change, in ms. */
   burst: 320,
   /** How long a mirror that failed waits before it tries again, in ms. */
@@ -430,6 +437,14 @@ class Mirror {
   /** The last error a pass ran into, kept for the report. */
   fault: string | null = null;
   private shrink = 1;
+  private failures = 0;
+  /** Where each original that scrolls was at its last scroll event. */
+  private scrolls = new WeakMap<
+    object,
+    { top: number; left: number; time: number }
+  >();
+  /** The originals whose copies are scrolled ahead of them. */
+  private leading = new Set<MirrorElement>();
   /** The copies that hold sampled values of an animation, with the properties sampled. */
   private sampled = new Map<MirrorElement, Sample>();
   /** Whether the copies were all counted in this pass. */
@@ -511,6 +526,7 @@ class Mirror {
     this.dirtyParents.clear();
     this.dirtyWholes.clear();
     this.dirtyDecor.clear();
+    this.leading.clear();
     this.scanBox = null;
     this.drift = 0;
     this.stale = true;
@@ -525,7 +541,10 @@ class Mirror {
 
   private fail(now: number): void {
     this.clear('failed');
-    this.retryAt = now + MIRROR_LIMITS.retry;
+    // Each failure in a row doubles the wait, up to a minute.
+    this.failures += 1;
+    const wait = MIRROR_LIMITS.retry * 2 ** Math.min(this.failures - 1, 5);
+    this.retryAt = now + Math.min(wait, 60000);
   }
 
   report(): MirrorReport {
@@ -562,10 +581,24 @@ class Mirror {
       if (copy) {
         const top = source.scrollTop;
         const left = source.scrollLeft;
-        this.drift += Math.abs(top - copy.scrollTop);
-        this.drift += Math.abs(left - copy.scrollLeft);
-        copy.scrollTop = top;
-        copy.scrollLeft = left;
+        const now = clock();
+        const before = this.scrolls.get(source);
+        this.scrolls.set(source, { top, left, time: now });
+        this.drift += Math.abs(top - (before ? before.top : copy.scrollTop));
+        this.drift += Math.abs(left - (before ? before.left : copy.scrollLeft));
+        // Scroll the copy to where the page will be when this is drawn: as
+        // far again as it came since the last event, times the lead.
+        const lead =
+          this.job.flat && before && now - before.time < 50
+            ? MIRROR_LIMITS.lead
+            : 0;
+        copy.scrollTop = top + (lead ? (top - before!.top) * lead : 0);
+        copy.scrollLeft = left + (lead ? (left - before!.left) * lead : 0);
+        if (lead) {
+          // The scroll may stop here, with no event to say so.
+          this.leading.add(source);
+          pass = true;
+        }
         if (this.drift >= MIRROR_LIMITS.zone / 2) {
           this.rescan = true;
           pass = true;
@@ -577,6 +610,29 @@ class Mirror {
       pass = true;
     }
     return pass;
+  }
+
+  /** Puts the copies that were scrolled ahead back on their originals, once those rest. */
+  private settle(writes: MirrorWrite[]): void {
+    if (!this.leading.size) return;
+    const now = clock();
+    for (const source of this.leading) {
+      const last = this.scrolls.get(source);
+      if (last && now - last.time < 50) {
+        // Still scrolling: look again on the next frame.
+        wake();
+        continue;
+      }
+      this.leading.delete(source);
+      const copy = this.job.copies.get(source) as MirrorElement | undefined;
+      if (!copy) continue;
+      const top = source.scrollTop;
+      const left = source.scrollLeft;
+      writes.push(() => {
+        copy.scrollTop = top;
+        copy.scrollLeft = left;
+      });
+    }
   }
 
   /** A form control changed under the user's hands. */
@@ -781,6 +837,7 @@ class Mirror {
       this.stale = false;
       this.rescan = false;
       this.sample(moving, writes);
+      this.settle(writes);
       this.decorate(glass, writes);
       this.pin(glass, writes);
     } catch (error) {
@@ -818,6 +875,7 @@ class Mirror {
         }
       }
       this.watch();
+      this.failures = 0;
       this.setState('live');
     });
     return writes;
@@ -1108,14 +1166,14 @@ const clock = (): number =>
 function tick(): void {
   const started = clock();
   try {
-    pass();
+    runPass();
   } finally {
     MIRROR_STATS.passes += 1;
     MIRROR_STATS.ms += clock() - started;
   }
 }
 
-function pass(): void {
+function runPass(): void {
   frame = 0;
   const now = Date.now();
   const plans: Array<[Mirror, MirrorWrite[] | null]> = [];

@@ -3,6 +3,8 @@
 // parameters so a script or a phone can set it up, with a readout of what the
 // mirrors hold and how long frames take.
 //
+//   layout=stage|page|inline           glass over a scrolling box, fixed glass over a
+//                                      scrolling page, or glass that scrolls with its content
 //   scene=grid|text|colour|list|live   what is behind the glass
 //   type=clear|regular                 glassType
 //   draw=lens|before|none              the new glass, the 7.0.0 blur, or no glass
@@ -13,7 +15,8 @@
 //   scroll=240                         where the scene starts
 //   auto=600&secs=4                    scroll the scene at 600 px/s for 4 s and time the frames
 //   zone=360&far=720&copies=3000&area=260000  the mirror's limits
-//   fx=none|lens                       override the filter of every mirror, to tell a filter that fails from a copy that fails
+//   fx=invert|nolens|lens|none         override the filter of every mirror: invert shows copies
+//                                      that escape an SVG filter, nolens is the chain without the lens
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -57,6 +60,7 @@ for (const name of [
   'step',
   'samples',
   'density',
+  'lead',
 ]) {
   if (params.has(name)) MIRROR_LIMITS[name] = number(name, MIRROR_LIMITS[name]);
 }
@@ -68,6 +72,7 @@ const tint = text('tint', 'clear');
 const shown = new Set(text('glasses', 'pill,lens,tab,actions').split(','));
 const stageHeight = number('h', 560);
 const fx = params.get('fx');
+const layout = text('layout', 'stage');
 
 function Glass({
   style,
@@ -324,8 +329,10 @@ function Lab() {
   const dragging = useRef(false);
 
   const scroller = (): HTMLElement | null =>
-    (scrollRef.current as unknown as { getScrollableNode(): HTMLElement })
-      ?.getScrollableNode?.() ?? null;
+    layout === 'page'
+      ? (document.scrollingElement as HTMLElement | null)
+      : ((scrollRef.current as unknown as { getScrollableNode(): HTMLElement })
+          ?.getScrollableNode?.() ?? null);
 
   const api = useMemo<LabApi>(() => {
     const recent: number[] = [];
@@ -450,6 +457,11 @@ function Lab() {
               document.body.appendChild(svg);
             }
             host.style.filter = 'url(#lab-invert)';
+          } else if (fx === 'nolens') {
+            host.style.filter = host.dataset.filter.replace(
+              /url\([^)]*lens[^)]*\)\s*/,
+              ''
+            );
           } else if (fx === 'none') host.style.filter = 'none';
           else if (fx === 'hue') host.style.filter = 'hue-rotate(120deg)';
           else if (fx === 'lens') host.style.filter = lens;
@@ -507,6 +519,58 @@ function Lab() {
     },
   };
 
+  const content =
+    scene === 'colour' ? (
+      <ColourScene />
+    ) : scene === 'text' ? (
+      <TextScene />
+    ) : scene === 'list' ? (
+      <ListScene />
+    ) : scene === 'live' ? (
+      <LiveScene />
+    ) : (
+      <GridScene />
+    );
+
+  if (layout === 'page') {
+    // The page itself scrolls under glass that stays in the window.
+    const fixed = { position: 'fixed' } as object;
+    return (
+      <View>
+        {content}
+        <Glass style={[styles.pill, fixed, { top: 110 }]}>
+          <Text style={styles.pillText}>Today</Text>
+        </Glass>
+        <View style={[styles.lens, fixed, { left: '50%', top: 300 }] as object}>
+          <Glass style={styles.lensGlass}>
+            <Text style={styles.lensText}>Fixed</Text>
+          </Glass>
+        </View>
+        <Glass style={[styles.tabBar, fixed, { bottom: 120 }]}>
+          <Text style={styles.lensText}>A bar fixed in the window</Text>
+        </Glass>
+      </View>
+    );
+  }
+
+  if (layout === 'inline') {
+    // Cards of glass scroll over a backdrop that stays.
+    return (
+      <View ref={stageRef} style={[styles.stage, { height: stageHeight }]}>
+        <View style={StyleSheet.absoluteFill}>{content}</View>
+        <ScrollView ref={scrollRef} style={StyleSheet.absoluteFill}>
+          <View style={styles.cards}>
+            {Array.from({ length: number('cards', 12) }, (_, index) => (
+              <Glass key={index} style={styles.cardGlass}>
+                <Text style={styles.lensText}>Card {index + 1}</Text>
+              </Glass>
+            ))}
+          </View>
+        </ScrollView>
+      </View>
+    );
+  }
+
   return (
     <View ref={stageRef} style={[styles.stage, { height: stageHeight }]}>
       <ScrollView
@@ -514,17 +578,7 @@ function Lab() {
         style={StyleSheet.absoluteFill}
         showsVerticalScrollIndicator={false}
       >
-        {scene === 'colour' ? (
-          <ColourScene />
-        ) : scene === 'text' ? (
-          <TextScene />
-        ) : scene === 'list' ? (
-          <ListScene />
-        ) : scene === 'live' ? (
-          <LiveScene />
-        ) : (
-          <GridScene />
-        )}
+        {content}
       </ScrollView>
 
       {shown.has('pill') ? (
@@ -601,6 +655,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   pillText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  cards: { padding: 16, paddingTop: 70, gap: 16 },
+  cardGlass: {
+    height: 96,
+    borderRadius: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   lens: {
     position: 'absolute',
     width: 190,
