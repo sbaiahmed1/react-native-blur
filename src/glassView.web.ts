@@ -3,58 +3,8 @@ import type { RefObject } from 'react';
 import { dom } from './glassDom.web';
 import type { DomElement, DomPointerEvent } from './glassDom.web';
 import { acquireLensFilter } from './glassFilter.web';
-import { GLASS_OPTICS } from './glassLens';
-import type { LensOptics, LensRadii, LensShape } from './glassLens';
-import type { GlassType } from './ReactNativeLiquidGlassViewNativeComponent';
-import type { MaterialScheme } from './materials';
-
-/** How one glass type looks on the web, apart from its lens. */
-export interface GlassLook {
-  /** Blur of the backdrop behind the glass, a Gaussian sigma in px. */
-  blur: number;
-  /** Saturation of the backdrop, 1 leaves it unchanged. */
-  saturation: number;
-  /** The glass's own colour over the backdrop, per colour scheme. */
-  veil: Record<MaterialScheme, string>;
-  /** How much further blue bends than red at the rim. */
-  dispersion: number;
-  optics: LensOptics;
-}
-
-/** The two glass types. First values, set by eye against iOS 26 and due to be fitted to captures. */
-export const GLASS_LOOKS: Record<GlassType, GlassLook> = {
-  clear: {
-    blur: 2,
-    saturation: 1.35,
-    veil: { light: 'rgba(255, 255, 255, 0.05)', dark: 'rgba(0, 0, 0, 0.14)' },
-    dispersion: 0.14,
-    optics: GLASS_OPTICS,
-  },
-  regular: {
-    blur: 10,
-    saturation: 1.8,
-    veil: {
-      light: 'rgba(255, 255, 255, 0.24)',
-      dark: 'rgba(22, 22, 24, 0.42)',
-    },
-    dispersion: 0.14,
-    optics: GLASS_OPTICS,
-  },
-};
-
-/** The rim light of the glass: a bright edge at the top left, a softer one at the bottom right. */
-export const GLASS_RIM_SHADOW =
-  'inset 0 0 0 0.5px rgba(255, 255, 255, 0.28), ' +
-  'inset 1px 1.5px 1px -0.5px rgba(255, 255, 255, 0.75), ' +
-  'inset -1px -1.5px 1px -0.5px rgba(255, 255, 255, 0.4), ' +
-  'inset 0 0 12px rgba(255, 255, 255, 0.1)';
-
-/** The shadow the glass casts on what is under it. */
-export const GLASS_DROP_SHADOW =
-  '0 8px 24px rgba(0, 0, 0, 0.14), 0 1px 3px rgba(0, 0, 0, 0.1)';
-
-/** How much the glass grows while it is pressed, as iOS and the Android view do. */
-export const GLASS_PRESS_SCALE = 1.02;
+import type { LensRadii, LensShape } from './glassLens';
+import type { GlassLook } from './glassLook';
 
 const px = (value: string | undefined): number => {
   const parsed = Number.parseFloat(value ?? '');

@@ -128,6 +128,11 @@ export function lensOffset(
   return [-strength * nx, -strength * ny];
 }
 
+/** The feDisplacementMap `scale` that turns a map encoded for `depth` back into px. */
+export function lensScale(depth: number): number {
+  return (2 * 255 * Math.max(depth, 1e-3)) / 254;
+}
+
 /** A displacement map as RGBA bytes, `width * height * 4` of them. */
 export interface LensMap {
   width: number;
@@ -157,7 +162,7 @@ export function lensMap(shape: LensShape, optics: LensOptics): LensMap {
       data[i + 3] = 255;
     }
   }
-  return { width, height, data, scale: (2 * 255 * depth) / 254 };
+  return { width, height, data, scale: lensScale(depth) };
 }
 
 /** The lens of a glass type before it is fitted to a shape. */
