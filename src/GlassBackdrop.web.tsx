@@ -8,6 +8,7 @@ import {
   MIRROR_SOLID_FILTER,
   acquireScaledFilter,
 } from './glassMirrorFilter.web';
+import type { ScaledFilter } from './glassMirrorFilter.web';
 import type { GlassRoute } from './glassSupport.web';
 import type { GlassLook } from './glassLook';
 import { materialFor } from './materials';
@@ -84,6 +85,9 @@ function useScaledFilter(
   shrink: number
 ): string | null {
   const [scaled, setScaled] = useState<string | null>(null);
+  // Filters this layer has stopped asking for. Its style may still name one
+  // of them until it has rendered with the next.
+  const retired = useRef<ScaledFilter[]>([]);
   useEffect(() => {
     if (!filterId || shrink === 1) {
       setScaled(null);
@@ -103,9 +107,29 @@ function useScaledFilter(
     if (tries) timer = setTimeout(retry, 0);
     return () => {
       clearTimeout(timer);
-      filter?.release();
+      // Taken out of the page now, the filter would leave the layer naming
+      // one that is not there for a frame, and Safari then draws no copy at
+      // all. A glass whose lens changes on every frame, as a merged shape's
+      // does while its views move, would stay empty for as long as it moves.
+      if (filter) retired.current.push(filter);
     };
   }, [filterId, shrink]);
+  useEffect(() => {
+    // The layer has rendered with `scaled`: every other filter can go.
+    const kept: ScaledFilter[] = [];
+    for (const filter of retired.current) {
+      if (filter.id === scaled) kept.push(filter);
+      else filter.release();
+    }
+    retired.current = kept;
+  }, [scaled]);
+  useEffect(
+    () => () => {
+      for (const filter of retired.current) filter.release();
+      retired.current = [];
+    },
+    []
+  );
   return shrink === 1 ? filterId : scaled;
 }
 
