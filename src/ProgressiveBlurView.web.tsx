@@ -1,11 +1,15 @@
-import React, { forwardRef, memo, useMemo } from 'react';
+import React, { forwardRef, memo, useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
+import type { LayoutChangeEvent } from 'react-native';
 import type { ProgressiveBlurViewProps } from './ProgressiveBlurView';
 import { materialFor } from './materials';
+import { isHorizontalDirection } from './progressiveStack';
 import { useMaterialScheme } from './useMaterialScheme.web';
 import {
+  devicePixelRatio,
   getProgressiveLayers,
   getProgressiveTintGradient,
+  progressiveEngine,
   progressiveTintScale,
   useBackdropFilterSupport,
   useCornerRadii,
@@ -21,13 +25,15 @@ export type ProgressiveBlurViewRef = React.ComponentRef<typeof View>;
  * Web implementation of ProgressiveBlurView.
  *
  * A single CSS `backdrop-filter` cannot vary its radius across an element, so
- * this stacks several absolutely-filled backdrop-filter layers, each masked
- * with a `linear-gradient` band and blurring at half the radius of the one
- * before. Composited, they produce a genuine blur-radius ramp from the
- * `blurAmount` strength at the blurred edge down to sharp at the clear edge,
- * matching the native variable blur rather than fading a constant blur in and
- * out. The `blurType` material tint fades along the same direction on the same
- * curve (t^3, or the smoothstep for `fadeCurve` 'smooth'), and children render above everything, sharp.
+ * this stacks absolutely-filled backdrop-filter layers, weakest first. Each
+ * blurs what the layers under it drew and is masked with a `linear-gradient`,
+ * so the stack draws a blur-radius ramp from the `blurAmount` strength at the
+ * blurred edge down to sharp at the clear edge: the sigma iOS draws at each
+ * point, not a constant blur fading in and out. A layer also blurs along the
+ * fade, so the stack is worked out again for the laid out length of the view,
+ * and for the browser engine. The `blurType` material tint fades along the
+ * same direction on the same curve (t^3, or the smoothstep for `fadeCurve`
+ * 'smooth'), and children render above everything, sharp.
  *
  * Without backdrop-filter support (old browsers, server-side rendering) only
  * the tint gradient remains. `downsampleFactor`, `androidFallback` and
@@ -48,6 +54,7 @@ const ProgressiveBlurViewComponent = forwardRef<
       overlayColor,
       style,
       children,
+      onLayout,
       // Native-only props, accepted for API compatibility
       downsampleFactor: _downsampleFactor,
       androidFallback: _androidFallback,
@@ -59,13 +66,30 @@ const ProgressiveBlurViewComponent = forwardRef<
     const canUseBackdropFilter = useBackdropFilterSupport();
     const radii = useCornerRadii(style);
 
+    // The length of the view along the fade in px, 0 until it is laid out.
+    const [length, setLength] = useState(0);
+    const horizontal = isHorizontalDirection(direction);
+    const handleLayout = useCallback(
+      (event: LayoutChangeEvent) => {
+        const { width, height } = event.nativeEvent.layout;
+        setLength(Math.round(horizontal ? width : height));
+        onLayout?.(event);
+      },
+      [horizontal, onLayout]
+    );
+
     const blurLayerStyles = useMemo(() => {
       if (!canUseBackdropFilter) return [];
       return getProgressiveLayers(
         direction,
         startOffset,
         blurAmount,
-        fadeCurve
+        fadeCurve,
+        {
+          length,
+          engine: progressiveEngine(),
+          devicePixelRatio: devicePixelRatio(),
+        }
       ).map((layer): WebBlurStyle => {
         const filter = `blur(${layer.radius}px)`;
         return {
@@ -75,7 +99,14 @@ const ProgressiveBlurViewComponent = forwardRef<
           WebkitMaskImage: layer.maskImage,
         };
       });
-    }, [canUseBackdropFilter, direction, startOffset, blurAmount, fadeCurve]);
+    }, [
+      canUseBackdropFilter,
+      direction,
+      startOffset,
+      blurAmount,
+      fadeCurve,
+      length,
+    ]);
 
     const material = materialFor(blurType, useMaterialScheme());
     const tintLayerStyle = useMemo(
@@ -102,7 +133,12 @@ const ProgressiveBlurViewComponent = forwardRef<
     );
 
     return (
-      <View ref={ref} style={[styles.container, style]} {...props}>
+      <View
+        ref={ref}
+        style={[styles.container, style]}
+        onLayout={handleLayout}
+        {...props}
+      >
         {blurLayerStyles.map((layerStyle, index) => (
           <View
             key={index}

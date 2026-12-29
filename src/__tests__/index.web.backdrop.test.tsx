@@ -11,7 +11,7 @@ import type { ReactTestInstance } from 'react-test-renderer';
 import { BlurView } from '../BlurView.web';
 import { ProgressiveBlurView } from '../ProgressiveBlurView.web';
 import { materialFor } from '../materials';
-import { PROGRESSIVE_LAYER_COUNT, tintRgba } from '../webBlurUtils';
+import { getProgressiveLayers, tintRgba } from '../webBlurUtils';
 
 (
   globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -53,6 +53,9 @@ it('BlurView emits prefixed and unprefixed backdrop filters', () => {
   expect(blurLayer?.WebkitBackdropFilter).toBe(blurLayer?.backdropFilter);
 });
 
+// The stubbed CSS.supports answers true to everything, which reads as Firefox.
+const RAMP_LAYERS = 5;
+
 it('ProgressiveBlurView stacks the masked ramp layers plus the tint gradient', () => {
   const renderer = render(
     <ProgressiveBlurView blurAmount={20} direction="blurredTopClearBottom" />
@@ -60,13 +63,63 @@ it('ProgressiveBlurView stacks the masked ramp layers plus the tint gradient', (
 
   const styles = flattenedStyles(renderer.root);
   const rampLayers = styles.filter((style) => 'backdropFilter' in style);
-  expect(rampLayers).toHaveLength(PROGRESSIVE_LAYER_COUNT);
+  const expected = getProgressiveLayers(
+    'blurredTopClearBottom',
+    0,
+    20,
+    'easeIn',
+    {
+      engine: 'gecko',
+    }
+  );
+  expect(expected).toHaveLength(RAMP_LAYERS);
+  expect(rampLayers.map((layer) => layer.backdropFilter)).toEqual(
+    expected.map((layer) => `blur(${layer.radius}px)`)
+  );
+  expect(rampLayers.map((layer) => layer.maskImage)).toEqual(
+    expected.map((layer) => layer.maskImage)
+  );
   for (const layer of rampLayers) {
     expect(layer.maskImage).toEqual(expect.stringContaining('linear-gradient'));
     expect(layer.WebkitMaskImage).toBe(layer.maskImage);
     expect(layer.WebkitBackdropFilter).toBe(layer.backdropFilter);
   }
   expect(styles.filter((style) => 'backgroundImage' in style)).toHaveLength(1);
+});
+
+it('ProgressiveBlurView works its layers out again once it knows its length', () => {
+  const onLayout = jest.fn();
+  const renderer = render(
+    <ProgressiveBlurView
+      blurAmount={24}
+      direction="blurredLeftToClearRight"
+      onLayout={onLayout}
+    />
+  );
+  const filters = () =>
+    flattenedStyles(renderer.root)
+      .filter((style) => 'backdropFilter' in style)
+      .map((style) => style.backdropFilter);
+  const before = filters();
+
+  const event = {
+    nativeEvent: { layout: { x: 0, y: 0, width: 120, height: 600 } },
+  };
+  act(() => {
+    renderer.root.findAllByType(View)[0]?.props.onLayout(event);
+  });
+
+  // The fade of a left or right direction runs along the width.
+  const expected = getProgressiveLayers(
+    'blurredLeftToClearRight',
+    0,
+    24,
+    'easeIn',
+    { engine: 'gecko', length: 120 }
+  );
+  expect(filters()).toEqual(expected.map((layer) => `blur(${layer.radius}px)`));
+  expect(filters()).not.toEqual(before);
+  expect(onLayout).toHaveBeenCalledWith(event);
 });
 
 it('BlurView rounds its blur and overlay layers like its container', () => {
@@ -106,7 +159,7 @@ it('ProgressiveBlurView rounds every ramp layer and the tint gradient', () => {
   const layers = styles.filter(
     (style) => 'backdropFilter' in style || 'backgroundImage' in style
   );
-  expect(layers).toHaveLength(PROGRESSIVE_LAYER_COUNT + 1);
+  expect(layers).toHaveLength(RAMP_LAYERS + 1);
   for (const layer of layers) expect(layer.borderRadius).toBe(30);
 });
 

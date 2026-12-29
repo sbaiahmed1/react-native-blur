@@ -1,8 +1,6 @@
 import { materialFor } from '../materials';
 import {
-  PROGRESSIVE_CAP,
-  PROGRESSIVE_LAYER_COUNT,
-  PROGRESSIVE_RADIUS_COMPENSATION,
+  PROGRESSIVE_MAX_LAYERS,
   PROGRESSIVE_SIGMA_PER_AMOUNT,
   blurLayerStyle,
   fadeAlpha,
@@ -88,177 +86,192 @@ describe('blurLayerStyle', () => {
 });
 
 describe('getProgressiveLayers', () => {
-  it('halves the radius per layer down from the compensated maximum', () => {
+  const alphas = (mask: string | undefined) =>
+    [...(mask ?? '').matchAll(/rgba\(0, 0, 0, ([\d.]+)\) ([\d.]+)%/g)].map(
+      (m) => [Number(m[2]), Number(m[1])] as const
+    );
+
+  it('stacks a layer per level of blur, weakest first', () => {
     const layers = getProgressiveLayers('blurredTopClearBottom', 0, 20);
-    expect(layers).toHaveLength(PROGRESSIVE_LAYER_COUNT);
-    expect(layers.map((l) => l.radius)).toEqual([2.17, 4.35, 8.7, 17.4, 34.8]);
-  });
-
-  it('progressive strength is 2 px per unit capped at 96', () => {
-    expect(PROGRESSIVE_SIGMA_PER_AMOUNT).toBe(2);
-    expect(PROGRESSIVE_CAP).toBe(96);
-    const strongest = (amount: number) =>
-      getProgressiveLayers('blurredTopClearBottom', 0, amount)[
-        PROGRESSIVE_LAYER_COUNT - 1
-      ]?.radius;
-    expect(strongest(20)).toBeCloseTo(40 * PROGRESSIVE_RADIUS_COMPENSATION, 2);
-    expect(strongest(48)).toBeCloseTo(96 * PROGRESSIVE_RADIUS_COMPENSATION, 2);
-    expect(strongest(60)).toBeCloseTo(96 * PROGRESSIVE_RADIUS_COMPENSATION, 2);
-  });
-
-  it('anchors every mask at the blurred edge, fading one band further per weaker layer', () => {
-    const layers = getProgressiveLayers('blurredTopClearBottom', 0, 20);
-    expect(layers[4]?.maskImage).toBe(
-      'linear-gradient(to bottom, black 0%, black 0%, transparent 20%)'
-    );
-    expect(layers[2]?.maskImage).toBe(
-      'linear-gradient(to bottom, black 0%, black 40%, transparent 60%)'
-    );
-    expect(layers[0]?.maskImage).toBe(
-      'linear-gradient(to bottom, black 0%, black 80%, transparent 100%)'
-    );
-  });
-
-  it('flips the gradient axis for blurredBottomClearTop', () => {
-    const layers = getProgressiveLayers('blurredBottomClearTop', 0, 20);
-    expect(layers[4]?.maskImage).toBe(
-      'linear-gradient(to top, black 0%, black 0%, transparent 20%)'
-    );
-  });
-
-  it('runs the gradient along x for the left and right directions', () => {
+    expect(layers.map((l) => l.radius)).toEqual([
+      1.39, 4.47, 9.07, 15.69, 36.26,
+    ]);
     expect(
-      getProgressiveLayers('blurredLeftToClearRight', 0, 20)[4]?.maskImage
-    ).toBe('linear-gradient(to right, black 0%, black 0%, transparent 20%)');
-    expect(
-      getProgressiveLayers('blurredRightToClearLeft', 0, 20)[4]?.maskImage
-    ).toBe('linear-gradient(to left, black 0%, black 0%, transparent 20%)');
+      getProgressiveLayers('blurredTopClearBottom', 0, 20, 'easeIn', {
+        engine: 'webkit',
+      }).map((l) => l.radius)
+    ).toEqual([1.42, 4.63, 8.38, 16.76, 33.52]);
   });
 
-  it('mirrors the bands around the center for blurredCenterClearTopAndBottom', () => {
+  it('progressive strength is 1.91 px per unit and keeps growing past 48', () => {
+    expect(PROGRESSIVE_SIGMA_PER_AMOUNT).toBe(1.91);
+    // The radii of Safari compound as the root of the sum of squares, 1.3% short of what is asked.
+    const plateau = (amount: number) =>
+      Math.hypot(
+        ...getProgressiveLayers('blurredTopClearBottom', 0, amount, 'easeIn', {
+          engine: 'webkit',
+        }).map((l) => l.radius * 0.987)
+      );
+    expect(plateau(20)).toBeCloseTo(38.2, 1);
+    expect(plateau(48)).toBeCloseTo(91.68, 1);
+    expect(plateau(60)).toBeCloseTo(114.6, 1);
+    expect(plateau(100)).toBeCloseTo(191, 1);
+  });
+
+  it('draws at most PROGRESSIVE_MAX_LAYERS layers, and none for no blur', () => {
+    expect(PROGRESSIVE_MAX_LAYERS).toBe(12);
+    expect(getProgressiveLayers('blurredTopClearBottom', 0, 0)).toEqual([]);
+    expect(getProgressiveLayers('blurredTopClearBottom', 2, -5)).toEqual([]);
+    expect(getProgressiveLayers('blurredTopClearBottom', 0, NaN)).toEqual([]);
+    expect(
+      getProgressiveLayers('blurredTopClearBottom', 0, 200, 'easeIn', {
+        engine: 'gecko',
+        devicePixelRatio: 3,
+      }).length
+    ).toBeLessThanOrEqual(PROGRESSIVE_MAX_LAYERS);
+  });
+
+  it('anchors every mask at the blurred edge and ends a stronger layer sooner', () => {
     const layers = getProgressiveLayers(
+      'blurredTopClearBottom',
+      0,
+      20,
+      'easeIn',
+      {
+        engine: 'webkit',
+      }
+    );
+    expect(layers[4]?.maskImage).toBe(
+      'linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 0.646) 8.33%, ' +
+        'rgba(0, 0, 0, 0.513) 11.67%, rgba(0, 0, 0, 0.399) 14.17%, rgba(0, 0, 0, 0.13) 19.17%, ' +
+        'rgba(0, 0, 0, 0.076) 20%, rgba(0, 0, 0, 0) 20.83%, rgba(0, 0, 0, 0) 100%)'
+    );
+    const ends = layers.map(
+      (l) => alphas(l.maskImage).find(([, alpha]) => alpha === 0)?.[0]
+    );
+    expect(ends[0]).toBe(100);
+    for (let i = 1; i < ends.length; i++) {
+      expect(ends[i]).toBeLessThan(ends[i - 1] as number);
+    }
+  });
+
+  it('writes every mask from the top or the left of the view', () => {
+    const first = (direction: Parameters<typeof getProgressiveLayers>[0]) =>
+      getProgressiveLayers(direction, 0, 20)[0]?.maskImage ?? '';
+    expect(first('blurredTopClearBottom')).toMatch(
+      /^linear-gradient\(to bottom, rgba\(0, 0, 0, 1\) 0%, .* rgba\(0, 0, 0, 0\) 100%\)$/
+    );
+    expect(first('blurredBottomClearTop')).toMatch(
+      /^linear-gradient\(to bottom, rgba\(0, 0, 0, 0\) 0%, .* rgba\(0, 0, 0, 1\) 100%\)$/
+    );
+    expect(first('blurredLeftToClearRight')).toMatch(
+      /^linear-gradient\(to right, rgba\(0, 0, 0, 1\) 0%, .* rgba\(0, 0, 0, 0\) 100%\)$/
+    );
+    expect(first('blurredRightToClearLeft')).toMatch(
+      /^linear-gradient\(to right, rgba\(0, 0, 0, 0\) 0%, .* rgba\(0, 0, 0, 1\) 100%\)$/
+    );
+  });
+
+  it('mirrors the stops around the center for the two center directions', () => {
+    for (const direction of [
       'blurredCenterClearTopAndBottom',
-      0,
-      20
-    );
-    expect(layers[4]?.maskImage).toBe(
-      'linear-gradient(to bottom, transparent 16%, black 20%, black 80%, transparent 84%)'
-    );
-    expect(layers[0]?.maskImage).toBe(
-      'linear-gradient(to bottom, transparent 0%, black 4%, black 96%, transparent 100%)'
-    );
-  });
-
-  it('blurs both edges and clears the center for blurredTopAndBottomClearCenter', () => {
-    const layers = getProgressiveLayers(
       'blurredTopAndBottomClearCenter',
-      0,
-      20
-    );
-    expect(layers[4]?.maskImage).toBe(
-      'linear-gradient(to bottom, black 0%, black 0%, transparent 4%, transparent 96%, black 100%, black 100%)'
-    );
-    expect(layers[0]?.maskImage).toBe(
-      'linear-gradient(to bottom, black 0%, black 16%, transparent 20%, transparent 80%, black 84%, black 100%)'
-    );
-    expect(
-      getProgressiveLayers('blurredTopAndBottomClearCenter', 1, 20)[0]
-        ?.maskImage
-    ).toBe(
-      'linear-gradient(to bottom, black 0%, black 46%, transparent 50%, transparent 50%, black 54%, black 100%)'
-    );
+    ] as const) {
+      const blurredEdges = direction === 'blurredTopAndBottomClearCenter';
+      for (const layer of getProgressiveLayers(direction, 0.1, 20)) {
+        const stops = alphas(layer.maskImage);
+        expect(stops[0]).toEqual([0, blurredEdges ? stops[0]?.[1] : 0]);
+        expect(stops[stops.length - 1]?.[0]).toBe(100);
+        expect(stops[0]?.[1]).toBe(stops[stops.length - 1]?.[1]);
+        // The alpha at a point, straight between its two stops.
+        const at = (position: number) => {
+          const next = stops.findIndex(([p]) => p >= position);
+          const [p0, a0] = stops[Math.max(next - 1, 0)] as (typeof stops)[0];
+          const [p1, a1] = stops[next] as (typeof stops)[0];
+          return p1 > p0 ? a0 + ((a1 - a0) * (position - p0)) / (p1 - p0) : a1;
+        };
+        for (let position = 1; position < 50; position += 1.5) {
+          expect(at(100 - position)).toBeCloseTo(at(position), 2);
+        }
+      }
+    }
   });
 
-  it('delays the ramp behind a fully-blurred plateau via startOffset', () => {
-    const layers = getProgressiveLayers('blurredTopClearBottom', 0.3, 20);
-    expect(layers[4]?.maskImage).toBe(
-      'linear-gradient(to bottom, black 0%, black 30%, transparent 44%)'
-    );
-    expect(layers[0]?.maskImage).toBe(
-      'linear-gradient(to bottom, black 0%, black 86%, transparent 100%)'
-    );
-  });
-
-  it('clamps startOffset and never returns negative radii', () => {
-    const layers = getProgressiveLayers('blurredTopClearBottom', 2, -5);
-    expect(layers[4]?.maskImage).toBe(
-      'linear-gradient(to bottom, black 0%, black 100%, transparent 100%)'
+  it('delays the ramp behind a fully blurred plateau via startOffset', () => {
+    const layers = getProgressiveLayers(
+      'blurredTopClearBottom',
+      0.3,
+      20,
+      'easeIn',
+      {
+        engine: 'webkit',
+      }
     );
     for (const layer of layers) {
-      expect(layer.radius).toBe(0);
+      const stops = alphas(layer.maskImage);
+      expect(stops[0]).toEqual([0, 1]);
+      expect(stops[1]?.[0]).toBeGreaterThanOrEqual(29);
+      expect(stops[1]?.[1]).toBeGreaterThan(0.99);
     }
+    // With no fade left, every layer shows everywhere.
+    expect(
+      getProgressiveLayers('blurredTopClearBottom', 2, 20, 'easeIn', {
+        engine: 'webkit',
+      }).map((l) => l.maskImage)
+    ).toEqual(
+      new Array(5).fill(
+        'linear-gradient(to bottom, rgba(0, 0, 0, 1) 0%, rgba(0, 0, 0, 1) 100%)'
+      )
+    );
+  });
+
+  it('works the stack out again for the length of the view', () => {
+    const long = getProgressiveLayers(
+      'blurredTopClearBottom',
+      0,
+      48,
+      'easeIn',
+      {
+        engine: 'webkit',
+      }
+    );
+    const short = getProgressiveLayers(
+      'blurredTopClearBottom',
+      0,
+      48,
+      'easeIn',
+      {
+        engine: 'webkit',
+        length: 200,
+      }
+    );
+    expect(short).toHaveLength(long.length);
+    // The strongest layer blurs more over a short view, to make up for the rows it mixes in.
+    expect(short[5]?.radius).toBeGreaterThan((long[5]?.radius ?? 0) * 1.05);
+    expect(short[0]?.radius).toBe(long[0]?.radius);
   });
 });
 
 describe('fadeCurve smooth', () => {
-  const masks = (
-    direction: Parameters<typeof getProgressiveLayers>[0],
-    offset = 0
-  ) =>
-    getProgressiveLayers(direction, offset, 20, 'smooth').map(
-      (l) => l.maskImage
-    );
-  const percents = (mask: string) =>
-    [...mask.matchAll(/(-?[\d.]+)%/g)].map((m) => Number(m[1]));
-
   it('is half at the middle', () => {
     expect(fadeAlpha('easeIn', 0.5)).toBe(0.125);
     expect(fadeAlpha('smooth', 0.5)).toBe(0.5);
   });
 
-  it('smooth layers follow the smoothstep', () => {
-    const list = masks('blurredTopClearBottom');
-    expect(
-      getProgressiveLayers('blurredTopClearBottom', 0, 20, 'smooth').map(
-        (l) => l.radius
-      )
-    ).toEqual(
-      getProgressiveLayers('blurredTopClearBottom', 0, 20).map((l) => l.radius)
+  it('smooth layers keep the radii and reach further into the fade', () => {
+    const smooth = getProgressiveLayers(
+      'blurredTopClearBottom',
+      0,
+      20,
+      'smooth'
     );
-    // Band edges where the smoothstep falls to 1, 1/2, 1/4... of the plateau.
-    const edges = list.map((mask) => [
-      mask.match(/black ([\d.]+)%, rgba/)?.[1],
-      mask.match(/transparent ([\d.]+)%\)$/)?.[1],
-    ]);
-    expect(edges[4]).toEqual(['0', '50']);
-    expect(edges[3]).toEqual(['50', '67.36']);
-    expect(edges[2]).toEqual(['67.36', '77.89']);
-    expect(edges[0]).toEqual(['84.77', '100']);
-  });
-
-  it('smooth layers follow the curve inside each band', () => {
-    // At 25% into the fade the smoothstep asks for 0.84 of the plateau sigma,
-    // 2^-0.25, so the strongest layer is at 3/4 there over a solid max / 2 layer.
-    expect(masks('blurredTopClearBottom')[4]).toBe(
-      'linear-gradient(to bottom, black 0%, black 0%, rgba(0, 0, 0, 0.75) 25.25%, ' +
-        'rgba(0, 0, 0, 0.5) 35.81%, rgba(0, 0, 0, 0.25) 43.66%, transparent 50%)'
-    );
-  });
-
-  it('keeps the smooth center and edges stops in order', () => {
-    expect(masks('blurredCenterClearTopAndBottom')[4]).toBe(
-      'linear-gradient(to bottom, transparent 10%, rgba(0, 0, 0, 0.25) 11.27%, ' +
-        'rgba(0, 0, 0, 0.5) 12.84%, rgba(0, 0, 0, 0.75) 14.95%, black 20%, black 80%, ' +
-        'rgba(0, 0, 0, 0.75) 85.05%, rgba(0, 0, 0, 0.5) 87.16%, rgba(0, 0, 0, 0.25) 88.73%, transparent 90%)'
-    );
-    expect(masks('blurredTopAndBottomClearCenter')[4]).toBe(
-      'linear-gradient(to bottom, black 0%, black 0%, rgba(0, 0, 0, 0.75) 5.05%, ' +
-        'rgba(0, 0, 0, 0.5) 7.16%, rgba(0, 0, 0, 0.25) 8.73%, transparent 10%, transparent 90%, ' +
-        'rgba(0, 0, 0, 0.25) 91.27%, rgba(0, 0, 0, 0.5) 92.84%, rgba(0, 0, 0, 0.75) 94.95%, black 100%, black 100%)'
-    );
-    for (const direction of [
-      'blurredCenterClearTopAndBottom',
-      'blurredTopAndBottomClearCenter',
-    ] as const) {
-      for (const offset of [0, 0.1, 0.3]) {
-        for (const mask of masks(direction, offset)) {
-          const p = percents(mask);
-          for (let i = 1; i < p.length; i++) {
-            expect(p[i]).toBeGreaterThanOrEqual(p[i - 1] ?? 0);
-          }
-        }
-      }
-    }
+    const easeIn = getProgressiveLayers('blurredTopClearBottom', 0, 20);
+    expect(smooth.map((l) => l.radius)).toEqual(easeIn.map((l) => l.radius));
+    // The strongest layer ends where the curve falls to half the plateau: at 50% of the fade, and at 20.6% for easeIn.
+    const end = (mask: string | undefined) =>
+      Number(mask?.match(/rgba\(0, 0, 0, 0\) ([\d.]+)%/)?.[1]);
+    expect(end(smooth[4]?.maskImage)).toBe(50);
+    expect(end(easeIn[4]?.maskImage)).toBeCloseTo(20.8, 1);
   });
 
   it('smooth tint is half at the middle', () => {
@@ -273,6 +286,46 @@ describe('fadeCurve smooth', () => {
       .split(/, (?=rgba)/);
     expect(list[4]).toBe(`${tintRgba('#FF000080', 0.5)} 50%`);
     expect(list[6]).toBe(`${tintRgba('#FF000080', 0.15625)} 75%`);
+  });
+});
+
+describe('progressiveEngine', () => {
+  const withSupports = (
+    supports: ((property: string, value: string) => boolean) | undefined,
+    run: () => void
+  ) => {
+    const scope = globalThis as { CSS?: unknown };
+    const before = scope.CSS;
+    scope.CSS = supports ? { supports } : undefined;
+    try {
+      jest.isolateModules(run);
+    } finally {
+      scope.CSS = before;
+    }
+  };
+  const found = () =>
+    (
+      require('../webBlurUtils') as typeof import('../webBlurUtils')
+    ).progressiveEngine();
+
+  it('is blink where there is no CSS API', () => {
+    withSupports(undefined, () => expect(found()).toBe('blink'));
+  });
+
+  it('tells the engines apart by what only one of them parses', () => {
+    withSupports(
+      (property) => property === '-moz-appearance',
+      () => expect(found()).toBe('gecko')
+    );
+    withSupports(
+      (property, value) =>
+        property === 'font' && value === '-apple-system-body',
+      () => expect(found()).toBe('webkit')
+    );
+    withSupports(
+      () => false,
+      () => expect(found()).toBe('blink')
+    );
   });
 });
 
