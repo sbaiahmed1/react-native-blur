@@ -14,17 +14,38 @@ export interface LensShape {
   radii: LensRadii;
 }
 
-/** How the glass bends the backdrop. */
+/**
+ * How the glass bends the backdrop: every pixel of its rim shows what is
+ * further inside the shape, so the picture along the outline is squeezed and
+ * runs backwards. The numbers are fitted to UIGlassEffect on the iOS 27.3
+ * simulator, where each rim pixel's source was read off a ramp behind 22
+ * shapes: the model is within 0.75 px of it, root mean square.
+ */
 export interface LensOptics {
-  /** Width in px of the rim that refracts. Further in, the glass is flat. */
-  bezel: number;
-  /** How far in px the outermost rim pixel samples toward the inside. */
-  depth: number;
   /**
-   * How much the sampling direction leans toward the centre of the shape
-   * instead of straight along the edge normal, 0 to 1.
+   * Width in px of the rim that refracts, on a shape large enough for it.
+   * Further in, the glass is flat.
    */
-  lean: number;
+  bezel: number;
+  /** How far in px the outline of a large shape samples toward the inside. */
+  depth: number;
+  /** How the refraction dies out toward the inner end of the rim: the power of its fall to zero. */
+  falloff: number;
+  /** How steeply the refraction drops just inside the outline. 0 is no extra drop. */
+  edge: number;
+  /** The most of a shape's smaller side that the rim takes, 0 to 0.5. */
+  bezelShare: number;
+  /**
+   * The smaller side in px from which a shape has the full `depth`. A shape
+   * smaller than that bends less, in proportion.
+   */
+  fullSize: number;
+  /**
+   * The sampling direction is normal to an outline with rounder corners than
+   * the shape has: their radii, per unit of the shape's own. A square corner
+   * stays square, with a mitre along its diagonal, as on iOS.
+   */
+  cornerSpread: number;
 }
 
 const clamp = (value: number, min: number, max: number): number =>
@@ -55,13 +76,37 @@ export function fitRadii(
 }
 
 /**
- * The refraction strength at `t` across the rim, from 1 at the outer edge
- * (t = 0) to 0 where the flat glass starts (t = 1): a quarter circle, the
- * profile of a rounded bevel.
+ * The refraction strength at `t` across the rim, from 1 at the outline
+ * (t = 0) to 0 where the flat glass starts (t = 1). It drops fast in the
+ * first px and then fades: 0.75 a nineteenth of the way in, 0.37 a quarter of
+ * the way, 0.15 half way.
  */
-export function lensProfile(t: number): number {
-  const u = 1 - clamp(t, 0, 1);
-  return 1 - Math.sqrt(1 - u * u);
+export function lensProfile(
+  t: number,
+  optics: Pick<LensOptics, 'falloff' | 'edge'>
+): number {
+  const u = clamp(t, 0, 1);
+  return Math.pow(1 - u, optics.falloff) / (1 + optics.edge * Math.sqrt(u));
+}
+
+/**
+ * How far past the outline the map keeps the offset of the outline itself, in
+ * px. Nothing out there is drawn: it is what a browser blends with when it
+ * scales the map up to the screen's pixels, so the outermost glass pixels are
+ * not bent less than the map says.
+ */
+export const LENS_OVERHANG = 1.5;
+
+/**
+ * How far in px a pixel samples toward the inside, `distance` px from the
+ * outline (negative inside it). `optics` is already fitted to the shape.
+ */
+export function lensStrength(distance: number, optics: LensOptics): number {
+  if (distance > LENS_OVERHANG || !(optics.bezel > 0)) return 0;
+  if (-distance >= optics.bezel) return 0;
+  return (
+    lensProfile(Math.max(-distance, 0) / optics.bezel, optics) * optics.depth
+  );
 }
 
 /** Signed distance to a rounded rectangle centred on the origin, negative inside, and the outward normal. */
@@ -88,8 +133,9 @@ export function roundedBox(
 
 /**
  * Where the pixel at (x, y) of the glass samples the backdrop from, as an
- * offset in px: [0, 0] in the flat middle and outside the shape, up to `depth`
- * px toward the inside at the edge.
+ * offset in px: [0, 0] in the flat middle and away from the shape, up to
+ * `depth` px toward the inside at the outline. `optics` is already fitted to
+ * the shape (`fitOptics`).
  */
 export function lensOffset(
   x: number,
@@ -105,27 +151,26 @@ export function lensOffset(
   const radius =
     px < 0 ? (py < 0 ? radii[0] : radii[3]) : py < 0 ? radii[1] : radii[2];
   const [distance] = roundedBox(px, py, halfWidth, halfHeight, radius);
-  if (distance > 0 || -distance >= optics.bezel) return [0, 0];
-  const strength = lensProfile(-distance / optics.bezel) * optics.depth;
-  // The direction comes from a rounder outline, so a rim wider than the corner
-  // radius does not show a mitre line along the diagonal.
-  const smooth = Math.min(
-    Math.max(radius * 1.5, optics.bezel * 1.5),
+  const strength = lensStrength(distance, optics);
+  if (strength === 0) return [0, 0];
+  const [, nx, ny] = roundedBox(
+    px,
+    py,
     halfWidth,
-    halfHeight
+    halfHeight,
+    spreadRadius(radius, halfWidth, halfHeight, optics)
   );
-  let [, nx, ny] = roundedBox(px, py, halfWidth, halfHeight, smooth);
-  const centre = Math.hypot(px, py);
-  if (optics.lean > 0 && centre > 1e-3) {
-    nx += (optics.lean * px) / centre;
-    ny += (optics.lean * py) / centre;
-    const length = Math.hypot(nx, ny);
-    if (length > 1e-3) {
-      nx /= length;
-      ny /= length;
-    }
-  }
   return [-strength * nx, -strength * ny];
+}
+
+/** The corner radius of the rounder outline the sampling direction is normal to. */
+export function spreadRadius(
+  radius: number,
+  halfWidth: number,
+  halfHeight: number,
+  optics: Pick<LensOptics, 'cornerSpread'>
+): number {
+  return Math.min(radius * optics.cornerSpread, halfWidth, halfHeight);
 }
 
 /** The feDisplacementMap `scale` that turns a map encoded for `depth` back into px. */
@@ -144,17 +189,33 @@ export interface LensMap {
 
 /**
  * The displacement map of `shape`: red carries the x offset and green the y
- * offset of each pixel, both as 128 + 127 * offset / depth.
+ * offset of each pixel, both as 128 + 127 * offset / depth. With `pad` the
+ * map reaches that many px past the shape on every side, where it bends
+ * nothing: for a layer that is larger than the glass it draws.
  */
-export function lensMap(shape: LensShape, optics: LensOptics): LensMap {
-  const width = Math.max(1, Math.round(shape.width));
-  const height = Math.max(1, Math.round(shape.height));
-  const sized: LensShape = { ...shape, width, height };
+export function lensMap(
+  shape: LensShape,
+  optics: LensOptics,
+  pad = 0
+): LensMap {
+  const inner: LensShape = {
+    ...shape,
+    width: Math.max(1, Math.round(shape.width)),
+    height: Math.max(1, Math.round(shape.height)),
+  };
+  const margin = Math.max(0, Math.round(pad));
+  const width = inner.width + 2 * margin;
+  const height = inner.height + 2 * margin;
   const data = new Uint8ClampedArray(width * height * 4);
   const depth = Math.max(optics.depth, 1e-3);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      const [dx, dy] = lensOffset(x + 0.5, y + 0.5, sized, optics);
+      const [dx, dy] = lensOffset(
+        x - margin + 0.5,
+        y - margin + 0.5,
+        inner,
+        optics
+      );
       const i = (y * width + x) * 4;
       data[i] = 128 + Math.round((127 * dx) / depth);
       data[i + 1] = 128 + Math.round((127 * dy) / depth);
@@ -165,25 +226,44 @@ export function lensMap(shape: LensShape, optics: LensOptics): LensMap {
   return { width, height, data, scale: lensScale(depth) };
 }
 
-/** The lens of a glass type before it is fitted to a shape. */
-export const GLASS_OPTICS: LensOptics = { bezel: 16, depth: 40, lean: 0.3 };
+/**
+ * The lens of clear glass before it is fitted to a shape. On iOS a 300x180 pt
+ * card samples 52 pt inside its outline a sixth of a pt in, 40 pt at 1 pt,
+ * 20 pt at 5 pt, 8 pt at 10 pt and nothing from 19 pt on. A 44 pt pill bends
+ * 0.48 times as much over a rim of 14.7 pt.
+ */
+export const GLASS_OPTICS: LensOptics = {
+  bezel: 19,
+  depth: 60.6,
+  falloff: 1.72,
+  edge: 1.49,
+  bezelShare: 1 / 3,
+  fullSize: 92.4,
+  cornerSpread: 1.55,
+};
 
 /**
- * `optics` made to fit `shape`: the rim never reaches past the middle of the
- * shape, and a pixel never samples from beyond the opposite edge.
+ * `optics` made to fit `shape`: a small shape has a narrower rim and bends
+ * less, and no pixel samples from beyond the opposite edge.
  */
-export function fitOptics(shape: LensShape, optics: LensOptics): LensOptics {
-  const half = Math.min(shape.width, shape.height) / 2;
+export function fitOptics(
+  shape: Pick<LensShape, 'width' | 'height'>,
+  optics: LensOptics
+): LensOptics {
+  const side = Math.max(Math.min(shape.width, shape.height), 0);
+  const share = clamp(optics.bezelShare, 0, 0.5);
+  const scale = optics.fullSize > 0 ? Math.min(side / optics.fullSize, 1) : 1;
   return {
-    bezel: clamp(optics.bezel, 0, half),
-    depth: clamp(optics.depth, 0, Math.max(half * 2 - 1, 0)),
-    lean: clamp(optics.lean, 0, 1),
+    ...optics,
+    bezel: clamp(optics.bezel, 0, side * share),
+    depth: clamp(optics.depth * scale, 0, Math.max(side - 1, 0)),
   };
 }
 
 /** A stable key for a shape and its optics, for caches and filter ids. */
-export function lensKey(shape: LensShape, optics: LensOptics): string {
+export function lensKey(shape: LensShape, optics: LensOptics, pad = 0): string {
   return [
+    Math.max(0, Math.round(pad)),
     Math.round(shape.width),
     Math.round(shape.height),
     ...fitRadii(shape.width, shape.height, shape.radii).map(
@@ -191,6 +271,10 @@ export function lensKey(shape: LensShape, optics: LensOptics): string {
     ),
     optics.bezel,
     optics.depth,
-    optics.lean,
-  ].join('_');
+    optics.falloff,
+    optics.edge,
+    optics.cornerSpread,
+  ]
+    .map((value) => Math.round(value * 1000) / 1000)
+    .join('_');
 }

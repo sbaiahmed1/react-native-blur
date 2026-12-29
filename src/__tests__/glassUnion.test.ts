@@ -25,7 +25,7 @@ import type {
   UnionPiece,
 } from '../glassUnion';
 
-const OPTICS: LensOptics = GLASS_LOOKS.clear.optics;
+const OPTICS: LensOptics = GLASS_LOOKS.clear.light.optics;
 
 const circle = (x: number, y: number, size: number): UnionPiece => ({
   x,
@@ -282,7 +282,13 @@ describe('unionField', () => {
         Math.hypot(field.offsetX[i]!, field.offsetY[i]!)
       ).toBeLessThanOrEqual(field.depth + 1e-3);
     }
-    expect(field.depth).toBe(40);
+    // The depth of the largest piece: a smaller one bends less.
+    expect(field.depth).toBe(
+      fitOptics({ width: 76, height: 76 }, OPTICS).depth
+    );
+    expect(field.depth).toBeGreaterThan(
+      fitOptics({ width: 30, height: 30 }, OPTICS).depth
+    );
   });
 
   it('agrees with lensOffset between the cell centres of a coarser grid', () => {
@@ -607,24 +613,27 @@ describe('parseShadows and parseColor', () => {
     expect(parseColor('rgb(50%, 20, 30)')).toBeNull();
   });
 
-  it.each(Object.entries(GLASS_LOOKS))(
-    'reads the whole rim light and shadow of the %s glass',
-    (_type, look) => {
-      for (const [css, inset] of [
-        [look.rim, true],
-        [look.shadow, false],
-      ] as const) {
-        const shadows = parseShadows(css);
-        // One entry per comma outside brackets.
-        const entries = css.replace(/\([^)]*\)/g, '').split(',').length;
-        expect(shadows).toHaveLength(entries);
-        for (const shadow of shadows) {
-          expect(shadow.inset).toBe(inset);
-          expect(parseColor(shadow.color)).not.toBeNull();
-        }
+  it.each(
+    Object.entries(GLASS_LOOKS).flatMap(([type, schemes]) =>
+      Object.entries(schemes).map(
+        ([scheme, look]) => [`${type} ${scheme}`, look] as const
+      )
+    )
+  )('reads the whole rim light and shadow of the %s glass', (_name, look) => {
+    for (const [css, inset] of [
+      [look.rim, true],
+      [look.shadow, false],
+    ] as const) {
+      const shadows = parseShadows(css);
+      // One entry per comma outside brackets.
+      const entries = css.replace(/\([^)]*\)/g, '').split(',').length;
+      expect(shadows).toHaveLength(entries);
+      for (const shadow of shadows) {
+        expect(shadow.inset).toBe(inset);
+        expect(parseColor(shadow.color)).not.toBeNull();
       }
     }
-  );
+  });
 });
 
 describe('unionLight', () => {

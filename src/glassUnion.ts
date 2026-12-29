@@ -7,11 +7,13 @@
  * distance to that one outline.
  */
 import {
+  LENS_OVERHANG,
   fitOptics,
   fitRadii,
-  lensProfile,
   lensScale,
+  lensStrength,
   roundedBox,
+  spreadRadius,
 } from './glassLens';
 import type { LensMap, LensOptics, LensRadii } from './glassLens';
 
@@ -168,9 +170,8 @@ interface Prepared {
   radii: [number, number, number, number];
   /** The radius of the rounder outline the lens direction is read from, per corner. */
   smooth: [number, number, number, number];
-  bezel: number;
-  depth: number;
-  lean: number;
+  /** The piece's lens, fitted to it. */
+  optics: LensOptics;
   tint: UnionColor | null;
 }
 
@@ -193,15 +194,9 @@ function prepare(piece: UnionPiece): Prepared {
     radii,
     // As lensOffset does for one piece: a rounder outline for the direction.
     smooth: radii.map((radius) =>
-      Math.min(
-        Math.max(radius * 1.5, optics.bezel * 1.5),
-        halfWidth,
-        halfHeight
-      )
+      spreadRadius(radius, halfWidth, halfHeight, optics)
     ) as [number, number, number, number],
-    bezel: optics.bezel,
-    depth: optics.depth,
-    lean: optics.lean,
+    optics,
     tint,
   };
 }
@@ -477,7 +472,7 @@ export function unionField(
   const fillet = radius > 0 ? radius : 0;
   const depth = unionDepth(pieces);
   let rim = 0;
-  for (const piece of prepared) rim = Math.max(rim, piece.bezel);
+  for (const piece of prepared) rim = Math.max(rim, piece.optics.bezel);
   const cusps = allCusps(prepared, fillet);
   const boxed = new Float64Array(count);
   const outward = new Float64Array(2);
@@ -615,7 +610,7 @@ export function unionField(
       }
       distance[index] = merged;
       if (!lens) continue;
-      const bends = merged <= 0 && -merged < rim;
+      const bends = merged <= LENS_OVERHANG && -merged < rim;
       const coloured = tint !== null && merged < 2 * cell;
       if (!bends && !coloured) continue;
 
@@ -628,28 +623,18 @@ export function unionField(
           tint![index * 4 + 2] = colour[2] * colour[3];
           tint![index * 4 + 3] = colour[3];
         }
-        if (!bends || !(piece.bezel > 0) || -merged >= piece.bezel) continue;
         // As lensOffset bends the backdrop under one piece.
+        const strength = bends ? lensStrength(merged, piece.optics) : 0;
+        if (strength === 0) continue;
         const px = x - piece.cx;
         const py = y - piece.cy;
-        let [, nx, ny] = roundedBox(
+        const [, nx, ny] = roundedBox(
           px,
           py,
           piece.halfWidth,
           piece.halfHeight,
           piece.smooth[corner(px, py)]
         );
-        const centre = Math.hypot(px, py);
-        if (piece.lean > 0 && centre > 1e-3) {
-          nx += (piece.lean * px) / centre;
-          ny += (piece.lean * py) / centre;
-          const length = Math.hypot(nx, ny);
-          if (length > 1e-3) {
-            nx /= length;
-            ny /= length;
-          }
-        }
-        const strength = lensProfile(-merged / piece.bezel) * piece.depth;
         offsetX[index] = -strength * nx;
         offsetY[index] = -strength * ny;
         continue;
@@ -693,7 +678,8 @@ export function unionField(
         tint![index * 4 + 2] = blue;
         tint![index * 4 + 3] = alpha;
       }
-      const bezel = one.bezel + (two.bezel - one.bezel) * share;
+      const bezel =
+        one.optics.bezel + (two.optics.bezel - one.optics.bezel) * share;
       if (
         !cusp ||
         !bends ||
@@ -714,8 +700,11 @@ export function unionField(
         nx = nx * pull + ((other.x - x) / second) * (1 - pull);
         ny = ny * pull + ((other.y - y) / second) * (1 - pull);
       }
-      const reach = one.depth + (two.depth - one.depth) * share;
-      const strength = lensProfile(-merged / bezel) * reach;
+      const strength = lensStrength(merged, {
+        ...one.optics,
+        bezel,
+        depth: one.optics.depth + (two.optics.depth - one.optics.depth) * share,
+      });
       offsetX[index] = -strength * nx;
       offsetY[index] = -strength * ny;
     }

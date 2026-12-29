@@ -1,4 +1,6 @@
 import {
+  GLASS_OPTICS,
+  LENS_OVERHANG,
   fitOptics,
   fitRadii,
   lensKey,
@@ -6,11 +8,22 @@ import {
   lensOffset,
   lensProfile,
   lensScale,
+  lensStrength,
+  spreadRadius,
 } from '../glassLens';
 import type { LensOptics, LensShape } from '../glassLens';
 
 const shape: LensShape = { width: 200, height: 100, radii: [30, 30, 30, 30] };
-const straight: LensOptics = { bezel: 16, depth: 40, lean: 0 };
+// A lens that fits `shape` as it is, with the direction along the outline's own normal.
+const straight: LensOptics = {
+  bezel: 16,
+  depth: 40,
+  falloff: 1.72,
+  edge: 1.49,
+  bezelShare: 0.5,
+  fullSize: 0,
+  cornerSpread: 1,
+};
 
 describe('fitRadii', () => {
   it('keeps radii that fit', () => {
@@ -29,22 +42,76 @@ describe('fitRadii', () => {
 
 describe('lensProfile', () => {
   it('is full at the outer edge and nothing where the flat glass starts', () => {
-    expect(lensProfile(0)).toBe(1);
-    expect(lensProfile(1)).toBe(0);
+    expect(lensProfile(0, straight)).toBe(1);
+    expect(lensProfile(1, straight)).toBe(0);
   });
 
   it('falls all the way across the rim', () => {
-    let previous = lensProfile(0);
+    let previous = lensProfile(0, straight);
     for (let t = 0.1; t <= 1.0001; t += 0.1) {
-      const value = lensProfile(t);
+      const value = lensProfile(t, straight);
       expect(value).toBeLessThan(previous);
       previous = value;
     }
   });
 
   it('clamps outside the rim', () => {
-    expect(lensProfile(-1)).toBe(1);
-    expect(lensProfile(2)).toBe(0);
+    expect(lensProfile(-1, straight)).toBe(1);
+    expect(lensProfile(2, straight)).toBe(0);
+  });
+
+  it('drops fastest just inside the outline', () => {
+    const first = lensProfile(0, straight) - lensProfile(0.05, straight);
+    const later = lensProfile(0.5, straight) - lensProfile(0.55, straight);
+    expect(first).toBeGreaterThan(4 * later);
+    // Without the edge term the fall is a plain power.
+    expect(lensProfile(0.5, { falloff: 2, edge: 0 })).toBeCloseTo(0.25, 10);
+  });
+
+  it('is the rim iOS draws on a large shape', () => {
+    // Where a rim pixel of a 300x180 pt card samples from on iOS 27.3, as the
+    // offset in pt at a depth in pt.
+    const measured: Array<[number, number]> = [
+      [0.17, 52.2],
+      [0.5, 46.7],
+      [1.17, 39.8],
+      [2.17, 33.0],
+      [4.17, 23.3],
+      [6.17, 16.7],
+      [8.17, 11.6],
+      [10.17, 7.7],
+      [12.17, 4.8],
+      [14.17, 2.6],
+      [16.17, 1.1],
+      [18.17, 0.2],
+    ];
+    for (const [depth, offset] of measured) {
+      const model =
+        GLASS_OPTICS.depth *
+        lensProfile(depth / GLASS_OPTICS.bezel, GLASS_OPTICS);
+      expect(Math.abs(model - offset)).toBeLessThan(0.5);
+    }
+  });
+});
+
+describe('lensStrength', () => {
+  it('is the profile across the rim times the depth', () => {
+    expect(lensStrength(0, straight)).toBe(40);
+    expect(lensStrength(-4, straight)).toBeCloseTo(
+      40 * lensProfile(0.25, straight),
+      10
+    );
+    expect(lensStrength(-16, straight)).toBe(0);
+    expect(lensStrength(-50, straight)).toBe(0);
+  });
+
+  it('keeps the offset of the outline a little way past it', () => {
+    expect(lensStrength(LENS_OVERHANG, straight)).toBe(40);
+    expect(lensStrength(LENS_OVERHANG + 0.01, straight)).toBe(0);
+  });
+
+  it('is nothing for a lens with no rim', () => {
+    expect(lensStrength(-1, { ...straight, bezel: 0 })).toBe(0);
   });
 });
 
@@ -81,8 +148,14 @@ describe('lensOffset', () => {
     expect(dx).toBeCloseTo(dy, 5);
   });
 
-  it('does nothing outside the rounded corner', () => {
+  it('does nothing away from the rounded corner', () => {
     expect(lensOffset(1, 1, shape, straight)).toEqual([0, 0]);
+  });
+
+  it('keeps bending just past the outline, for the pixels a browser blends with', () => {
+    // The corner arc passes 30 * (sqrt(2) - 1) px from the corner of the box.
+    const [dx, dy] = lensOffset(8.5, 8.5, shape, straight);
+    expect(Math.hypot(dx, dy)).toBeCloseTo(40, 6);
   });
 
   it('is mirror symmetric', () => {
@@ -92,17 +165,30 @@ describe('lensOffset', () => {
     expect(by).toBeCloseTo(-ay, 6);
   });
 
-  it('leans toward the centre of the shape when asked to', () => {
-    // The sample direction turns toward the centre and keeps its length.
-    const toCentre = (dx: number, dy: number) => {
-      const length = Math.hypot(dx, dy);
-      const centre = Math.hypot(98, 20);
-      return (dx / length) * (98 / centre) + (dy / length) * (20 / centre);
-    };
-    const flat = lensOffset(2, 30, shape, straight);
-    const leaning = lensOffset(2, 30, shape, { ...straight, lean: 0.5 });
-    expect(toCentre(...leaning)).toBeGreaterThan(toCentre(...flat));
-    expect(Math.hypot(...leaning)).toBeCloseTo(Math.hypot(...flat), 4);
+  it('turns toward the diagonal in a corner when the direction follows a rounder outline', () => {
+    // 15 degrees into the top left arc, 8 px inside the outline.
+    const angle = (15 * Math.PI) / 180;
+    const x = 30 - 22 * Math.cos(angle);
+    const y = 30 - 22 * Math.sin(angle);
+    const own = lensOffset(x, y, shape, straight);
+    const rounder = lensOffset(x, y, shape, {
+      ...straight,
+      cornerSpread: 1.55,
+    });
+    const turn = (dx: number, dy: number) => Math.atan2(dy, dx);
+    expect(turn(...own)).toBeCloseTo(angle, 6);
+    expect(turn(...rounder)).toBeGreaterThan(turn(...own) + 0.1);
+    expect(turn(...rounder)).toBeLessThan(Math.PI / 4);
+    // Only the direction changes.
+    expect(Math.hypot(...rounder)).toBeCloseTo(Math.hypot(...own), 6);
+  });
+
+  it('keeps the mitre of a square corner', () => {
+    const square: LensShape = { width: 200, height: 100, radii: [0, 0, 0, 0] };
+    const optics = { ...straight, cornerSpread: 1.55 };
+    // Either side of the diagonal the sample comes straight from the nearer edge.
+    expect(lensOffset(4, 6, square, optics)[1]).toBeCloseTo(0, 6);
+    expect(lensOffset(6, 4, square, optics)[0]).toBeCloseTo(0, 6);
   });
 
   it('is straight along the edge normal in the middle of a side', () => {
@@ -159,6 +245,26 @@ describe('lensMap', () => {
     expect(lensScale(40)).toBeCloseTo(80.31, 2);
   });
 
+  it('reaches past the shape by its padding, bending nothing out there', () => {
+    const padded = lensMap(shape, straight, 10);
+    expect([padded.width, padded.height]).toEqual([220, 120]);
+    // The corner of the padded map is far from the glass.
+    expect([padded.data[0], padded.data[1]]).toEqual([128, 128]);
+    // A pixel of the glass is where it was, moved by the padding.
+    for (const [x, y] of [
+      [0, 50],
+      [100, 2],
+      [12, 12],
+    ] as Array<[number, number]>) {
+      const from = (y * 200 + x) * 4;
+      const to = ((y + 10) * 220 + x + 10) * 4;
+      expect([padded.data[to], padded.data[to + 1]]).toEqual([
+        map.data[from],
+        map.data[from + 1],
+      ]);
+    }
+  });
+
   it('never has less than one pixel', () => {
     const tiny = lensMap(
       { width: 0.2, height: 0.2, radii: [0, 0, 0, 0] },
@@ -168,17 +274,56 @@ describe('lensMap', () => {
   });
 });
 
+describe('spreadRadius', () => {
+  it('is the corner radius times the spread, as far as the shape has room', () => {
+    expect(spreadRadius(20, 100, 50, { cornerSpread: 1.5 })).toBe(30);
+    expect(spreadRadius(40, 100, 50, { cornerSpread: 1.5 })).toBe(50);
+    expect(spreadRadius(0, 100, 50, { cornerSpread: 1.5 })).toBe(0);
+  });
+});
+
 describe('fitOptics', () => {
   it('keeps the rim out of the far half of a small shape', () => {
     const small: LensShape = { width: 24, height: 24, radii: [12, 12, 12, 12] };
-    const fitted = fitOptics(small, { bezel: 16, depth: 40, lean: 0.3 });
+    const fitted = fitOptics(small, straight);
     expect(fitted.bezel).toBe(12);
     expect(fitted.depth).toBe(23);
-    expect(fitted.lean).toBe(0.3);
   });
 
   it('leaves optics that fit as they are', () => {
     expect(fitOptics(shape, straight)).toEqual(straight);
+  });
+
+  it('gives a small shape a narrower rim and a shallower lens, as iOS does', () => {
+    // Measured on iOS 27.3: the rim is a third of the smaller side up to
+    // 19 pt, and the depth grows with the smaller side up to 92 pt.
+    const fit = (width: number, height: number) =>
+      fitOptics({ width, height }, GLASS_OPTICS);
+    expect(fit(300, 180).bezel).toBe(19);
+    expect(fit(300, 180).depth).toBe(GLASS_OPTICS.depth);
+    expect(fit(300, 100).depth).toBe(GLASS_OPTICS.depth);
+    expect(fit(300, 44).bezel).toBeCloseTo(44 / 3, 10);
+    expect(fit(44, 300).bezel).toBeCloseTo(44 / 3, 10);
+    // 24.6 pt at a sixth of a pt inside a 44 pt pill, 36.2 pt inside a 64 pt one.
+    const edge = (side: number) => {
+      const fitted = fit(300, side);
+      return lensStrength(-1 / 6, fitted);
+    };
+    expect(Math.abs(edge(44) - 24.6)).toBeLessThan(0.6);
+    expect(Math.abs(edge(64) - 36.2)).toBeLessThan(0.6);
+    expect(Math.abs(edge(80) - 45.3)).toBeLessThan(0.6);
+  });
+
+  it('keeps every other value', () => {
+    const fitted = fitOptics({ width: 30, height: 30 }, GLASS_OPTICS);
+    expect(fitted.falloff).toBe(GLASS_OPTICS.falloff);
+    expect(fitted.edge).toBe(GLASS_OPTICS.edge);
+    expect(fitted.cornerSpread).toBe(GLASS_OPTICS.cornerSpread);
+  });
+
+  it('gives a shape with no size no lens', () => {
+    const fitted = fitOptics({ width: 0, height: 40 }, GLASS_OPTICS);
+    expect([fitted.bezel, fitted.depth]).toEqual([0, 0]);
   });
 });
 
@@ -196,6 +341,10 @@ describe('lensKey', () => {
       key
     );
     expect(lensKey(shape, { ...straight, depth: 20 })).not.toBe(key);
+    expect(lensKey(shape, { ...straight, falloff: 2 })).not.toBe(key);
+    expect(lensKey(shape, { ...straight, edge: 0 })).not.toBe(key);
+    expect(lensKey(shape, { ...straight, cornerSpread: 1.5 })).not.toBe(key);
+    expect(lensKey(shape, straight, 8)).not.toBe(key);
   });
 
   it('reads radii as CSS fits them', () => {
