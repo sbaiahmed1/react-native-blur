@@ -134,6 +134,11 @@
       "why": "This is the one check in the brief that I cannot run. Your physical devices are off limits to me and emulators do not give honest frame times."
     },
     {
+      "title": "Is 23 KB more in the web bundle acceptable",
+      "ask": "Say whether the size is fine, or which part should load only when used.",
+      "why": "The web bundle grew from 3.8 KB to 26.6 KB gzipped. An app that never renders glass pays it too unless its bundler drops unused exports. Splitting the Safari and Firefox route into its own chunk would need a dynamic import, which not every Metro web setup handles."
+    },
+    {
       "title": "Is the copy route acceptable in Safari and Firefox",
       "ask": "Say whether you accept its limits, or want a prop to turn it off per view.",
       "why": "The glass keeps a hidden, inert copy of the content behind it. End-to-end tests that search by text will find that text twice. A blur view behind glass is not copied in Safari. Glass over 260,000 square px falls back to the 7.0.0 blur."
@@ -188,6 +193,11 @@
       "what": "Firefox scroll, three glass views",
       "value": "8.5 ms",
       "how": "Headless Firefox 162 at 120 Hz, against 8.4 ms with no glass. Glass cards that scroll with their content are slower: 15 to 19 ms."
+    },
+    {
+      "what": "Size of the package's web bundle",
+      "value": "26.6 KB",
+      "how": "Minified and gzipped, without React. It was 3.8 KB in 7.0.0. Roughly 4 KB is the lens, 9 KB is merging and 10 KB is the copy route for Safari and Firefox."
     }
   ],
   "images": [
