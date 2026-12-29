@@ -429,6 +429,14 @@ function pictureFor(source: MirrorElement, job: CloneJob): MirrorElement {
 
 const SCROLLS = new Set(['auto', 'scroll', 'overlay']);
 
+/** The numbers of a computed `matrix()` or `matrix3d()`: 6, 16, or none for anything else. */
+export function matrixValues(transform: string): number[] {
+  const inside = /^matrix(?:3d)?\(([^)]*)\)$/.exec(transform.trim());
+  if (!inside) return [];
+  const values = inside[1]!.split(',').map(Number);
+  return values.every(Number.isFinite) ? values : [];
+}
+
 /**
  * A computed transform as its 2D matrix, or null for none. WebKit reports a
  * 3D transform that leaves the plane alone, such as translateZ(0), as a 2D
@@ -437,7 +445,7 @@ const SCROLLS = new Set(['auto', 'scroll', 'overlay']);
  */
 export function flatTransform(transform: string | undefined): string | null {
   if (!transform || transform === 'none') return null;
-  const m = (transform.match(/-?[\d.]+(?:e-?\d+)?/g) ?? []).map(Number);
+  const m = matrixValues(transform);
   if (m.length === 16) {
     return `matrix(${[m[0], m[1], m[4], m[5], m[12], m[13]].join(', ')})`;
   }

@@ -47,6 +47,7 @@ import {
   grown,
   holdSize,
   layoutSize,
+  matrixValues,
   reconcile,
   syncAttribute,
   syncControl,
@@ -218,8 +219,8 @@ function layoutCorner(
     return [rect.left, rect.top];
   }
   let [a, b, c, d, e, f] = [1, 0, 0, 1, 0, 0];
-  const values = numbers(transform);
-  if (transform.startsWith('matrix3d') && values.length === 16) {
+  const values = matrixValues(transform);
+  if (values.length === 16) {
     [a, b, c, d, e, f] = [
       values[0]!,
       values[1]!,
@@ -228,7 +229,7 @@ function layoutCorner(
       values[12]!,
       values[13]!,
     ];
-  } else if (transform.startsWith('matrix') && values.length === 6) {
+  } else if (values.length === 6) {
     [a, b, c, d, e, f] = values as [
       number,
       number,
