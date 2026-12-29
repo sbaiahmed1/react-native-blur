@@ -37,7 +37,7 @@ export const blurViewProps: PropRow[] = [
   },
   {
     name: 'reducedTransparencyFallbackColor',
-    type: 'string',
+    type: 'ColorValue',
     default: "'#FFFFFF'",
     platform: ['iOS'],
     description: 'Sets the color shown in place of the blur when the "Reduce Transparency" accessibility setting is on. It is not shown when `blurAmount` is 0.',

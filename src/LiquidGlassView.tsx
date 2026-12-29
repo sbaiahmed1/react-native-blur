@@ -23,7 +23,7 @@ export interface LiquidGlassViewProps extends ViewProps {
    * like '#FFFFFF' or color names. On platforms without native glass it also
    * drives the tint of the BlurView/web fallback overlay
    *
-   * @default 'clear'
+   * @default 'transparent'
    *
    * @platform iOS 26+, Android 13+ (fallback tint everywhere)
    */
@@ -60,7 +60,7 @@ export interface LiquidGlassViewProps extends ViewProps {
    *
    * @platform iOS
    */
-  reducedTransparencyFallbackColor?: string;
+  reducedTransparencyFallbackColor?: ColorValue;
 
   /**
    * @description Whether the glass view should be interactive. On Android this
@@ -98,6 +98,13 @@ export interface LiquidGlassViewProps extends ViewProps {
 }
 
 /**
+ * Ref to the underlying native liquid glass view, or to the BlurView native view on the fallback path.
+ */
+export type LiquidGlassViewRef = React.ComponentRef<
+  typeof ReactNativeLiquidGlassView
+>;
+
+/**
  * A Liquid Glass view component that provides liquid glass effects.
  *
  * On iOS 26+ this uses the UIKit UIGlassEffect API. On Android 13+ it renders
@@ -128,15 +135,8 @@ export interface LiquidGlassViewProps extends ViewProps {
  * </LiquidGlassView>
  * ```
  *
- * @platform ios, android
+ * @platform iOS, Android
  */
-/**
- * Ref to the underlying native liquid glass view, or to the BlurView native view on the fallback path.
- */
-export type LiquidGlassViewRef = React.ComponentRef<
-  typeof ReactNativeLiquidGlassView
->;
-
 const LiquidGlassViewComponent = forwardRef<
   LiquidGlassViewRef,
   LiquidGlassViewProps

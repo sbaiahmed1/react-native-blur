@@ -3,7 +3,7 @@ import type { PropRow } from './types';
 export const liquidGlassViewProps: PropRow[] = [
   {
     name: 'glassType',
-    type: "GlassType ('clear' | 'regular')",
+    type: 'GlassType',
     default: "'clear'",
     platform: ['iOS 26+', 'Android 13+'],
     description: 'Sets the kind of glass: `clear` or `regular`.',
@@ -45,7 +45,7 @@ export const liquidGlassViewProps: PropRow[] = [
   },
   {
     name: 'reducedTransparencyFallbackColor',
-    type: 'string',
+    type: 'ColorValue',
     default: "'#FFFFFF'",
     platform: ['iOS'],
     description: 'Sets the color shown instead of the glass when Reduce Transparency is on, also in the blur fallback before iOS 26.',

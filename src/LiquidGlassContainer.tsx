@@ -9,10 +9,17 @@ export interface LiquidGlassContainerProps extends ViewProps {
    *
    * @default 0
    *
-   * @platform iOS
+   * @platform iOS 26+
    */
   spacing?: number;
 }
+
+/**
+ * Ref to the underlying native glass container, or to the plain View on the fallback path.
+ */
+export type LiquidGlassContainerRef = React.ComponentRef<
+  typeof ReactNativeLiquidGlassContainer
+>;
 
 /**
  * LiquidGlassContainer component
@@ -22,7 +29,7 @@ export interface LiquidGlassContainerProps extends ViewProps {
  *
  * Platform: iOS only (iOS 26+)
  *
- * @platform ios
+ * @platform iOS 26+
  *
  * @example
  * ```tsx
@@ -31,13 +38,6 @@ export interface LiquidGlassContainerProps extends ViewProps {
  * </LiquidGlassContainer>
  * ```
  */
-/**
- * Ref to the underlying native glass container, or to the plain View on the fallback path.
- */
-export type LiquidGlassContainerRef = React.ComponentRef<
-  typeof ReactNativeLiquidGlassContainer
->;
-
 const LiquidGlassContainerComponent = forwardRef<
   LiquidGlassContainerRef,
   LiquidGlassContainerProps
