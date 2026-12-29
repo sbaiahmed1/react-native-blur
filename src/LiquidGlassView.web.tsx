@@ -141,31 +141,36 @@ const LiquidGlassViewComponent = forwardRef<
       };
     }, [lens, merged, look, pressed, isInteractive]);
 
+    const glass = (
+      <View
+        ref={setRef}
+        style={[styles.container, hostStyle, style]}
+        {...props}
+      >
+        {/* The backdrop behind the content, then the tint and the rim light,
+            and children on top: sibling paint order handles the stacking. The
+            three layers keep their places so children never remount when the
+            lens takes over from the fallback. */}
+        {merged ? null : (
+          <GlassBackdrop
+            route={route}
+            look={look}
+            scheme={scheme}
+            filterId={filterId}
+            radii={radii}
+          />
+        )}
+        {tintStyle ? <View style={tintStyle} /> : null}
+        {rimStyle ? <View style={rimStyle} /> : null}
+        {children}
+      </View>
+    );
+    // The layers of a merged shape go just under the view, outside it, so
+    // its own clipping does not cut them.
     return (
       <>
         {group.layers}
-        <View
-          ref={setRef}
-          style={[styles.container, hostStyle, style]}
-          {...props}
-        >
-          {/* The backdrop behind the content, then the tint and the rim light,
-              and children on top: sibling paint order handles the stacking. The
-              three layers keep their places so children never remount when the
-              lens takes over from the fallback. */}
-          {merged ? null : (
-            <GlassBackdrop
-              route={route}
-              look={look}
-              scheme={scheme}
-              filterId={filterId}
-              radii={radii}
-            />
-          )}
-          {tintStyle ? <View style={tintStyle} /> : null}
-          {rimStyle ? <View style={rimStyle} /> : null}
-          {children}
-        </View>
+        {glass}
       </>
     );
   }

@@ -60,7 +60,7 @@ const IMAGE_PIXELS = 1_500_000;
  * frame: a large one gets coarser cells and softer edges until it stops.
  */
 const HURRIED_CELLS = 40_000;
-const HURRIED_PIXELS = 100_000;
+const HURRIED_PIXELS = 64_000;
 /** How far the blur of the glass thins out from the edge of its layer, in standard deviations. */
 const BLUR_REACH = 2.5;
 /** Frames without a change after which a shape drawn in a hurry is drawn again in full. */

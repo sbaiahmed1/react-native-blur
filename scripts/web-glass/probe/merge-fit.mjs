@@ -2,7 +2,8 @@
 // captures of two circles side by side (scene ids merge2-spacing<N>-grid).
 // The outline of each group is read off the capture as the first and last
 // pixel of every column that differs from the bare backdrop, and compared
-// with the outline a rule gives, as a root mean square distance in pt.
+// with the outline a rule gives: as a root mean square distance in pt, and
+// by whether the rule joins the same groups with a bridge as iOS does.
 //
 // Usage: node probe/merge-fit.mjs <folder with the captures and bare-grid.png>
 import { PNG } from 'pngjs';
@@ -109,20 +110,31 @@ for (const file of fs.readdirSync(folder)) {
 }
 cases.sort((a, b) => a.spacing - b.spacing || a.gap - b.gap);
 
+/** Whether the glass is one piece across the middle of the gap. */
+const bridged = (half) => half > 1.5;
+
 function score(rule) {
   let total = 0;
+  const wrong = [];
   for (const c of cases) {
     let sum = 0;
     for (const column of c.columns) sum += (rule(column.x, c) - column.half) ** 2;
     total += sum / c.columns.length;
+    const middle = c.columns.filter((column) => Math.abs(column.x - c.middle) < 0.6);
+    const onIos = bridged(Math.min(...middle.map((column) => column.half)));
+    // The rule's outline is grown by EDGE as the capture's is, so compare it bare.
+    const onRule = rule(c.middle, c) - EDGE > 0;
+    if (onIos !== onRule) wrong.push(`s${c.spacing}/g${c.gap}`);
   }
-  return Math.sqrt(total / cases.length).toFixed(2);
+  const rms = Math.sqrt(total / cases.length).toFixed(2);
+  const bridges = wrong.length ? `wrong for ${wrong.join(' ')}` : 'as iOS';
+  return `${rms}   ${bridges}`;
 }
 
 console.log(`${cases.length} groups: ${cases.map((c) => `s${c.spacing}/g${c.gap}`).join(' ')}`);
-console.log('rule                         rms distance, pt');
+console.log('rule                         rms, pt  bridges');
 console.log('no merging                  ', score((x, c) => closed(x, c.middle, c.apart, c.radius, 0)));
-for (const share of [0.3, 0.34, 0.36, 0.38, 0.4, 0.42, 0.46, 0.5]) {
+for (const share of [0.3, 0.33, 0.34, 0.35, 0.36, 0.38, 0.4, 0.42, 0.46, 0.5]) {
   console.log(
     `disc of ${share.toFixed(2)} x spacing     `,
     score((x, c) => closed(x, c.middle, c.apart, c.radius, share * c.spacing))

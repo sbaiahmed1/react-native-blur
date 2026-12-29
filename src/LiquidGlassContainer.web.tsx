@@ -16,8 +16,8 @@ export type LiquidGlassContainerRef = React.ComponentRef<typeof View>;
  * inside that come close flow into one shape, as iOS 26's
  * UIGlassContainerEffect joins them: one outline, one lens, one rim light and
  * one shadow, following the views when they move. Two views start to reach
- * for each other at about three quarters of `spacing`, and with `spacing` 0
- * nothing merges. Glass views of different `glassType` do not merge with each
+ * for each other at about 0.7 of `spacing`, and with `spacing` 0 nothing
+ * merges. Glass views of different `glassType` do not merge with each
  * other, and neither do views on two sides of something that clips or fades
  * its content.
  *
