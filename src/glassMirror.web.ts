@@ -172,6 +172,20 @@ interface Pin {
   y: number;
   width: number;
   height: number;
+  /** How much larger a layer draws than the box it sits in. 1 when left out. */
+  scale?: number;
+}
+
+/**
+ * How much larger than its layout an element is drawn, from every `scale`
+ * above it and its own: the width of its rect over the width the layout gave
+ * it. 1 where that cannot be told.
+ */
+function scaleOf(element: MirrorElement, width: number): number {
+  const laid = element.offsetWidth;
+  if (typeof laid !== 'number' || !(laid > 0) || !(width > 0)) return 1;
+  const scale = width / laid;
+  return Math.abs(scale - 1) < 0.0005 ? 1 : scale;
 }
 
 /** A copy of a child of an ancestor, held where its original is. */
@@ -189,6 +203,8 @@ interface Layer {
   roots: Root[];
   pin: Pin | null;
   decor: string;
+  /** Whether the ancestor's background is solid, which is where the chain of ancestors stops. */
+  solid: boolean | null;
 }
 
 const styleOf = (element: MirrorElement): ComputedStyle =>
@@ -199,7 +215,8 @@ const samePin = (a: Pin | null, b: Pin): boolean =>
   Math.abs(a.x - b.x) < 0.02 &&
   Math.abs(a.y - b.y) < 0.02 &&
   Math.abs(a.width - b.width) < 0.02 &&
-  Math.abs(a.height - b.height) < 0.02;
+  Math.abs(a.height - b.height) < 0.02 &&
+  Math.abs((a.scale ?? 1) - (b.scale ?? 1)) < 0.0002;
 
 const px = (value: number): string => `${Number(value.toFixed(3))}px`;
 
@@ -284,7 +301,12 @@ function placeRoot(node: MirrorElement, pin: Pin): void {
 
 function placeLayer(node: MirrorElement, pin: Pin): void {
   const style = node.style;
-  style.setProperty('transform', `translate(${px(pin.x)}, ${px(pin.y)})`);
+  const scale = pin.scale ?? 1;
+  const grow = scale === 1 ? '' : ` scale(${Number(scale.toFixed(5))})`;
+  style.setProperty(
+    'transform',
+    `translate(${px(pin.x)}, ${px(pin.y)})${grow}`
+  );
   style.setProperty('width', px(pin.width));
   style.setProperty('height', px(pin.height));
 }
@@ -449,6 +471,9 @@ class Mirror {
   fault: string | null = null;
   private shrink = 1;
   private failures = 0;
+  /** A style or class changed since the page last went quiet, and when the copies were last pruned for it. */
+  private restyled = false;
+  private restyledAt = 0;
   /** Where each original that scrolls was at its last scroll event. */
   private scrolls = new WeakMap<
     object,
@@ -524,7 +549,7 @@ class Mirror {
     this.sizes?.disconnect();
     this.sizes = null;
     this.watchedTargets = [];
-    this.stage?.parentNode?.removeChild(this.stage);
+    this.sweep();
     this.stage = null;
     this.backing = null;
     this.backingColor = '';
@@ -542,6 +567,25 @@ class Mirror {
     this.drift = 0;
     this.stale = true;
     this.setState(state, report);
+  }
+
+  /**
+   * Takes every stage out of the host. A rebuild that fails before its new
+   * stage is in the page leaves the old one there, which `this.stage` no
+   * longer names.
+   */
+  private sweep(): void {
+    let node = this.host.firstChild;
+    while (node) {
+      const next = node.nextSibling;
+      if (
+        node.nodeType === ELEMENT_NODE &&
+        (node as MirrorElement).getAttribute(MIRROR_ATTRIBUTE) !== null
+      ) {
+        this.host.removeChild(node);
+      }
+      node = next;
+    }
   }
 
   private setState(state: MirrorState, report = true): void {
@@ -571,6 +615,12 @@ class Mirror {
   /** Whether anything is still due after the page went quiet. */
   unsettled(): boolean {
     if (!this.inSight || !this.stage || !this.scanBox) return false;
+    if (this.restyled) {
+      this.restyled = false;
+      this.stale = true;
+      this.rescan = true;
+      return true;
+    }
     const moved =
       !!this.lastGlass &&
       (Math.abs(this.lastGlass.left - this.scanBox.left) >= 1 ||
@@ -660,10 +710,28 @@ class Mirror {
     this.rescan = true;
   }
 
+  /**
+   * A style or a class changed on something the mirror shows or could show.
+   * The copies are found and pruned again: at once for the first change, at
+   * most four times a second while changes keep coming, and once more when
+   * the page goes quiet.
+   */
+  private restyle(): void {
+    const now = clock();
+    if (!this.restyled || now - this.restyledAt > 250) {
+      this.restyledAt = now;
+      this.stale = true;
+      this.rescan = true;
+    }
+    this.restyled = true;
+  }
+
   private onMutations = (records: MirrorMutation[]): void => {
     const { copies, stubs } = this.job;
     for (const record of records) {
       const target = record.target;
+      // The mirror's own copies sit under the ancestors it watches.
+      if (this.host.contains(target)) continue;
       if (record.type === 'characterData') {
         const copy = copies.get(target);
         if (copy) copy.data = target.data;
@@ -679,12 +747,23 @@ class Mirror {
         }
         const copy = copies.get(element) as MirrorElement | undefined;
         const name = record.attributeName;
+        const restyled = name === 'style' || name === 'class';
         if (!copy) {
-          this.touchWhole(element);
+          // A sibling of the way to the glass that was hidden, or elsewhere,
+          // may be behind the glass now.
+          const parent = element.parentNode;
+          if (restyled && parent && this.layerOf.has(parent)) {
+            this.restyle();
+          } else this.touchWhole(element);
         } else if (name && syncAttribute(element, copy, name)) {
-          // The copied style replaced what the mirror keeps in it, and a
-          // new class may ask for something else.
-          if (name === 'style' || name === 'class') this.hold(element, copy);
+          if (restyled) {
+            // The copied style replaced what the mirror keeps in it, and a
+            // new class may ask for something else. Either may also show,
+            // hide, move or resize the original, which no measurement of the
+            // copies has seen yet.
+            this.hold(element, copy);
+            this.restyle();
+          }
         }
         continue;
       }
@@ -755,11 +834,16 @@ class Mirror {
           })
         : null;
     this.sizes?.observe(this.anchor);
+    const top = this.layers[this.layers.length - 1];
     for (const layer of this.layers) {
       this.observer.observe(layer.source, {
         childList: true,
         attributes: true,
         attributeFilter: ['class', 'style'],
+        // Under the outermost ancestor every class and style is watched: a
+        // child of an ancestor that was hidden is no copy yet, and a change
+        // of its style is the only news that it now shows behind the glass.
+        subtree: layer === top,
       });
       this.sizes?.observe(layer.source);
       for (const root of layer.roots) {
@@ -938,6 +1022,19 @@ class Mirror {
     this.sampled = next;
   }
 
+  /**
+   * Whether the mirror shows something that changes with no word to the page:
+   * a canvas, which script may draw on at any time, or a video that plays.
+   */
+  painting(): boolean {
+    if (!this.inSight || !this.stage) return false;
+    return this.pictures.some(
+      ([source]) =>
+        source.tagName.toUpperCase() !== 'VIDEO' ||
+        (source as { paused?: boolean }).paused === false
+    );
+  }
+
   /** Whether any copy is following an animation. */
   following(): boolean {
     return this.sampled.size > 0;
@@ -1047,7 +1144,6 @@ class Mirror {
   /** Starts over with a fresh stage and one layer per ancestor. */
   private rebuild(chain: ChainLink[], writes: MirrorWrite[]): void {
     const document = page.document!;
-    const old = this.stage;
     const stage = document.createElement('div');
     stage.setAttribute(MIRROR_ATTRIBUTE, '');
     stage.setAttribute('aria-hidden', 'true');
@@ -1067,6 +1163,7 @@ class Mirror {
         roots: [],
         pin: null,
         decor: '',
+        solid: null,
       };
     });
     this.layerOf.clear();
@@ -1087,7 +1184,7 @@ class Mirror {
     if (top) stage.appendChild(top.node);
     const host = this.host;
     writes.push(() => {
-      old?.parentNode?.removeChild(old);
+      this.sweep();
       host.appendChild(stage);
     });
   }
@@ -1110,6 +1207,16 @@ class Mirror {
       if (layer.decor && !this.dirtyDecor.has(layer)) continue;
       const decor = readDecor(layer.source);
       const key = decor.map(([name, value]) => `${name}:${value}`).join(';');
+      // The chain of ancestors stops at the first solid one that covers the
+      // glass. When a background turns solid or stops being so, the chain
+      // may end elsewhere: look again on the next pass.
+      const background = decor.find(([name]) => name === 'background-color');
+      const solid = alphaOf(background?.[1]) >= 0.999;
+      if (layer.solid !== null && layer.solid !== solid) {
+        this.stale = true;
+        wake();
+      }
+      layer.solid = solid;
       if (key === layer.decor) continue;
       layer.decor = key;
       const node = layer.node;
@@ -1122,6 +1229,11 @@ class Mirror {
 
   /** Measures where every layer and copy belongs, and moves the ones that are elsewhere. */
   private pin(glass: Box, writes: MirrorWrite[]): void {
+    // An ancestor with a `scale` draws everything in it larger or smaller,
+    // the glass and this mirror included. Each layer is given the scale of
+    // its ancestor over that of the box it sits in, and everything in a
+    // layer is placed in that ancestor's own px, so nothing is scaled twice.
+    let parentScale = scaleOf(this.anchor, glass.right - glass.left);
     let originLeft = glass.left;
     let originTop = glass.top;
     for (let index = this.layers.length - 1; index >= 0; index--) {
@@ -1129,11 +1241,13 @@ class Mirror {
       const source = layer.source;
       const rect = source.getBoundingClientRect();
       const size = layoutSize(source);
+      const scale = scaleOf(source, rect.width);
       const pin: Pin = {
-        x: rect.left - originLeft,
-        y: rect.top - originTop,
+        x: (rect.left - originLeft) / parentScale,
+        y: (rect.top - originTop) / parentScale,
         width: size.width,
         height: size.height,
+        scale: scale / parentScale,
       };
       if (!samePin(layer.pin, pin)) {
         layer.pin = pin;
@@ -1141,15 +1255,22 @@ class Mirror {
         writes.push(() => placeLayer(node, pin));
       }
       // Children are placed from the inside of the ancestor's border.
-      originLeft = rect.left + (source.clientLeft || 0);
-      originTop = rect.top + (source.clientTop || 0);
+      originLeft = rect.left + (source.clientLeft || 0) * scale;
+      originTop = rect.top + (source.clientTop || 0) * scale;
+      parentScale = scale;
       for (const root of layer.roots) {
         const box = root.source.getBoundingClientRect();
         const held = layoutSize(root.source);
-        const [left, top] = layoutCorner(box, held, styleOf(root.source));
+        const local: MirrorRect = {
+          left: (box.left - originLeft) / scale,
+          top: (box.top - originTop) / scale,
+          width: box.width / scale,
+          height: box.height / scale,
+        };
+        const [left, top] = layoutCorner(local, held, styleOf(root.source));
         const place: Pin = {
-          x: left - originLeft,
-          y: top - originTop,
+          x: left,
+          y: top,
           width: held.width,
           height: held.height,
         };
@@ -1216,6 +1337,14 @@ function runPass(): void {
         quietAt = Math.max(quietAt, now + 100);
         break;
       }
+    }
+  }
+  // So does a canvas or a playing video behind a glass: its copy is a
+  // picture, and only a pass takes a new one.
+  for (const mirror of mirrors) {
+    if (mirror.painting()) {
+      quietAt = Math.max(quietAt, now + 100);
+      break;
     }
   }
   if (now < quietAt) {

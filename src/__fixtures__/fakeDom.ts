@@ -92,11 +92,13 @@ export class FakeElement implements MirrorElement {
   get clientHeight(): number {
     return this.box.height;
   }
+  /** The size the layout gave the element, where a scale makes its rect differ. */
+  laid: { width: number; height: number } | null = null;
   get offsetWidth(): number {
-    return this.box.width;
+    return this.laid ? this.laid.width : this.box.width;
   }
   get offsetHeight(): number {
-    return this.box.height;
+    return this.laid ? this.laid.height : this.box.height;
   }
   get firstChild(): MirrorNode | null {
     return this.children[0] ?? null;
