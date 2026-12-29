@@ -57,6 +57,8 @@ Glass merged by a `LiquidGlassContainer` is one mirror for the whole shape, mask
 | Three chips of 110 by 44 pt | 8 of 216 | 17 ms |
 | Two cards of 160 by 200 pt | 15 of 213 | 17 ms |
 
+The shape's shadow is cut out along the glass in pixels, on the canvas that holds the rim light, and the coarser shadow canvas around it is clipped to outside the box of the glass with a `clip-path`. A mask with the outline taken out of it (`mask-composite: exclude` over a full layer) would be simpler, but Safari drew the full layer at the size of the outline's box on a canvas added after the page had loaded, which left the shadow as a dark rectangle.
+
 When a shape forms or falls apart its mirror is new, and for about two frames the glass is blurred but not bent. In headless Firefox 162 the same slides ran at a median of 8.3 ms a frame.
 
 ## Running the browsers on this Mac

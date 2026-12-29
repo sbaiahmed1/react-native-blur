@@ -492,6 +492,32 @@ describe('unionLight', () => {
     expect(alpha(20)).toBe(0);
   });
 
+  it('draws the shadow next to the glass when it is given one', () => {
+    // A hard band 6 px wide around the outline.
+    const cast = [
+      { x: 0, y: 0, blur: 0, spread: 6, color: [0, 0, 0, 1] as const },
+    ];
+    const pieces = [disc, circle(60, 0, 52)];
+    const box = unionExtent(pieces);
+    const near = unionField(pieces, 0, growBox(box, 2));
+    const far = unionField(pieces, 0, growBox(box, 20, 2), 2, false);
+    const without = unionLight(near, box, 1, []);
+    const light = unionLight(near, box, 1, [], { field: far, shadows: cast });
+    // In the gap, 2.9 px from the first circle: in the band.
+    expect(pixel(light, 54, 30)).toEqual([0, 0, 0, 255]);
+    expect(pixel(without, 54, 30)[3]).toBe(0);
+    // In the corner of the box, far from both circles: past the band.
+    expect(pixel(light, 56, 0)[3]).toBe(0);
+    // The shadow image has the band at the same place.
+    const image = unionShadow(far, growBox(box, 20, 2), cast);
+    expect(pixel(image, (54 + 20) / 2, (30 + 20) / 2)[3]).toBe(255);
+    // Under the glass there is no shadow, up to the antialiased edge.
+    expect(pixel(light, 26, 26)[3]).toBe(0);
+    expect(pixel(light, 86, 30)[3]).toBe(0);
+    expect(pixel(light, 51, 26)[3]).toBeLessThan(3);
+    expect(pixel(light, 52, 26)[3]).toBe(255);
+  });
+
   it('fills the outline with the tint under the rim light', () => {
     const tinted: UnionPiece = { ...disc, tint: [0, 122, 255, 0.5] };
     const light = unionLight(
