@@ -163,10 +163,10 @@ On 29 December 2026, Chrome 159 against the iOS 27.3 simulator, mean `glass%`:
 | Scenes | The 7.0.0 blur | The lens before the fit | The fitted glass |
 | --- | --- | --- | --- |
 | Glass, all 33 | 9.21 | 7.22 | 1.36 |
-| Container, all 8 | 5.30 | 4.88 | 1.08 |
+| Container, all 8 | 5.30 | 4.88 | 1.06 |
 | Glass, the 26 fitted | | 7.32 | 1.36 |
 | Glass, the 7 held out | | 6.84 | 1.34 |
-| Container, the 2 held out | | 4.91 | 1.13 |
+| Container, the 2 held out | | 4.91 | 1.10 |
 
 The fit itself moved little: with every measured value in place the fitted scenes of clear glass stood at 1.107 and ended at 1.092, those of regular glass in the light scheme at 1.617 and 1.614, and in the dark scheme at 1.460 and 1.440. Where it wanted a value outside what a probe measured (a wider blur every time), the measured value stayed.
 
@@ -237,6 +237,22 @@ An Apple M6 Mac, Chrome 159 and Firefox 162, the library at `f7c0c80`, `js` scro
 Every mode holds the screen's rate in every browser, at 60 Hz and at 120 Hz. In Chrome that is also so with the touch drag, with the main thread slowed 4 times, and in a 60 Hz window at the full 390×844 (p95 17.2 to 17.4 ms in every mode, GPU busy 10%, 21%, 36% and 38%). The frame times do not tell the modes apart here. The cost does: the lens takes about 1.5 times the CPU of the 7.0.0 blur in the GPU process and twice in the renderer. The traces place it on the renderer's compositor thread (0.8 ms per frame against 0.15) and on the display compositor's thread (0.75 against 0.4).
 
 Drawing the three views several times finds the limit. In headless Chrome at 60 Hz the lens holds with 4 sets and misses frames from 8 (24 views), and the blur holds with 16 sets and misses from 32. In a 120 Hz window the lens holds with 4 sets and falls to 60 frames a second at 8, where the blur still holds. Each added set costs the lens about 2 ms of CPU per frame, most of it on those two threads, and the blur about 0.7 ms. Once frames are missed the frame times show it, so they do not hide a pipeline that cannot keep up.
+
+### After the glass was fitted to iOS
+
+The fitted glass draws the lens in one displacement pass with one colour matrix behind it, where the glass before drew three passes, three matrices and two blends. Regular glass adds a blur and a mix inside the filter for its frost, on a layer that reaches 34 px past the glass, and in the dark scheme two more colour steps.
+
+Measured on 29 December 2026 with `node perf/run.mjs --browsers chrome-headless --throttle 1 --runs 3 --seconds 4 --trace-runs 1`, once for the library at `2ce7ff2` and once with the fitted glass, while other work ran on the Mac. CPU per shown frame from one trace of the touch drag, in ms:
+
+| Mode | All five threads, before | Now | Renderer compositor thread, before | Now |
+| --- | --- | --- | --- | --- |
+| The 7.0.0 blur | 3.08 | 2.99 | 0.31 | 0.32 |
+| Lens, clear | 4.77 | 2.79 | 1.68 | 0.54 |
+| Lens, regular (light scheme) | 4.74 | 4.36 | 1.65 | 0.98 |
+
+Every mode held 60 Hz in both runs (p95 16.67 ms). Clear glass now costs what the 7.0.0 blur does, and regular glass about 1.5 times that. The runs were single and the Mac was busy: between the two, the mode with no glass read 1.45 and 1.6 ms. The dark scheme, a phone and Safari were not measured.
+
+The web entry of the package, minified and gzipped without React, grew from 28.8 KB to 31.4 KB with the fitted glass.
 
 ### What these numbers do not show
 
