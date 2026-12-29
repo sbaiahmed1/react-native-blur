@@ -553,8 +553,9 @@ describe('GlassGroup', () => {
     expect(cluster.backdrop.width).toBe(112 + 2 * reach);
     // 52 px pieces are thin glass.
     expect(cluster.blur).toBe(REGULAR.blur.thin);
-    // Regular glass casts a soft shadow.
-    expect(cluster.around.width).toBeGreaterThan(cluster.layer.width + 40);
+    // Thin regular glass casts a small, soft shadow.
+    expect(cluster.around.width).toBeGreaterThan(cluster.layer.width + 20);
+    expect(cluster.around.width).toBeLessThan(cluster.layer.width + 40);
     const [filter] = filters();
     expect(filter!.children.map((child) => child.name).slice(0, 4)).toEqual([
       'feImage',
@@ -562,6 +563,18 @@ describe('GlassGroup', () => {
       'feGaussianBlur',
       'feComposite',
     ]);
+  });
+
+  it('gives thick glass the wider shadow and the blur of thick glass', async () => {
+    const { group } = mount(24);
+    const a = piece(0, 200, REGULAR);
+    const b = piece(210, 200, REGULAR);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const cluster = group.clusterOf(a.token)!;
+    expect(cluster.blur).toBe(REGULAR.blur.thick);
+    expect(cluster.around.width).toBeGreaterThan(cluster.layer.width + 80);
   });
 
   it('draws one tint on every piece through the lens filter', async () => {

@@ -27,6 +27,7 @@ import { acquireMapFilter } from './glassFilter.web';
 import type { LensFilterHandle } from './glassFilter.web';
 import { lensScale } from './glassLens';
 import type { LensShape } from './glassLens';
+import { shadowFor } from './glassLook';
 import type { GlassLook } from './glassLook';
 import type { GlassRoute } from './glassSupport.web';
 import { cssColor, sameTint } from './glassTint.web';
@@ -443,7 +444,8 @@ function lookKey(look: GlassLook): string {
       look.dispersion,
       look.blur,
       look.rim,
-      look.shadow,
+      look.hairline,
+      look.cast,
     ]);
     lookKeys.set(look, key);
   }
@@ -1240,8 +1242,12 @@ export class GlassGroup {
 
     const extent = unionExtent(pieces);
     if (extent.width < 1 || extent.height < 1) return null;
+    // The shape is as thick as its thinnest piece.
+    const side = Math.min(
+      ...pieces.map((piece) => Math.min(piece.width, piece.height))
+    );
     const rim = shadowsOf(look.rim, true);
-    const shadow = shadowsOf(look.shadow, false);
+    const shadow = shadowsOf(shadowFor(look, side), false);
     const full = detail(extent, ratio, FIELD_CELLS, IMAGE_PIXELS, 4, 1);
     const draft = detail(
       extent,
@@ -1262,10 +1268,7 @@ export class GlassGroup {
     // the shape by what that takes, and by what the frost needs to take in
     // what lies around the glass. The mirror keeps its own blur whole to the
     // edge, and every px of it is a px to copy and filter.
-    const blur = blurFor(
-      look.blur,
-      Math.min(...pieces.map((piece) => Math.min(piece.width, piece.height)))
-    );
+    const blur = blurFor(look.blur, side);
     const room =
       this.route === 'backdrop'
         ? Math.max(Math.ceil(BLUR_REACH * blur), frostReach(look.frost))

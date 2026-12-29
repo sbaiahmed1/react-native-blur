@@ -1,6 +1,6 @@
 import { fitOptics, lensMap, lensOffset } from '../glassLens';
 import type { LensOptics } from '../glassLens';
-import { GLASS_LOOKS } from '../glassLook';
+import { GLASS_LOOKS, shadowFor } from '../glassLook';
 import {
   MERGE_RADIUS,
   clusterPieces,
@@ -622,7 +622,8 @@ describe('parseShadows and parseColor', () => {
   )('reads the whole rim light and shadow of the %s glass', (_name, look) => {
     for (const [css, inset] of [
       [look.rim, true],
-      [look.shadow, false],
+      [shadowFor(look, 56), false],
+      [shadowFor(look, 300), false],
     ] as const) {
       const shadows = parseShadows(css);
       // One entry per comma outside brackets.
