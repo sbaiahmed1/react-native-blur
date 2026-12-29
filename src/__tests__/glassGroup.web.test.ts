@@ -565,6 +565,24 @@ describe('GlassGroup', () => {
     ]);
   });
 
+  it('leaves the frost and its room out on the mirror route', async () => {
+    const { group } = mount(24, 'mirror');
+    const a = piece(0, 52, REGULAR);
+    const b = piece(60, 52, REGULAR);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const cluster = group.clusterOf(a.token)!;
+    // The copy of the backdrop is blurred once, so the layer ends at the shape.
+    expect(cluster.backdrop).toEqual(cluster.layer);
+    const [filter] = filters();
+    expect(filter!.children.map((child) => child.name)).toEqual([
+      'feImage',
+      'feDisplacementMap',
+      'feColorMatrix',
+    ]);
+  });
+
   it('gives thick glass the wider shadow and the blur of thick glass', async () => {
     const { group } = mount(24);
     const a = piece(0, 200, REGULAR);

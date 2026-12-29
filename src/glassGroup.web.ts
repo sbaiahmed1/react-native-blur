@@ -1302,7 +1302,8 @@ export class GlassGroup {
       lensScale(unionDepth(pieces)),
       look.dispersion,
       {
-        frost: look.frost,
+        // A copy of the backdrop is blurred once instead (`standInBlur`).
+        frost: this.route === 'backdrop' ? look.frost : null,
         tone: look.tone,
         tint: uniform && shared ? shared.affine : null,
       }
