@@ -570,6 +570,8 @@ export class GlassGroup {
   private watchStale = true;
   private holdUntil = 0;
   private strikes = 0;
+  /** Whether an observer has measured since the last turn of the frame loop, and whether it drew. */
+  private looked: boolean | null = null;
   private queued = false;
   private mutations: DomMutationObserver | null = null;
   private resizes: DomResizeObserver | null = null;
@@ -610,7 +612,7 @@ export class GlassGroup {
           ) {
             this.watchStale = true;
           }
-          this.guarded(() => this.refresh(true));
+          this.look();
           this.wake();
         })
       : null;
@@ -618,7 +620,7 @@ export class GlassGroup {
     const Resize = dom.ResizeObserver;
     this.resizes = Resize
       ? new Resize(() => {
-          this.guarded(() => this.refresh(true));
+          this.look();
           this.wake();
         })
       : null;
@@ -635,6 +637,15 @@ export class GlassGroup {
       this.apply(new Map(), new Set());
       this.release();
     };
+  }
+
+  /**
+   * Measures and draws now, for a change the page has just told of. The next
+   * turn of the frame loop then has nothing left to measure.
+   */
+  private look(): void {
+    const drawn = this.guarded(() => this.refresh(true)) === true;
+    this.looked = this.looked === true || drawn;
   }
 
   private unwatch(): void {
@@ -738,8 +749,11 @@ export class GlassGroup {
       groups.delete(this);
       return false;
     }
+    // What an observer measured since the last turn is not measured again.
+    const looked = this.looked;
+    this.looked = null;
     const drawn = this.guarded(() => {
-      if (this.refresh(true)) return true;
+      if (looked ?? this.refresh(true)) return true;
       if (this.still + 1 === REFINE_FRAMES && this.hasDrafts()) {
         // The pieces have stopped: draw what was hurried again in full.
         this.signature = [];

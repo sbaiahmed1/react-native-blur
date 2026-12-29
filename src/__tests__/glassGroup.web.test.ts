@@ -649,6 +649,28 @@ describe('GlassGroup', () => {
     expect(measured.mock.calls.length).toBe(before);
   });
 
+  it('measures once a frame while the page writes styles on every frame', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    frame(2);
+    const measured = jest.spyOn(b.element, 'getBoundingClientRect');
+    for (let step = 1; step <= 5; step++) {
+      // The page's own animation step, then the group's turn of the frame.
+      b.element.rect = { ...b.element.rect, left: 60 - step };
+      mutate();
+      frame();
+    }
+    expect(group.clusterOf(a.token)!.layer.width).toBe(107);
+    expect(measured).toHaveBeenCalledTimes(5);
+    // With the writes over, the turns of the frame loop measure again.
+    frame();
+    expect(measured).toHaveBeenCalledTimes(6);
+  });
+
   it('wakes for a write to the page, a change of size, an event and a scroll', async () => {
     const { group } = mount(24);
     const a = piece(0);
