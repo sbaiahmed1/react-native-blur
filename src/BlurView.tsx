@@ -83,6 +83,8 @@ export interface BlurViewProps extends ViewProps {
    * @description Whether the blur view should ignore safe area insets
    *
    * @default true
+   *
+   * @platform iOS
    */
   ignoreSafeArea?: boolean;
 

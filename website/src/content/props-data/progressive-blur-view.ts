@@ -24,7 +24,7 @@ export const progressiveBlurViewProps: PropRow[] = [
   },
   {
     name: 'direction',
-    type: "'blurredTopClearBottom' | 'blurredBottomClearTop' | 'blurredCenterClearTopAndBottom' | 'blurredLeftToClearRight' | 'blurredRightToClearLeft' | 'blurredTopAndBottomClearCenter'",
+    type: 'ProgressiveBlurDirection',
     default: "'blurredTopClearBottom'",
     description: 'Sets which edge is blurred and which is clear.',
   },
@@ -37,7 +37,7 @@ export const progressiveBlurViewProps: PropRow[] = [
   },
   {
     name: 'fadeCurve',
-    type: "'easeIn' | 'smooth'",
+    type: 'ProgressiveBlurFadeCurve',
     default: "'easeIn'",
     description:
       "Sets how the blur strength changes across the fade. `'easeIn'` stays light for most of the fade and gets strong close to the fully blurred part. `'smooth'` starts and ends gently and is at half strength in the middle, so a short fade or a small `blurAmount` still looks soft. Android 11 and earlier apply it to the tint only.",
@@ -51,7 +51,7 @@ export const progressiveBlurViewProps: PropRow[] = [
   },
   {
     name: 'reducedTransparencyFallbackColor',
-    type: 'string',
+    type: 'ColorValue',
     default: "'#FFFFFF'",
     platform: ['iOS'],
     description: 'Sets the color shown in place of the blur when the "Reduce Transparency" accessibility setting is on. It is not shown when `blurAmount` is 0.',

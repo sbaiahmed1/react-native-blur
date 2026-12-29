@@ -26,7 +26,7 @@ const LiquidGlassViewComponent = forwardRef<
 >(
   (
     {
-      glassTintColor = 'clear',
+      glassTintColor = 'transparent',
       glassOpacity = 1.0,
       style,
       children,

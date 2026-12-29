@@ -33,7 +33,7 @@ export interface BlurSwitchProps extends ViewProps {
   /**
    * @description The intensity of the blur effect (0-100)
    *
-   * @platform android
+   * @platform Android
    *
    * @default 10
    */
@@ -52,7 +52,7 @@ export interface BlurSwitchProps extends ViewProps {
   /**
    * @description The color of the switch thumb
    *
-   * @platform ios
+   * @platform iOS, Web
    * @default '#FFFFFF'
    */
   thumbColor?: ColorValue;
