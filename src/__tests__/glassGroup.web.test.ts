@@ -259,7 +259,10 @@ describe('GlassGroup', () => {
     expect(cluster.around.width).toBeGreaterThan(cluster.layer.width + 40);
     expect(cluster.mask).toMatch(/^url\(data:image\/png/);
     // Two pixels per px on this screen.
-    expect(cluster.light.width).toBe(224);
+    // The light image goes a margin past the layer, where the shadow's two
+    // parts fade into each other.
+    expect(cluster.lit).toEqual({ x: -8, y: -8, width: 128, height: 68 });
+    expect(cluster.light.width).toBe(256);
     expect(filters().map((filter) => filter.id)).toEqual([cluster.filterId]);
   });
 
@@ -479,18 +482,18 @@ describe('GlassGroup', () => {
     await settle();
     // Drawn at rest: two pixels per px.
     const rest = group.clusterOf(a.token)!;
-    expect(rest.light.width).toBe(rest.layer.width * 2);
+    expect(rest.light.width).toBe(rest.lit.width * 2);
 
     b.element.rect = { ...b.element.rect, left: 306 };
     frame();
     const moving = group.clusterOf(a.token)!;
-    expect(moving.light.width).toBe(moving.layer.width);
+    expect(moving.light.width).toBe(moving.lit.width);
 
     frame(3);
     const stopped = group.clusterOf(a.token)!;
     expect(stopped).not.toBe(moving);
     expect(stopped.layer).toEqual(moving.layer);
-    expect(stopped.light.width).toBe(stopped.layer.width * 2);
+    expect(stopped.light.width).toBe(stopped.lit.width * 2);
   });
 
   it('drops every shape and filter when the container goes', async () => {

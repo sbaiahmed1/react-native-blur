@@ -25,6 +25,7 @@ import type { GlassLook } from './glassLook';
 import type { GlassRoute } from './glassSupport.web';
 import { warnOnce } from './warnOnce';
 import {
+  CAST_MARGIN,
   MERGE_RADIUS,
   clusterPieces,
   growBox,
@@ -39,8 +40,8 @@ import {
   unionLight,
   unionMap,
   unionMask,
+  unionCast,
   unionShade,
-  unionShadow,
 } from './glassUnion';
 import type {
   UnionBox,
@@ -100,11 +101,13 @@ export interface GlassCluster {
   layer: UnionBox;
   /** The outline of the shape as a CSS mask image, the size of `layer`. */
   mask: string;
-  /** The tints, the rim light and the shadow next to the glass, drawn over `layer`. */
+  /** The tints, the rim light and the shadow next to the glass, drawn over `lit`. */
   light: UnionImage;
+  /** Where `light` goes: `layer`, and a margin where the two parts of the shadow fade into each other. */
+  lit: UnionBox;
   /** Where the rest of the shadow is: `layer` and the room around it. */
   around: UnionBox;
-  /** The shadow, stretched over `around`. Only the part outside `layer` is to show. */
+  /** The coarse part of the shadow, stretched over `around` under `light`. */
   shadow: UnionImage;
 }
 
@@ -126,7 +129,12 @@ interface Built extends GlassCluster {
   shiftX: number;
   shiftY: number;
   /** The boxes before they are moved there. */
-  local: { backdrop: UnionBox; layer: UnionBox; around: UnionBox };
+  local: {
+    backdrop: UnionBox;
+    layer: UnionBox;
+    lit: UnionBox;
+    around: UnionBox;
+  };
 }
 
 /**
@@ -140,6 +148,13 @@ function deviceRatio(): number {
   const ratio = dom.devicePixelRatio;
   return ratio && Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
 }
+
+/** What a shape without a shadow shows for one. */
+const EMPTY_IMAGE: UnionImage = {
+  width: 1,
+  height: 1,
+  data: new Uint8ClampedArray(4),
+};
 
 const moved = (box: UnionBox, x: number, y: number): UnionBox => ({
   ...box,
@@ -651,12 +666,7 @@ export class GlassGroup {
     const base = container.getBoundingClientRect();
     const scale = scaleOf(container, base);
     const ratio = pixelRatio();
-    // A browser draws a box on whole device pixels, and so moves a view that
-    // is between two of them in jumps of one. The glass is put on the same
-    // pixels, or it would drift under its view and be drawn smeared.
     const device = deviceRatio();
-    const onDevice = (value: number): number =>
-      Math.round(value * device) / device;
     if (this.scopesStale) {
       for (const piece of this.pieces.values()) {
         piece.scope = scopeOf(piece.element, container);
@@ -681,8 +691,8 @@ export class GlassGroup {
       const own = scaleOf(element, rect);
       const item: Measured = {
         piece,
-        x: onDevice(rect.left + element.clientLeft * own),
-        y: onDevice(rect.top + element.clientTop * own),
+        x: rect.left + element.clientLeft * own,
+        y: rect.top + element.clientTop * own,
         width: rect.width - (element.offsetWidth - element.clientWidth) * own,
         height:
           rect.height - (element.offsetHeight - element.clientHeight) * own,
@@ -740,6 +750,7 @@ export class GlassGroup {
           members,
           fillet,
           ratio,
+          device,
           this.clusters.get(anchor),
           hurried
         );
@@ -757,6 +768,7 @@ export class GlassGroup {
     members: Measured[],
     fillet: number,
     ratio: number,
+    device: number,
     previous: Built | undefined,
     hurried: boolean
   ): Built | null {
@@ -770,12 +782,18 @@ export class GlassGroup {
     const left = frameOfOrigin.left + origin.clientLeft * scale;
     const top = frameOfOrigin.top + origin.clientTop * scale;
     const look = members[0]!.piece.look;
+    // A browser draws a box on whole device pixels of the space it is laid
+    // out in, and so does every box of the layers. The pieces are put on those
+    // pixels too: boxes that were each rounded on their own would come apart
+    // by a pixel, which shows as a seam between the shadow and the glass.
+    const onDevice = (value: number): number =>
+      Math.round(value * device) / device;
     const placed = members.map((member): UnionPiece => {
       const colour = member.piece.tint ? cssColor(member.piece.tint) : null;
       const strength = colour ? colour[3] * member.piece.tintStrength : 0;
       return {
-        x: (member.x - left) / scale + origin.scrollLeft,
-        y: (member.y - top) / scale + origin.scrollTop,
+        x: onDevice((member.x - left) / scale + origin.scrollLeft),
+        y: onDevice((member.y - top) / scale + origin.scrollTop),
         width: fine(member.width / scale),
         height: fine(member.height / scale),
         radii: member.radii.map((radius) => radius / scale) as [
@@ -830,6 +848,7 @@ export class GlassGroup {
         shiftY,
         backdrop: moved(previous.local.backdrop, shiftX, shiftY),
         layer: moved(previous.local.layer, shiftX, shiftY),
+        lit: moved(previous.local.lit, shiftX, shiftY),
         around: moved(previous.local.around, shiftX, shiftY),
       };
     }
@@ -850,8 +869,12 @@ export class GlassGroup {
     const room =
       this.route === 'backdrop' ? Math.ceil(BLUR_REACH * look.blur) : 0;
     const backdrop = growBox(layer, room, cell);
+    // The shadow is soft: one coarse image around the box of the glass, and
+    // next to the glass a fine part drawn with the rim light.
     const far = Math.max(cell, SHADOW_CELL);
-    const around = growBox(layer, shadowReach(shadow), far);
+    const margin = shadow.length > 0 ? CAST_MARGIN * far : 0;
+    const lit = growBox(layer, margin, cell);
+    const around = growBox(layer, Math.max(shadowReach(shadow), margin), far);
     // The lens, the outline and the rim light need every cell of the shape,
     // and a little past it for a light that is moved off the edge.
     let near: UnionField | null = null;
@@ -881,13 +904,14 @@ export class GlassGroup {
         filter.release();
         return null;
       }
-      // The shadow is soft: one coarse image around the box of the glass, and
-      // the part inside that box drawn with the rim light, cut along the glass.
-      const shade = unionShade(pieces, shadow, far);
+      const cast =
+        margin > 0
+          ? unionCast(unionShade(pieces, shadow, far), around, far, layer)
+          : undefined;
       drawn = {
         mask: `url(${mask})`,
-        light: unionLight(shape(), layer, sharp, rim, shade),
-        shadow: unionShadow(shade, around, far),
+        light: unionLight(shape(), layer, sharp, rim, cast),
+        shadow: cast ? cast.image : EMPTY_IMAGE,
       };
       images.set(key, drawn);
       if (images.size > IMAGE_CACHE_SIZE) {
@@ -904,9 +928,10 @@ export class GlassGroup {
       filterId: filter.id,
       shiftX,
       shiftY,
-      local: { backdrop, layer, around },
+      local: { backdrop, layer, lit, around },
       backdrop: moved(backdrop, shiftX, shiftY),
       layer: moved(layer, shiftX, shiftY),
+      lit: moved(lit, shiftX, shiftY),
       around: moved(around, shiftX, shiftY),
       ...drawn,
     };
