@@ -147,6 +147,45 @@ export function roundedBox(
   return qx > qy ? [distance, sx, 0] : [distance, 0, sy];
 }
 
+// Which way each corner lies from the centre: top left, top right, bottom
+// right, bottom left.
+const SIGN_X = [-1, 1, 1, -1] as const;
+const SIGN_Y = [-1, -1, 1, 1] as const;
+
+/**
+ * Signed distance to a box with four corner radii, centred on the origin,
+ * negative inside. A radius can be more than half a side, as on a tab that is
+ * rounded on top only: its arc then runs past the middle of the box, so the
+ * corner a point is in is not the quarter it is in. A point is in a corner
+ * when it is further out than the centre of that corner's arc both ways, and
+ * the distance is the largest of the bounds it meets: the four edges and the
+ * arc of every corner it is in. With radii up to half a side this is the
+ * distance `roundedBox` gives. A merged shape measures its views the same
+ * way (`cornerDistance` in glassUnion.ts), and its map of one view alone is
+ * this lens byte for byte.
+ */
+export function boxDistance(
+  px: number,
+  py: number,
+  halfWidth: number,
+  halfHeight: number,
+  radii: readonly [number, number, number, number]
+): number {
+  const beyondX = Math.abs(px) - halfWidth;
+  const beyondY = Math.abs(py) - halfHeight;
+  let most = beyondX > beyondY ? beyondX : beyondY;
+  for (let k = 0; k < 4; k++) {
+    const radius = radii[k]!;
+    const dx = px * SIGN_X[k]! - (halfWidth - radius);
+    const dy = py * SIGN_Y[k]! - (halfHeight - radius);
+    if (dx > 0 && dy > 0) {
+      const away = Math.sqrt(dx * dx + dy * dy);
+      if (away - radius >= most) most = away - radius;
+    }
+  }
+  return most;
+}
+
 /**
  * Where the pixel at (x, y) of the glass samples the backdrop from, as an
  * offset in px: [0, 0] in the flat middle and away from the shape, up to
@@ -166,7 +205,7 @@ export function lensOffset(
   const radii = fitRadii(shape.width, shape.height, shape.radii);
   const radius =
     px < 0 ? (py < 0 ? radii[0] : radii[3]) : py < 0 ? radii[1] : radii[2];
-  const [distance] = roundedBox(px, py, halfWidth, halfHeight, radius);
+  const distance = boxDistance(px, py, halfWidth, halfHeight, radii);
   const strength = lensStrength(distance, optics);
   if (strength === 0) return [0, 0];
   const [, nx, ny] = roundedBox(
