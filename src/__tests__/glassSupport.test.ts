@@ -118,6 +118,47 @@ describe('glassRoute', () => {
     expect(glassRoute()).toBe('backdrop');
   });
 
+  it('asks again when a page that laid nothing out is shown', () => {
+    // A frame that is not displayed, or a body held back while the page loads.
+    browser(SAFARI, ['layout']);
+    const page = globals.document as {
+      body: object;
+      createElement: () => { getBoundingClientRect: () => object };
+    };
+    let fire = (): void => {};
+    const watched: unknown[] = [];
+    let stopped = 0;
+    Object.defineProperty(globals, 'ResizeObserver', {
+      value: function ResizeObserver(callback: () => void) {
+        fire = callback;
+        return {
+          observe: (target: unknown) => watched.push(target),
+          disconnect: () => {
+            stopped += 1;
+          },
+        };
+      },
+      configurable: true,
+      writable: true,
+    });
+    expect(glassRoute()).toBe('none');
+    expect(watched).toEqual([page.body]);
+    // Something got a size, and the page still lays nothing out.
+    fire();
+    expect(glassRoute()).toBe('none');
+    expect(stopped).toBe(0);
+    // Now it is shown.
+    const hidden = page.createElement;
+    page.createElement = () => ({
+      ...hidden(),
+      getBoundingClientRect: () => ({ left: 0, top: 0, width: 8, height: 8 }),
+    });
+    fire();
+    expect(glassRoute()).toBe('mirror');
+    expect(isLiquidGlassAvailable()).toBe(true);
+    expect(stopped).toBe(1);
+  });
+
   it('asks again once there is a body to measure in', () => {
     browser(SAFARI, ['body']);
     expect(glassRoute()).toBe('none');
