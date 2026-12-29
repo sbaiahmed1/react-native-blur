@@ -66,6 +66,20 @@ export interface GlassBackdropProps {
    * Without it the image is stretched over the layer.
    */
   maskBox?: GlassMaskBox;
+  /**
+   * How far in px the layer its caller made already reaches past the glass
+   * on every side, as the layer of a merged shape does. On the `mirror`
+   * route that room does not count toward the largest glass a copy is made
+   * for. A layer that reaches out by `pad` says so by itself.
+   */
+  room?: number;
+  /**
+   * How see-through the layer is, from 0 to 1, for glass drawn next to a
+   * view that fades and not inside it. It is set on the layer that shows the
+   * backdrop: an element above it with an opacity would cut the layer off
+   * from the backdrop it reads.
+   */
+  opacity?: number;
 }
 
 /** A box inside the backdrop layer, in px. */
@@ -196,6 +210,8 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
   radii,
   mask,
   maskBox,
+  room = 0,
+  opacity = 1,
 }: LayerProps) {
   const anchorRef = useRef<React.ComponentRef<typeof View>>(null);
   const hostRef = useRef<React.ComponentRef<typeof View>>(null);
@@ -209,6 +225,8 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
   const hasBackdropFilter = useBackdropFilterSupport();
   // A layer that reaches past the glass has no corners of its own.
   const reach = filterId && mask && pad > 0 ? pad : 0;
+  // What of the layer is not glass, whoever made the layer larger.
+  const spare = reach || Math.max(room, 0);
 
   useBeforePaint(() => {
     const anchor = anchorRef.current;
@@ -216,7 +234,7 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
     if (!anchor || !host) return undefined;
     const mirror = mountMirror(anchor, host, setState);
     mirrorRef.current = mirror;
-    mirror?.setRoom(reach);
+    mirror?.setRoom(spare);
     // Copied before the first paint: glass that takes over from a merged
     // shape, or that has just come to the page, shows no unbent frame.
     mirror?.prime();
@@ -230,8 +248,8 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
     mirrorRef.current?.setShrink(shrink);
   }, [shrink]);
   useBeforePaint(() => {
-    mirrorRef.current?.setRoom(reach);
-  }, [reach]);
+    mirrorRef.current?.setRoom(spare);
+  }, [spare]);
   const live = state === 'live';
 
   const anchorStyle = useMemo(() => {
@@ -256,6 +274,7 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
         : radii,
       // The mask of a single piece of glass is for its larger layer only.
       mask && (reach || pad === 0) ? maskStyle(mask, maskBox) : null,
+      opacity < 1 ? { opacity } : null,
     ];
   }, [
     look,
@@ -269,6 +288,7 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
     pad,
     mask,
     maskBox,
+    opacity,
   ]);
 
   // The copy is drawn `shrink` times smaller and scaled back up here.
@@ -360,6 +380,8 @@ export const GlassBackdrop = memo(function GlassBackdrop({
   radii,
   mask,
   maskBox,
+  room,
+  opacity = 1,
 }: GlassBackdropProps) {
   const hasBackdropFilter = useBackdropFilterSupport();
   // A layer that reaches past the glass has no corners of its own.
@@ -391,6 +413,7 @@ export const GlassBackdrop = memo(function GlassBackdrop({
         : radii,
       // The mask of a single piece of glass is for its larger layer only.
       mask && (reach || pad === 0) ? maskStyle(mask, maskBox) : null,
+      opacity < 1 ? { opacity } : null,
     ];
   }, [
     reach,
@@ -405,6 +428,7 @@ export const GlassBackdrop = memo(function GlassBackdrop({
     radii,
     mask,
     maskBox,
+    opacity,
   ]);
   if (route === 'mirror') {
     return (
@@ -419,6 +443,8 @@ export const GlassBackdrop = memo(function GlassBackdrop({
         radii={radii}
         mask={mask}
         maskBox={maskBox}
+        room={room}
+        opacity={opacity}
       />
     );
   }

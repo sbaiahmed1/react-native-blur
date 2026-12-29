@@ -109,12 +109,30 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
   }, [cluster]);
   const css = useMemo(() => {
     if (!cluster) return null;
-    const { backdrop, layer, around, lit, fixed } = cluster;
+    const { backdrop, layer, around, lit, fixed, opacity, zIndex } = cluster;
+    // The layers are next to the pieces and not in them: what the pieces
+    // have of their own, the layers are given.
+    const own: CSSProperties = {
+      ...(zIndex === null ? null : { zIndex }),
+      ...(opacity < 1 ? { opacity } : null),
+    };
+    const left = layer.x - backdrop.x;
+    const top = layer.y - backdrop.y;
     return {
       // The two canvases overlap and fade into each other, so there is no
       // line between them to show as a seam: see `unionCast`.
-      shadow: place(around, fixed),
-      light: place(lit, fixed),
+      shadow: { ...place(around, fixed), ...own },
+      light: { ...place(lit, fixed), ...own },
+      // The least the backdrop layer reaches past the shape on any side.
+      room: Math.max(
+        Math.min(
+          left,
+          top,
+          backdrop.width - layer.width - left,
+          backdrop.height - layer.height - top
+        ),
+        0
+      ),
       backdrop: {
         // Fixed pieces have fixed layers, which stay with them while the
         // page scrolls. React Native has no such position, the browser does.
@@ -123,10 +141,12 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
         top: backdrop.y,
         width: backdrop.width,
         height: backdrop.height,
+        // The opacity goes on the layer inside: see the note below.
+        ...(zIndex === null ? null : { zIndex }),
       } as ViewStyle,
       maskBox: {
-        left: layer.x - backdrop.x,
-        top: layer.y - backdrop.y,
+        left,
+        top,
         width: layer.width,
         height: layer.height,
       },
@@ -151,6 +171,8 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
           radii={NO_RADII}
           mask={cluster.mask}
           maskBox={css.maskBox}
+          room={css.room}
+          opacity={cluster.opacity}
         />
       </View>
       {createElement('canvas', { ref: shadowRef, style: css.shadow })}

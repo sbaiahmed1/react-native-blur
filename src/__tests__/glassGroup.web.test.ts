@@ -156,11 +156,11 @@ const page = globalThis as unknown as {
 let images: FakeElement[] = [];
 
 /** What the group asked to hear of changes to the page with. */
-let observers: Array<() => void> = [];
+let observers: Array<(records?: unknown[]) => void> = [];
 
 /** Tells the group the page was written to, as a MutationObserver would. */
-const mutate = () => {
-  for (const callback of [...observers]) callback();
+const mutate = (records?: unknown[]) => {
+  for (const callback of [...observers]) callback(records);
 };
 
 /** What the group watches for writes. */
@@ -267,7 +267,7 @@ beforeEach(() => {
   observers = [];
   observed = [];
   page.MutationObserver = class {
-    constructor(private readonly callback: () => void) {}
+    constructor(private readonly callback: (records?: unknown[]) => void) {}
     observe(target: FakeElement) {
       observed.push(target);
       if (!observers.includes(this.callback)) observers.push(this.callback);
@@ -501,6 +501,109 @@ describe('GlassGroup', () => {
     const second = group.clusterOf(a.token)!;
     expect(second).not.toBe(first);
     expect(second.layer.width).toBe(108);
+  });
+
+  it('leaves alone what a mirror writes into its own copy', async () => {
+    const { group, changes } = mount(24, 'mirror');
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    const first = group.clusterOf(a.token)!;
+    changes.mockClear();
+    const reads = jest.spyOn(a.element, 'getBoundingClientRect');
+
+    // The copy a glass keeps of the page, and a node of text inside it.
+    const stage = new FakeElement();
+    stage.setAttribute('data-rnblur-mirror', '');
+    a.element.appendChild(stage);
+    const copied = stage.appendChild(new FakeElement());
+    const text = { nodeType: 3, parentNode: copied };
+    b.element.rect = { ...b.element.rect, left: 56 };
+    mutate([
+      { type: 'attributes', target: copied },
+      { type: 'childList', target: stage },
+      { type: 'characterData', target: text },
+    ]);
+    // Nothing was measured: the pieces were not looked at.
+    expect(reads).not.toHaveBeenCalled();
+    expect(group.clusterOf(a.token)).toBe(first);
+    expect(changes).not.toHaveBeenCalled();
+
+    // One write outside the copy among them is followed as before.
+    mutate([
+      { type: 'attributes', target: copied },
+      { type: 'attributes', target: b.element },
+    ]);
+    expect(group.clusterOf(a.token)!.layer.width).toBe(108);
+    reads.mockRestore();
+  });
+
+  it('gives the layers the opacity of the pieces, and keeps apart pieces that differ in it', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    const opacity = new Map<FakeElement, string>([[a.element, '0.5']]);
+    page.getComputedStyle = (node: FakeElement) => ({
+      opacity: opacity.get(node) ?? '1',
+      zIndex: '0',
+    });
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    // They are close enough to merge, and one of them is fading.
+    const faded = group.clusterOf(a.token)!;
+    expect(faded.opacity).toBe(0.5);
+    expect(faded.layer.width).toBe(52);
+    expect(group.clusterOf(b.token)!.opacity).toBe(1);
+
+    // A fade that goes on redraws nothing: the same images, another opacity.
+    opacity.set(a.element, '0.25');
+    mutate();
+    const fainter = group.clusterOf(a.token)!;
+    expect(fainter.opacity).toBe(0.25);
+    expect(fainter.light).toBe(faded.light);
+    expect(fainter.filterId).toBe(faded.filterId);
+
+    // Once both are as see-through as each other they are one shape again.
+    opacity.set(b.element, '0.25');
+    mutate();
+    const both = group.clusterOf(a.token)!;
+    expect(both.opacity).toBe(0.25);
+    expect(both.layer.width).toBe(112);
+    expect(group.clusterOf(b.token)).toBeNull();
+  });
+
+  it('gives the layers the lowest z-index of the pieces', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    const zIndex = new Map<FakeElement, string>([
+      [a.element, '5'],
+      [b.element, '2'],
+    ]);
+    page.getComputedStyle = (node: FakeElement) => ({
+      opacity: '1',
+      zIndex: zIndex.get(node) ?? 'auto',
+    });
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    // Under both pieces, and over whatever both are raised over.
+    const first = group.clusterOf(a.token)!;
+    expect(first.zIndex).toBe(2);
+
+    zIndex.set(b.element, '7');
+    mutate();
+    const raised = group.clusterOf(a.token)!;
+    expect(raised.zIndex).toBe(5);
+    expect(raised.light).toBe(first.light);
+
+    // Pieces that are not stacked leave their layers as they are.
+    zIndex.clear();
+    mutate();
+    expect(group.clusterOf(a.token)!.zIndex).toBeNull();
   });
 
   it('hands the layers to the next piece when the first one leaves', async () => {

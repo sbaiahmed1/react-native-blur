@@ -119,6 +119,13 @@ export interface DomResizeObserver {
   disconnect(): void;
 }
 
+/** One change a mutation observer tells of. */
+export interface DomMutationRecord {
+  type?: string;
+  /** What changed: an element, or the text inside one. */
+  target?: DomElement | null;
+}
+
 export interface DomMutationObserver {
   observe(
     target: DomElement,
@@ -142,7 +149,7 @@ interface DomGlobals {
   getComputedStyle?: (element: DomElement) => Record<string, string>;
   ResizeObserver?: new (callback: () => void) => DomResizeObserver;
   MutationObserver?: new (
-    callback: (records?: ReadonlyArray<{ type?: string }>) => void
+    callback: (records?: ReadonlyArray<DomMutationRecord>) => void
   ) => DomMutationObserver;
   IntersectionObserver?: new (
     callback: () => void,
