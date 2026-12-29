@@ -123,13 +123,13 @@ How much of the full blur is left at each point of the fade, measured from the b
 | `'easeIn'` | 73% | 51% | 34% | 13% | 3% | 0% |
 | `'smooth'` | 97% | 90% | 78% | 50% | 22% | 3% |
 
-iOS follows these values closely, within about 1 point. The web follows iOS on both curves within about 1.5 points: up to a `blurAmount` of 48 in Chrome and Safari, and up to 20 in Firefox. [On the web](#on-the-web) has the numbers. Android 12 and later build the fade from a few blur steps, so they follow the curve closely but not exactly.
+iOS follows these values closely, within about 1 point. The web follows the same curve as iOS, within about 1.5 points up to a `blurAmount` of 48 in Chrome and Safari and up to 20 in Firefox. [On the web](#on-the-web) has the numbers. Android 12 and later build the fade from a few blur steps, so they follow the curve closely but not exactly.
 
 <EnumTable rows={progressiveBlurFadeCurveValues} />
 
 ## Blur strength on each platform
 
-iOS, Android 12 and later and the web blur about as strongly at the same `blurAmount` up to 48. Past 48, the blur keeps growing on iOS and on the web, and the strongest blur on Android stays where it is at 48. Firefox has a limit of its own, which [On the web](#on-the-web) describes. Android 11 and earlier draw one blur and fade it out with a mask, so the same `blurAmount` gives a lighter blur there. On those versions the center direction also blurs at about a third of `blurAmount`, and only the tint follows `fadeCurve`.
+iOS, Android 12 and later and the web blur about as strongly at the same `blurAmount` up to 48. Past 48, the blur keeps growing on iOS and on the web, and the strongest blur on Android stays where it is at 48. Android 11 and earlier draw one blur and fade it out with a mask, so the same `blurAmount` gives a lighter blur there. On those versions the center direction also blurs at about a third of `blurAmount`, and only the tint follows `fadeCurve`.
 
 ## On Android
 
@@ -143,19 +143,21 @@ Each layer is one more blur for the browser to draw whenever the content behind 
 
 The view measures itself and fits its layers to its length along the fade, so a short view fades the same way as a long one. It fits them again when its size changes by 8 points or more, which took up to 3 ms on that Mac.
 
-How closely the view follows iOS depends on the browser and on `blurAmount`. These are the largest differences along the fade, in points of blur radius, in a view 400 points long. Each is the larger of the two curves, and the one at 20 is the largest of all six directions:
+How closely the view follows iOS depends on the browser and on `blurAmount`. iOS draws a curve: a blur radius of 1.91 points for each unit of `blurAmount`, times the values in the [fade curve](#fade-curve) table. These are the largest differences from that curve along the fade, in points of blur radius, in a view 400 points long. Each is the larger of the two curves, and the one at 20 is the largest of all six directions:
 
 | `blurAmount` | 10 | 20 | 48 |
 | --- | --- | --- | --- |
 | Chrome | 0.3 | 1.0 | 1.4 |
 | Safari | 0.4 | 0.6 | 1.1 |
-| Firefox | 0.8 | 1.5 | 5.5 |
+| Firefox | 0.8 | 1.5 | 2.3 |
 
-At a `blurAmount` of 80, Chrome is within 3.2 points and Safari within 2.7.
+At a `blurAmount` of 80, Chrome is within 3.2 points of the curve, Safari within 2.7 and Firefox within 8.3.
 
-Firefox can't draw a blur stronger than 100 device pixels in one layer. On a display with 2 device pixels per point, the view runs into that limit from a `blurAmount` of 31, and on one with 3, from 21. Past it the view adds layers, up to 12, and the strongest tenth of the view still comes out weaker than on iOS: 5.5 points weaker at 48 in the table, which was measured at 2 device pixels per point. A higher `blurAmount` falls further short.
+iOS itself strays from the curve at single rows of the fade: by up to 1.6 points at a `blurAmount` of 20 and 3.2 at 48. Compared with screenshots of iOS row by row, the web is up to 1.8 points off at 20 and 3.5 at 48 at its worst row, and 0.2 to 1 point on average.
 
-The numbers come from screenshots of a sharp edge behind the view in Chrome 159, Safari 27.3 and Firefox 162, compared with the same view on iOS 27.3.
+The numbers come from screenshots of a sharp edge behind the view, in Chrome 159, Safari 27.3 and Firefox 162 and on iOS 27.3. The iOS screenshots confirm the curve up to a `blurAmount` of 58. Past that their views were too narrow to read the strongest part of the blur.
+
+Firefox can't draw a blur stronger than 100 device pixels in one step. On a display with 2 device pixels per point, the view runs into that limit from a `blurAmount` of 31, and on one with 3, from 21. Past it the view draws its strongest layers in up to 8 steps each.
 
 A browser without `backdrop-filter` draws the tint without the blur, and so does a page rendered on a server until it loads in the browser.
 

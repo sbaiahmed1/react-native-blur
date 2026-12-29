@@ -73,7 +73,8 @@ interface EngineTraits {
 //    blur() function stops at 100 device px. Functions chained in one
 //    backdrop-filter compound as stacked layers do.
 //  - Safari draws about 1.3% less blur than asked, and leaves what is past the
-//    border out of the blur.
+//    border out of the blur. It draws no blur at all for a backdrop-filter of
+//    two blur() functions, so only Firefox gets a chain.
 const ENGINE_TRAITS: Record<ProgressiveEngine, EngineTraits> = {
   blink: {
     compound: 0.1,
