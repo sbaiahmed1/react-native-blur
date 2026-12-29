@@ -95,11 +95,11 @@ export interface GlassCluster {
   layer: UnionBox;
   /** The outline of the shape as a CSS mask image, the size of `layer`. */
   mask: string;
-  /** The tints and the rim light, drawn over `layer`. */
+  /** The tints, the rim light and the shadow next to the glass, drawn over `layer`. */
   light: UnionImage;
-  /** Where the shadow is: `layer` and the room around it. */
+  /** Where the rest of the shadow is: `layer` and the room around it. */
   around: UnionBox;
-  /** The shadow, stretched over `around`. It does not stop at the outline. */
+  /** The shadow, stretched over `around`. Only the part outside `layer` is to show. */
   shadow: UnionImage;
 }
 
@@ -754,7 +754,10 @@ export class GlassGroup {
       );
       drawn = {
         mask: `url(${mask})`,
-        light: unionLight(shape(), layer, sharp, rim),
+        light: unionLight(shape(), layer, sharp, rim, {
+          field: wide,
+          shadows: shadow,
+        }),
         shadow: unionShadow(wide, around, shadow),
       };
       images.set(key, drawn);

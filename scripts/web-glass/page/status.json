@@ -1,6 +1,6 @@
 {
   "updated": "29 December 2026, afternoon",
-  "stage": "the lens refracts in Chromium, Safari and Firefox; fitting to iOS and the progressive blur are in progress",
+  "stage": "the lens and merging work in Chromium, Safari and Firefox; fitting to iOS and the progressive blur are in progress",
   "browsers": [
     "Chrome 159",
     "Safari 27.3 (iPhone simulator)",
@@ -66,12 +66,12 @@
           "Views closer than about half of spacing flow into one shape, with one lens, rim light and shadow. It bridges the same pairs as iOS in all 12 reference groups."
         ],
         [
-          "no",
-          "Not switched on for the copy route yet."
+          "yes",
+          "The merged shape is drawn on the copy route. Checked on the simulator against Chrome. For about two frames at each merge and split the glass is blurred but not bent."
         ],
         [
-          "no",
-          "Not switched on for the copy route yet."
+          "yes",
+          "Same as Safari. The top highlight thins slightly when views merge."
         ]
       ]
     },
@@ -156,11 +156,11 @@
   ],
   "notes": [
     "Done: LiquidGlassView is a lens in Chromium, Safari and Firefox. isLiquidGlassAvailable() returns true in all three, and false during server rendering.",
-    "Done: LiquidGlassContainer merges nearby glass in Chromium, with spacing fitted to iOS captures.",
+    "Done: LiquidGlassContainer merges nearby glass in all three engines, with spacing fitted to iOS captures.",
     "Done: a harness that captures 56 scenes in the iOS example app and in a browser and scores the difference, and a scroll frame-time page for a phone.",
     "In progress: fitting the lens, blur, veil, rim light, shadow and tint to the iOS captures. A separate grader scores scenes the working agents never see.",
     "In progress: the progressive blur curve.",
-    "Not done: merging in Safari and Firefox, the docs pages, and frame time on a real phone.",
+    "Not done: the docs pages, and frame time on a real phone.",
     "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
   ],
   "measured": [
