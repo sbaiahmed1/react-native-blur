@@ -161,7 +161,8 @@
     "Done: a harness that captures 56 scenes in the iOS example app and in a browser and scores the difference, and a scroll frame-time page for a phone.",
     "In progress: fitting the lens, blur, veil, rim light, shadow and tint to the iOS captures. A separate grader scores scenes the working agents never see.",
     "Not done: the docs pages, and frame time on a real phone.",
-    "Being fixed, found by an independent review: in Safari and Firefox, content switched in by a style change (such as a screen switch) is not picked up behind the glass until a scroll, glass inside a form blocks its submission, and a canvas behind glass freezes; merged shapes of three or more views that are not in one line can leave a slot open; glass in a Modal inside a container throws.",
+    "Fixed after an independent review, in Safari and Firefox: content switched in by a style change (such as a screen switch) now appears behind the glass, glass inside a form no longer blocks its submission, a canvas behind glass keeps moving, and the copy stays in place under a scaled parent.",
+    "Being fixed, from the same review: merged shapes of three or more views that are not in one line can leave a slot open, and glass in a Modal inside a container throws.",
     "Being fixed, reported by you: a visible jump when views join or leave a merged shape.",
     "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
   ],
