@@ -8,6 +8,7 @@ import {
   matrixValues,
   saturationAffine,
   shadedTint,
+  standInBlur,
   tintAffine,
   toneColor,
   toneCss,
@@ -233,6 +234,17 @@ describe('frostReach', () => {
     expect(frostReach({ share: 0.7, sigma: 16.5 })).toBe(33);
     expect(frostReach({ share: 0, sigma: 16.5 })).toBe(0);
     expect(frostReach({ share: 0.7, sigma: 0 })).toBe(0);
+  });
+});
+
+describe('standInBlur', () => {
+  it('is the blur itself for glass without frost', () => {
+    expect(standInBlur(1.2, { share: 0, sigma: 0 })).toBe(1.2);
+  });
+
+  it('lies between the blur and the frost, by the share of the frost', () => {
+    expect(standInBlur(0.6, { share: 0.7, sigma: 16.5 })).toBe(11.73);
+    expect(standInBlur(6, { share: 0.7, sigma: 16.5 })).toBe(13.35);
   });
 });
 

@@ -90,16 +90,19 @@ const FILTER_RELEASE_DELAY_MS = 250;
  * The id of the lens filter for `shape`, once it is in the page. Null while
  * there is no shape and where the page cannot draw one. The filter also
  * draws the glass's frost and tone and, when there is one, its tint. `pad` is
- * how far the layer the filter goes on reaches past the glass.
+ * how far the layer the filter goes on reaches past the glass, and `frosted`
+ * is false for a filter that leaves the frost out.
  */
 export function useLensFilter(
   shape: LensShape | null,
   look: GlassLook,
   tint: ColorAffine | null = null,
-  pad = 0
+  pad = 0,
+  frosted = true
 ): string | null {
   const [id, setId] = useState<string | null>(null);
-  const { optics, dispersion, frost, tone } = look;
+  const { optics, dispersion, tone } = look;
+  const frost = frosted ? look.frost : null;
   useEffect(() => {
     if (!shape) {
       setId(null);

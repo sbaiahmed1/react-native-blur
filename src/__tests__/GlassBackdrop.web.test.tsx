@@ -26,6 +26,7 @@ function layer(props: Partial<GlassBackdropProps>) {
         route="backdrop"
         look={CLEAR}
         blur={1.2}
+        flatBlur={1.2}
         scheme="light"
         filterId="rnblur-lens-a"
         radii={RADII}
@@ -59,6 +60,16 @@ describe('GlassBackdrop on the backdrop route', () => {
     expect(layer({ look: REGULAR, blur: 3.3 }).backdropFilter).toBe(
       'blur(3.3px) url(#rnblur-lens-a)'
     );
+  });
+
+  it('blurs once, by the stand-in for blur and frost, while no filter draws the frost', () => {
+    const style = layer({
+      look: REGULAR,
+      blur: 0.6,
+      flatBlur: 10.6,
+      filterId: null,
+    });
+    expect(style.backdropFilter).toBe(`blur(10.6px) ${toneCss(REGULAR.tone)}`);
   });
 
   it('reaches past the glass for the frost, and leaves the corners to what holds it', () => {
