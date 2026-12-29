@@ -441,6 +441,45 @@ describe('a corner radius of more than half a side', () => {
     expect(out[3]).toBeCloseTo(1, 5);
   });
 
+  it('takes the nearest of two arcs where the corners across from each other overlap', () => {
+    // A leaf: 40 px with radii 30, 0, 30, 0. The arcs of the two round
+    // corners are around (30, 30) and (10, 10), and both corners hold the
+    // middle of the box.
+    const leaf: UnionPiece = {
+      x: 0,
+      y: 0,
+      width: 40,
+      height: 40,
+      radii: [30, 0, 30, 0],
+      optics: OPTICS,
+    };
+    const inside = (x: number, y: number): boolean =>
+      x > 0 &&
+      x < 40 &&
+      y > 0 &&
+      y < 40 &&
+      !(x < 30 && y < 30 && Math.hypot(x - 30, y - 30) > 30) &&
+      !(x > 10 && y > 10 && Math.hypot(x - 10, y - 10) > 30);
+    const area = growBox(unionExtent([leaf]), 2);
+    const field = unionField([leaf], 0, area, 1, false);
+    const at = (x: number, y: number) =>
+      field.distance[
+        Math.floor(y - area.y) * field.columns + Math.floor(x - area.x)
+      ]!;
+    // Near the bottom right arc, in the top left corner's part too: 3.8 px
+    // under the glass, and not the 27.9 px it is from the top left arc.
+    expect(at(28.5, 28.5)).toBeCloseTo(Math.hypot(18.5, 18.5) - 30, 4);
+    expect(at(11.5, 11.5)).toBeCloseTo(Math.hypot(18.5, 18.5) - 30, 4);
+    let wrong = 0;
+    for (let y = -1.5; y < 42; y++) {
+      for (let x = -1.5; x < 42; x++) {
+        const d = at(x, y);
+        if (Math.abs(d) > 0.75 && d < 0 !== inside(x, y)) wrong += 1;
+      }
+    }
+    expect(wrong).toBe(0);
+  });
+
   it('merges such a tab with a neighbour along its real outline', () => {
     const pill: UnionPiece = {
       x: -40,
