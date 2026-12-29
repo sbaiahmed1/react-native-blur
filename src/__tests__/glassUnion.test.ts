@@ -12,8 +12,9 @@ import {
   unionField,
   unionKey,
   unionMap,
+  unionLight,
   unionMask,
-  unionSurface,
+  unionShadow,
 } from '../glassUnion';
 import type { UnionBox, UnionImage, UnionPiece } from '../glassUnion';
 
@@ -408,58 +409,105 @@ describe('parseShadows and parseColor', () => {
   );
 });
 
-describe('unionSurface', () => {
+describe('unionLight', () => {
   const disc = circle(0, 0, 52);
   const layer = unionExtent([disc], 0);
+  const field = unionField([disc], 0, growBox(layer, 2));
 
   it('draws an inset shadow as a line inside the outline', () => {
-    const field = unionField([disc], 0, layer);
-    const surface = unionSurface(
-      field,
-      layer,
-      2,
-      [{ x: 0, y: 0, blur: 0, spread: 1, color: [255, 255, 255, 0.8] }],
-      []
-    );
+    const light = unionLight(field, layer, 2, [
+      { x: 0, y: 0, blur: 0, spread: 1, color: [255, 255, 255, 0.8] },
+    ]);
+    expect(light.width).toBe(104);
+    expect(light.height).toBe(104);
     // Half a px inside the left edge, on the middle row.
-    const [r, g, b, a] = pixel(surface, 1, 52);
+    const [r, g, b, a] = pixel(light, 1, 52);
     expect([r, g, b]).toEqual([255, 255, 255]);
     expect(a).toBeGreaterThan(190);
     // Two px in the line has ended, and outside the circle there is nothing.
-    expect(pixel(surface, 5, 52)[3]).toBe(0);
-    expect(pixel(surface, 52, 52)[3]).toBe(0);
-    expect(pixel(surface, 1, 1)[3]).toBe(0);
+    expect(pixel(light, 5, 52)[3]).toBe(0);
+    expect(pixel(light, 52, 52)[3]).toBe(0);
+    expect(pixel(light, 1, 1)[3]).toBe(0);
   });
 
-  it('draws an outer shadow outside the outline only', () => {
-    const shadow = [
-      { x: 0, y: 4, blur: 8, spread: 0, color: [0, 0, 0, 0.5] as const },
-    ];
-    const box = growBox(layer, shadowReach(shadow));
-    const field = unionField([disc], 0, box);
-    const surface = unionSurface(field, box, 1, [], shadow);
-    const at = (x: number, y: number) => pixel(surface, x - box.x, y - box.y);
+  it('moves an inset shadow by its offset, also by part of a pixel', () => {
+    const edge = (x: number, y: number) =>
+      unionLight(field, layer, 1, [
+        { x, y, blur: 0, spread: 0, color: [255, 255, 255, 1] },
+      ]);
+    // Moved 3 px down, the light shows along the top edge and not the bottom.
+    const down = edge(0, 3);
+    expect(pixel(down, 26, 1)[3]).toBe(255);
+    expect(pixel(down, 26, 50)[3]).toBe(0);
+    // Moved half a px less, its lower edge is half as bright.
+    const less = edge(0, 2.5);
+    expect(pixel(less, 26, 1)[3]).toBe(255);
+    expect(pixel(down, 26, 2)[3]).toBeGreaterThan(pixel(less, 26, 2)[3]!);
+    expect(pixel(less, 26, 2)[3]).toBeGreaterThan(0);
+  });
+
+  it('softens a blurred inset shadow over its blur', () => {
+    const glow = unionLight(field, layer, 1, [
+      { x: 0, y: 0, blur: 12, spread: 0, color: [255, 255, 255, 1] },
+    ]);
+    const alpha = (x: number) => pixel(glow, x, 26)[3]!;
+    // Half of it at the edge, falling off over about 12 px.
+    expect(alpha(0)).toBeGreaterThan(100);
+    expect(alpha(0)).toBeLessThan(140);
+    expect(alpha(6)).toBeLessThan(alpha(2));
+    expect(alpha(6)).toBeGreaterThan(20);
+    expect(alpha(20)).toBe(0);
+  });
+
+  it('fills the outline with the tint under the rim light', () => {
+    const tinted: UnionPiece = { ...disc, tint: [0, 122, 255, 0.5] };
+    const light = unionLight(
+      unionField([tinted], 0, growBox(layer, 2)),
+      layer,
+      1,
+      []
+    );
+    const [r, g, b, a] = pixel(light, 26, 26);
+    expect([r, g, b]).toEqual([0, 122, 255]);
+    expect(a).toBe(128);
+    expect(pixel(light, 1, 1)[3]).toBe(0);
+  });
+});
+
+describe('unionShadow', () => {
+  const disc = circle(0, 0, 52);
+  const shadow = [
+    { x: 0, y: 4, blur: 8, spread: 0, color: [0, 0, 0, 0.5] as const },
+  ];
+  const box = growBox(unionExtent([disc], 0), shadowReach(shadow));
+
+  it('draws an outer shadow around the outline, moved by its offset', () => {
+    const field = unionField([disc], 0, growBox(box, 1));
+    const image = unionShadow(field, box, shadow);
+    expect(image.width).toBe(box.width);
+    const at = (x: number, y: number) => pixel(image, x - box.x, y - box.y);
     // Under the circle the shadow shows, darkest next to the edge.
     const below = at(26, 54)[3]!;
+    expect(at(26, 54).slice(0, 3)).toEqual([0, 0, 0]);
     expect(below).toBeGreaterThan(60);
     expect(below).toBeLessThanOrEqual(128);
     expect(at(26, 60)[3]).toBeLessThan(below);
     expect(at(26, 60)[3]).toBeGreaterThan(0);
     // Above it there is less, since the shadow is moved down.
-    expect(at(26, -3)[3]).toBeLessThan(at(26, 54)[3]!);
-    // Inside the circle there is none.
+    expect(at(26, -3)[3]).toBeLessThan(below);
+    // Deep under the glass nothing is drawn: the outline mask hides it anyway.
     expect(at(26, 26)[3]).toBe(0);
-    expect(at(26, 49)[3]).toBe(0);
   });
 
-  it('fills the outline with the tint under the rim light', () => {
-    const tinted: UnionPiece = { ...disc, tint: [0, 122, 255, 0.5] };
-    const field = unionField([tinted], 0, layer);
-    const surface = unionSurface(field, layer, 1, [], []);
-    const [r, g, b, a] = pixel(surface, 26, 26);
-    expect([r, g, b]).toEqual([0, 122, 255]);
-    expect(a).toBe(128);
-    expect(pixel(surface, 1, 1)[3]).toBe(0);
+  it('has one pixel per cell of a coarser field', () => {
+    const coarse = growBox(box, 0, 2);
+    const field = unionField([disc], 0, growBox(coarse, 2, 2), 2);
+    const image = unionShadow(field, coarse, shadow);
+    expect(image.width).toBe(coarse.width / 2);
+    expect(image.height).toBe(coarse.height / 2);
+    const middle = Math.round((26 - coarse.x) / 2);
+    const under = Math.round((56 - coarse.y) / 2);
+    expect(pixel(image, middle, under)[3]).toBeGreaterThan(40);
   });
 
   it('reaches as far as the shadow can be seen', () => {
@@ -470,6 +518,12 @@ describe('unionSurface', () => {
       ])
     ).toBe(38);
     expect(shadowReach([])).toBe(0);
+  });
+
+  it('is empty without shadows', () => {
+    const field = unionField([disc], 0, growBox(box, 1));
+    const image = unionShadow(field, box, []);
+    expect(image.data.every((byte) => byte === 0)).toBe(true);
   });
 });
 

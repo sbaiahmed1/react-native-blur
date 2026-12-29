@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import type { LiquidGlassViewProps } from './LiquidGlassView';
 import { getFallbackOverlayColor } from './colorUtils';
 import { GlassBackdrop } from './GlassBackdrop.web';
-import { useGlassGroupPiece } from './glassGroup.web';
+import { useGlassGroupPiece } from './glassGroupLayers.web';
 import { GLASS_LOOKS } from './glassLook';
 import { useGlassRoute } from './glassSupport.web';
 import { useGlassPress, useGlassShape, useLensFilter } from './glassView.web';

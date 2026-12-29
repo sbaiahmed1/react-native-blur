@@ -1,7 +1,7 @@
 import React, { forwardRef, memo, useCallback, useRef } from 'react';
 import { View } from 'react-native';
 import type { LiquidGlassContainerProps } from './LiquidGlassContainer';
-import { GlassGroupContext, useGlassGroup } from './glassGroup.web';
+import { GlassGroupContext, useGlassGroup } from './glassGroupLayers.web';
 import { useGlassRoute } from './glassSupport.web';
 
 export type { LiquidGlassContainerProps } from './LiquidGlassContainer';

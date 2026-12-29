@@ -76,7 +76,10 @@ interface Canvas2D {
 export interface DomCanvas extends DomElement {
   width: number;
   height: number;
-  getContext(type: '2d'): Canvas2D | null;
+  getContext(
+    type: '2d',
+    options?: { willReadFrequently?: boolean }
+  ): Canvas2D | null;
   toDataURL(type?: string): string;
 }
 
@@ -116,6 +119,11 @@ interface DomGlobals {
   ResizeObserver?: new (callback: () => void) => DomResizeObserver;
   MutationObserver?: new (callback: () => void) => DomMutationObserver;
   devicePixelRatio?: number;
+  ImageData?: new (
+    data: Uint8ClampedArray,
+    width: number,
+    height: number
+  ) => unknown;
   CSS?: { supports?: (property: string, value: string) => boolean };
 }
 
