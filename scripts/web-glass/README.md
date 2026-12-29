@@ -19,7 +19,7 @@ Measured on 29 December 2026 with `probe/routes.html` and `probe/safari-filter-a
 | Route | Chrome 159 | Safari 27.3 (iPhone simulator) | Firefox 162 |
 | --- | --- | --- | --- |
 | `backdrop-filter: url(#lens)` | Bends the live backdrop. | Parses, draws nothing. | Not measured in a window. Headless Firefox draws no `backdrop-filter` at all. |
-| `filter: url(#lens)` on a copy of the backdrop | Works. | Works, with the limits below. | Works. |
+| `filter: url(#lens)` on a copy of the backdrop | Works. | Works, with the limits below. This is the mirror route. | Works. This is the mirror route. |
 | `background: -moz-element(#id)` + `filter` | No. | No. | Works: a live picture of another element, bent. The element cannot be an ancestor. |
 
 Safari's limits on the lens filter:
@@ -32,6 +32,19 @@ Safari's limits on the lens filter:
 The Chrome route is not new: `node probe/chrome-floor.mjs <probe url> <chrome executable>...` shows the same lens in Chrome 113, 130, 140 and 159, and in Chrome 159 on an Android 17 emulator.
 
 Chrome also accepts an SVG document as the map and `objectBoundingBox` units, but one filter did not adapt when reused on an element of another size. The library draws one raster map per size.
+
+## The mirror route (Safari and Firefox)
+
+Where the lens cannot filter the backdrop, the glass keeps a live copy of what is painted behind it and runs the lens over the copy (`src/glassMirror.web.ts`, `src/glassMirrorTree.web.ts`). `node lab/serve.mjs 8813` serves the mirror lab, which sets up scenes from URL parameters and shows what the mirrors hold and how long frames take. The parameters are listed at the top of `lab/mirror-lab.tsx`.
+
+Measured on 29 December 2026 in Safari 27.3 on an iPhone 17e simulator and in headless Firefox 162:
+
+- Safari draws an element in a compositing layer of its own when it scrolls, has a 3D transform (react-native-web's ScrollView has `translateZ(0)`), or runs a CSS animation or transition. An SVG filter on an ancestor does not reach such a layer, and one such element in the copy leaves the whole copy unbent. `probe/mirror-chain.html?only=layerSelf,layerParent,layerChild` shows it. So in Safari a copy never scrolls by itself (`overflow: hidden`, scrolled from script), every transform is written out as its 2D matrix, and no copy animates: the mirror samples running animations from the originals.
+- A CSS filter such as `hue-rotate()` does reach those layers, so it cannot tell whether a copy escapes the lens. The lab's `fx=invert` swaps in an SVG filter that can.
+- Safari draws SVG filters on the CPU at the size of the filtered element, not at the size it has after a `transform`. The mirror is drawn smaller under a blur and scaled back up: two pixels per px of blur radius. Six pieces of clear glass over a scrolling scene took 50 ms a frame at full size and 17 ms at a third of it.
+- In a filter chain, an SVG filter that follows a leading `blur()` is drawn a few px off in Safari. Keep a `url()` first.
+- During a momentum scroll the copy trailed the page by about two frames, since the scroll event reaches the page after the compositor has moved. The copy is scrolled ahead by as far as the last two events moved, which brought the median offset from 13 to 3 device px at 3 to 10 device px a frame. Measured from a recording: `xcrun simctl io <udid> recordVideo --codec=h264 out.mov`, then the offset between the grid lines inside the glass and outside it in every frame.
+- Firefox needs none of this. It draws a copy that scrolls and animates through the filter.
 
 ## Running the browsers on this Mac
 

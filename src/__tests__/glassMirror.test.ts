@@ -296,6 +296,18 @@ describe('mountMirror', () => {
     // Destroying twice is harmless.
     mirror.destroy();
   });
+
+  it('keeps its filters for as long as one mirror is left', () => {
+    const first = mount();
+    const second = mountMirror(first.anchor, div(), () => {})!;
+    mounted.push(second);
+    const svgs = (): number =>
+      page.body.elements.filter((child) => child.tagName === 'svg').length;
+    first.mirror.destroy();
+    expect(svgs()).toBe(1);
+    second.destroy();
+    expect(svgs()).toBe(0);
+  });
 });
 
 it('mountMirror returns null where there is no page', () => {

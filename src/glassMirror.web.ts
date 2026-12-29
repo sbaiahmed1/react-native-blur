@@ -81,6 +81,8 @@ export const MIRROR_LIMITS = {
   samples: 2,
   /** The fewest pixels per CSS px a mirror is drawn with. */
   density: 0.5,
+  /** Draw the mirror smaller in Firefox too. 0 for no: see `mirrorShrink`. */
+  shrinkGecko: 0,
   /**
    * How many scroll events ahead a copy is scrolled where copies stay in one
    * layer (WebKit). The page there scrolls on another thread, and by the time
@@ -1350,9 +1352,9 @@ export function mountMirror(
     destroy() {
       if (!mirrors.delete(mirror)) return;
       mirror.destroy();
+      releaseMirrorFilters();
       if (mirrors.size) return;
       unlisten();
-      releaseMirrorFilters();
       removeSheet();
     },
   };
@@ -1381,7 +1383,7 @@ export interface MirrorReport {
  * they get 1.
  */
 export function mirrorShrink(blur: number): number {
-  if (isGecko() || !(blur > 0)) return 1;
+  if ((isGecko() && !MIRROR_LIMITS.shrinkGecko) || !(blur > 0)) return 1;
   const ratio = (globalThis as { devicePixelRatio?: number }).devicePixelRatio;
   const dpr = ratio && ratio > 0 ? ratio : 1;
   const density = Math.min(
