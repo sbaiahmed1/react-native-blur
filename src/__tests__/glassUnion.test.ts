@@ -132,6 +132,12 @@ describe('unionField', () => {
       { width: 120, height: 90, radii: [34, 8, 0, 20] },
     ],
     ['a small dot', { width: 20, height: 20, radii: [10, 10, 10, 10] }],
+    // Radii over half a side: the arc of a corner runs past the middle.
+    [
+      'a tab rounded on top only',
+      { width: 120, height: 40, radii: [40, 40, 0, 0] },
+    ],
+    ['a leaf', { width: 40, height: 40, radii: [30, 0, 30, 0] }],
   ] as const)(
     'bends the backdrop under %s alone as lensMap does',
     (_name, shape) => {
