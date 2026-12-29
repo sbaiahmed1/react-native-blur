@@ -1,16 +1,19 @@
 /**
  * Merging on the web: the LiquidGlassView children of a LiquidGlassContainer
- * that come within its `spacing` of each other are drawn as one piece of
- * glass, as UIGlassContainerEffect does on iOS 26.
+ * that come within reach of each other are drawn as one piece of glass, as
+ * UIGlassContainerEffect does on iOS 26.
  *
  * The container holds a GlassGroup. Every LiquidGlassView under it joins the
  * group, which measures where the pieces are on the page and sorts them into
- * the shapes they form. A piece on its own keeps drawing its own glass. The
- * pieces of a merged shape stop drawing their backdrop, tint, rim light and
- * shadow, and the first of them draws one set of layers for the whole shape,
- * just under itself (`glassGroupLayers.web.tsx`): the shadow around the
- * shape, the backdrop through one lens filter and an outline mask, and over
- * it the tints and the rim light.
+ * the shapes they form. While the container has a `spacing`, the group draws
+ * the glass of every piece, alone or merged, so a piece looks the same just
+ * before it joins a shape and just after it leaves one: no piece changes
+ * hands between two ways of drawing while it moves. The pieces stop drawing
+ * their own backdrop, tint, rim light and shadow, and the first piece of each
+ * shape draws one set of layers for the whole shape, just under itself
+ * (`glassGroupLayers.web.tsx`): the backdrop through one lens filter and an
+ * outline mask, the shadow around it, and over it the tints and the rim
+ * light. With no `spacing` nothing merges and every piece draws itself.
  */
 import { dom } from './glassDom.web';
 import type { DomCanvas, DomElement } from './glassDom.web';
@@ -35,6 +38,7 @@ import {
   unionLight,
   unionMap,
   unionMask,
+  unionShade,
   unionShadow,
 } from './glassUnion';
 import type {
@@ -112,12 +116,35 @@ interface Piece extends GlassPieceInfo {
 interface Built extends GlassCluster {
   /** The shape and how finely it is drawn. */
   key: string;
-  /** The shape alone. */
+  /** The shape alone, wherever it is. */
   shape: string;
   /** False for a shape drawn in a hurry, more coarsely than it is at rest. */
   final: boolean;
   filter: LensFilterHandle;
+  /** Where the shape is: what its boxes are moved by, in px. */
+  shiftX: number;
+  shiftY: number;
+  /** The boxes before they are moved there. */
+  local: { backdrop: UnionBox; layer: UnionBox; around: UnionBox };
 }
+
+/**
+ * A length to the 64th of a px: fine enough that glass placed by it is not
+ * seen to be off, and coarse enough that two measurements of one layout agree.
+ */
+const fine = (value: number): number => Math.round(value * 64) / 64;
+
+/** How many device pixels one px of the page is. */
+function deviceRatio(): number {
+  const ratio = dom.devicePixelRatio;
+  return ratio && Number.isFinite(ratio) && ratio > 0 ? ratio : 1;
+}
+
+const moved = (box: UnionBox, x: number, y: number): UnionBox => ({
+  ...box,
+  x: box.x + x,
+  y: box.y + y,
+});
 
 /** A piece as it is on the page: its padding box in viewport px. */
 interface Measured {
@@ -396,10 +423,10 @@ export class GlassGroup {
     };
   };
 
-  /** Whether the piece is part of a merged shape, so it must not draw its own glass. */
+  /** Whether the group draws the piece's glass, alone or in a merged shape, so the piece must not. */
   readonly isMerged = (token: object): boolean => this.merged.has(token);
 
-  /** The merged shape whose layers the piece draws, for the first piece of each shape. */
+  /** The shape whose layers the piece draws, for the first piece of each shape. */
   readonly clusterOf = (token: object): GlassCluster | null =>
     this.clusters.get(token) ?? null;
 
@@ -407,10 +434,12 @@ export class GlassGroup {
   attach(container: DomElement): () => void {
     this.container = container;
     const wake = () => this.wake();
+    // Whatever moves the pieces by writing styles is followed at once, in the
+    // frame it writes them, and not a frame later when the loop next turns. A
+    // piece that left the page takes its layers with it the same way.
     const changed = () => {
       this.scopesStale = true;
-      // A piece that left the page takes its layers with it at once.
-      if (this.lostPiece()) this.refresh();
+      this.refresh(true);
       this.wake();
     };
     const Mutation = dom.MutationObserver;
@@ -483,7 +512,7 @@ export class GlassGroup {
   /** Nothing to measure and nothing to clean up. */
   private isIdle(): boolean {
     return (
-      this.pieces.size < 2 &&
+      (this.pieces.size === 0 || !(this.spacing > 0)) &&
       this.clusters.size === 0 &&
       this.retired.length === 0
     );
@@ -507,25 +536,20 @@ export class GlassGroup {
     });
   }
 
-  private lostPiece(): boolean {
-    for (const token of this.merged) {
-      if (this.pieces.get(token)?.element.isConnected === false) return true;
-    }
-    return false;
-  }
-
   private release(): void {
     for (const filter of this.retired) filter.release();
     this.retired = [];
   }
 
   private apply(clusters: Map<object, Built>, merged: Set<object>): void {
-    const kept = new Set(clusters.values());
+    // A shape that only moved keeps its filter.
+    const held = new Set<LensFilterHandle>();
+    for (const built of clusters.values()) held.add(built.filter);
     let changed = clusters.size !== this.clusters.size;
     for (const [token, built] of this.clusters) {
       if (clusters.get(token) !== built) changed = true;
       // The old filter stays in the page until the new layers are drawn.
-      if (!kept.has(built)) this.retired.push(built.filter);
+      if (!held.has(built.filter)) this.retired.push(built.filter);
     }
     if (merged.size !== this.merged.size) changed = true;
     else
@@ -543,17 +567,34 @@ export class GlassGroup {
   private refresh(hurried = false): boolean {
     const container = this.container;
     if (!container || container.isConnected === false) return false;
+    if (!(this.spacing > 0)) {
+      // Nothing merges: every piece draws itself.
+      if (this.clusters.size === 0 && this.merged.size === 0) return false;
+      this.signature = [];
+      this.apply(new Map(), new Set());
+      return true;
+    }
     const base = container.getBoundingClientRect();
     const scale = scaleOf(container, base);
     const ratio = pixelRatio();
-    const snap = (value: number): number => Math.round(value * ratio) / ratio;
+    // A browser draws a box on whole device pixels, and so moves a view that
+    // is between two of them in jumps of one. The glass is put on the same
+    // pixels, or it would drift under its view and be drawn smeared.
+    const device = deviceRatio();
+    const onDevice = (value: number): number =>
+      Math.round(value * device) / device;
     if (this.scopesStale) {
       for (const piece of this.pieces.values()) {
         piece.scope = scopeOf(piece.element, container);
       }
       this.scopesStale = false;
     }
-    const signature: Array<number | string> = [this.spacing, ratio, scale];
+    const signature: Array<number | string> = [
+      this.spacing,
+      ratio,
+      device,
+      scale,
+    ];
     const measured: Measured[] = [];
     for (const piece of this.pieces.values()) {
       const element = piece.element;
@@ -566,8 +607,8 @@ export class GlassGroup {
       const own = scaleOf(element, rect);
       const item: Measured = {
         piece,
-        x: rect.left + element.clientLeft * own,
-        y: rect.top + element.clientTop * own,
+        x: onDevice(rect.left + element.clientLeft * own),
+        y: onDevice(rect.top + element.clientTop * own),
         width: rect.width - (element.offsetWidth - element.clientWidth) * own,
         height:
           rect.height - (element.offsetHeight - element.clientHeight) * own,
@@ -582,11 +623,11 @@ export class GlassGroup {
       measured.push(item);
       signature.push(
         idOf(piece.token),
-        snap(item.x - base.left),
-        snap(item.y - base.top),
-        snap(item.width),
-        snap(item.height),
-        ...item.radii.map(snap),
+        fine(item.x - base.left),
+        fine(item.y - base.top),
+        fine(item.width),
+        fine(item.height),
+        ...item.radii.map(fine),
         idOf(piece.scope),
         lookKey(piece.look),
         piece.tint ?? '',
@@ -612,13 +653,12 @@ export class GlassGroup {
     const clusters = new Map<object, Built>();
     const merged = new Set<object>();
     for (const bucket of buckets.values()) {
-      if (bucket.length < 2) continue;
       const boxes = bucket.map((item): UnionPiece => ({
         ...item,
         optics: item.piece.look.optics,
       }));
+      // A piece on its own is a shape too, drawn the same way as a merged one.
       for (const indices of clusterPieces(boxes, 2 * fillet)) {
-        if (indices.length < 2) continue;
         const members = indices.map((index) => bucket[index]!);
         members.sort(documentOrder);
         const anchor = members[0]!.piece.token;
@@ -655,16 +695,15 @@ export class GlassGroup {
     const scale = scaleOf(origin, frameOfOrigin);
     const left = frameOfOrigin.left + origin.clientLeft * scale;
     const top = frameOfOrigin.top + origin.clientTop * scale;
-    const snap = (value: number): number => Math.round(value * ratio) / ratio;
     const look = members[0]!.piece.look;
-    const pieces = members.map((member): UnionPiece => {
+    const placed = members.map((member): UnionPiece => {
       const colour = member.piece.tint ? cssColor(member.piece.tint) : null;
       const strength = colour ? colour[3] * member.piece.tintStrength : 0;
       return {
-        x: snap((member.x - left) / scale + origin.scrollLeft),
-        y: snap((member.y - top) / scale + origin.scrollTop),
-        width: snap(member.width / scale),
-        height: snap(member.height / scale),
+        x: (member.x - left) / scale + origin.scrollLeft,
+        y: (member.y - top) / scale + origin.scrollTop,
+        width: fine(member.width / scale),
+        height: fine(member.height / scale),
         radii: member.radii.map((radius) => radius / scale) as [
           number,
           number,
@@ -678,6 +717,20 @@ export class GlassGroup {
             : null,
       };
     });
+    // The shape is worked out from its own corner, and its layers are put
+    // where that corner is. So a shape that only moves keeps its images and
+    // its filter: it is drawn once and then only put somewhere else.
+    let shiftX = Infinity;
+    let shiftY = Infinity;
+    for (const piece of placed) {
+      shiftX = Math.min(shiftX, piece.x);
+      shiftY = Math.min(shiftY, piece.y);
+    }
+    const pieces = placed.map((piece): UnionPiece => ({
+      ...piece,
+      x: fine(piece.x - shiftX),
+      y: fine(piece.y - shiftY),
+    }));
     const radius = fillet / scale;
     const shapeKey = unionKey([
       ratio,
@@ -694,7 +747,17 @@ export class GlassGroup {
     ]);
     // A shape already drawn in full is not drawn again in a hurry.
     if (previous?.shape === shapeKey && (previous.final || hurried)) {
-      return previous;
+      if (previous.shiftX === shiftX && previous.shiftY === shiftY) {
+        return previous;
+      }
+      return {
+        ...previous,
+        shiftX,
+        shiftY,
+        backdrop: moved(previous.local.backdrop, shiftX, shiftY),
+        layer: moved(previous.local.layer, shiftX, shiftY),
+        around: moved(previous.local.around, shiftX, shiftY),
+      };
     }
 
     const extent = unionExtent(pieces);
@@ -744,21 +807,13 @@ export class GlassGroup {
         filter.release();
         return null;
       }
-      // The shadow only needs the distance, on coarser cells over more room.
-      const wide = unionField(
-        pieces,
-        radius,
-        growBox(around, far, far),
-        far,
-        false
-      );
+      // The shadow is soft: one coarse image around the box of the glass, and
+      // the part inside that box drawn with the rim light, cut along the glass.
+      const shade = unionShade(pieces, shadow, far);
       drawn = {
         mask: `url(${mask})`,
-        light: unionLight(shape(), layer, sharp, rim, {
-          field: wide,
-          shadows: shadow,
-        }),
-        shadow: unionShadow(wide, around, shadow),
+        light: unionLight(shape(), layer, sharp, rim, shade),
+        shadow: unionShadow(shade, around, far),
       };
       images.set(key, drawn);
       if (images.size > IMAGE_CACHE_SIZE) {
@@ -773,9 +828,12 @@ export class GlassGroup {
       filter,
       look,
       filterId: filter.id,
-      backdrop,
-      layer,
-      around,
+      shiftX,
+      shiftY,
+      local: { backdrop, layer, around },
+      backdrop: moved(backdrop, shiftX, shiftY),
+      layer: moved(layer, shiftX, shiftY),
+      around: moved(around, shiftX, shiftY),
       ...drawn,
     };
   }
