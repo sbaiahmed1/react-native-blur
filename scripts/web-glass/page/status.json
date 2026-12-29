@@ -1,6 +1,6 @@
 {
-  "updated": "29 December 2026",
-  "stage": "first version: the lens runs in Chromium; five agents are on Safari and Firefox, merging, progressive blur, the iOS reference and frame time",
+  "updated": "29 December 2026, afternoon",
+  "stage": "the lens refracts in Chromium, Safari and Firefox; fitting to iOS and the progressive blur are in progress",
   "browsers": [
     "Chrome 159",
     "Safari 27.3 (iPhone simulator)",
@@ -12,15 +12,15 @@
       "cells": [
         [
           "yes",
-          "The backdrop itself is bent, live, while it scrolls."
+          "The live backdrop itself is bent. Same result in Chrome 113, 130 and 140, and in Chrome 159 on an Android emulator."
         ],
         [
-          "no",
-          "Safari draws nothing for an SVG filter on the backdrop. It does refract a copy of the backdrop, which is the route being built."
+          "yes",
+          "Safari cannot filter the backdrop, so the glass keeps a live copy of what is behind it and bends that. 23% of rim pixels change, none in the flat middle."
         ],
         [
-          "no",
-          "Not measured in a windowed Firefox yet: headless Firefox draws no backdrop filter at all. It does refract a copy of the backdrop, and can paint a live image of another element, which makes the copy cheap there."
+          "yes",
+          "Same copy route as Safari. 22% of rim pixels change over a grid, 40% over text."
         ]
       ]
     },
@@ -28,16 +28,16 @@
       "name": "Dispersion (colour fringe)",
       "cells": [
         [
-          "yes",
-          "Three passes, one per colour channel."
+          "part",
+          "Drawn, but iOS shows no fringe on still glass. The fit will set it to what iOS shows."
         ],
         [
-          "no",
-          ""
+          "part",
+          "Same filter as Chrome."
         ],
         [
-          "no",
-          ""
+          "part",
+          "Same filter as Chrome."
         ]
       ]
     },
@@ -46,15 +46,15 @@
       "cells": [
         [
           "part",
-          "A fixed light from the top left. Not yet fitted to iOS."
+          "Drawn from the top left. On iOS the light runs along the top and bottom edges. Being fitted."
         ],
         [
-          "no",
-          "Drawn only with the lens today."
+          "part",
+          "Same as Chrome."
         ],
         [
-          "no",
-          "Drawn only with the lens today."
+          "part",
+          "Same as Chrome."
         ]
       ]
     },
@@ -62,16 +62,16 @@
       "name": "Merging in LiquidGlassContainer",
       "cells": [
         [
-          "no",
-          "The container is still a plain view."
+          "yes",
+          "Views closer than about half of spacing flow into one shape, with one lens, rim light and shadow. It bridges the same pairs as iOS in all 12 reference groups."
         ],
         [
           "no",
-          ""
+          "Not switched on for the copy route yet."
         ],
         [
           "no",
-          ""
+          "Not switched on for the copy route yet."
         ]
       ]
     },
@@ -80,15 +80,15 @@
       "cells": [
         [
           "part",
-          "All four respond. Their values are set by eye, not fitted."
+          "All four respond. Their values are being fitted to iOS now."
         ],
         [
-          "no",
-          "The 7.0.0 blur, tint only."
+          "part",
+          "Same as Chrome. Clear glass is a little softer here."
         ],
         [
-          "no",
-          "The 7.0.0 blur, tint only."
+          "part",
+          "Same as Chrome."
         ]
       ]
     },
@@ -97,15 +97,15 @@
       "cells": [
         [
           "yes",
-          ""
+          "Drawn during server rendering."
         ],
         [
           "yes",
-          "What Safari draws now."
+          "Also drawn when the backdrop is too large to copy."
         ],
         [
           "yes",
-          "What Firefox draws now."
+          "Also drawn when the backdrop is too large to copy."
         ]
       ]
     },
@@ -114,7 +114,7 @@
       "cells": [
         [
           "no",
-          "Not started."
+          "In progress. Today the web is 2 to 4 pt too blurry at the clear end and stops growing near blurAmount 40, where iOS keeps growing."
         ],
         [
           "no",
@@ -129,32 +129,77 @@
   ],
   "asks": [
     {
+      "title": "Frame time on a real mid-range phone",
+      "ask": "On the Mac run: node scripts/web-glass/perf/run.mjs --serve. Open the address it prints in Chrome on the phone, tap Run all, wait 80 seconds, then send me the table.",
+      "why": "This is the one check in the brief that I cannot run. Your physical devices are off limits to me and emulators do not give honest frame times."
+    },
+    {
+      "title": "Is the copy route acceptable in Safari and Firefox",
+      "ask": "Say whether you accept its limits, or want a prop to turn it off per view.",
+      "why": "The glass keeps a hidden, inert copy of the content behind it. End-to-end tests that search by text will find that text twice. A blur view behind glass is not copied in Safari. Glass over 260,000 square px falls back to the 7.0.0 blur."
+    },
+    {
       "title": "A real iOS 26 phone, if you want that score",
-      "ask": "Nothing is needed to keep going. If the score must be against iOS 26 itself, capture the calibration scenes on an iOS 26 phone when I send them, or let me use the iPhone on iOS 26.3 that is paired with this Mac.",
-      "why": "You told me to use the iOS example app as the reference, so the fit runs against it on an iOS 27.3 simulator, the only iOS this Mac can run. A separate grader will score held-out scenes that the working agents never see."
+      "ask": "Nothing is needed to keep going. If the score must be against iOS 26 itself, let me use the iPhone on iOS 26.3 that is paired with this Mac, or capture the scenes on it yourself.",
+      "why": "You told me to use the iOS example app as the reference, so the fit runs against it on an iOS 27.3 simulator, the only iOS this Mac can run."
     },
     {
-      "title": "Which browsers must get real glass",
-      "ask": "Say whether Safari and Firefox need true refraction, or whether the blur floor with rim light and tint is enough there.",
-      "why": "Neither can bend the live backdrop. Both can bend a copy of the content behind the glass, which costs a second render of that content and more code."
-    },
-    {
-      "title": "A WebGL path and its bundle size",
-      "ask": "Say whether a WebGL renderer is acceptable, and how many kilobytes it may add.",
-      "why": "It would only help where the page hands the glass a picture of its backdrop. I will not build it unless you want it."
-    },
-    {
-      "title": "Frame time on a mid-range phone",
-      "ask": "Name the phone, or run the scroll test on it yourself when I send it.",
-      "why": "Your physical devices are off limits to me, and emulators do not give honest frame times."
+      "title": "WebGL: not built",
+      "ask": "Tell me only if you still want a WebGL renderer.",
+      "why": "The copy route made it unnecessary: Safari and Firefox now refract with no new dependency."
     }
   ],
   "notes": [
-    "Done: LiquidGlassView on the web is now a lens in Chromium. Its rim bends the backdrop with a colour fringe, and glassType, glassTintColor, glassOpacity and isInteractive all change what you see.",
-    "Done: isLiquidGlassAvailable() returns true where the lens runs, and false elsewhere and during server rendering.",
-    "Not done: Safari and Firefox still draw the 7.0.0 blur.",
-    "Not done: nothing is fitted to iOS yet. Every number in the lens was set by eye.",
-    "Not done: merging, the progressive blur curve, the docs pages, and the frame-time measurement.",
-    "In progress: reference captures of the iOS example app and a scorer, a route for Safari and Firefox, merging in LiquidGlassContainer, the progressive blur curve, and a scroll frame-time test."
+    "Done: LiquidGlassView is a lens in Chromium, Safari and Firefox. isLiquidGlassAvailable() returns true in all three, and false during server rendering.",
+    "Done: LiquidGlassContainer merges nearby glass in Chromium, with spacing fitted to iOS captures.",
+    "Done: a harness that captures 56 scenes in the iOS example app and in a browser and scores the difference, and a scroll frame-time page for a phone.",
+    "In progress: fitting the lens, blur, veil, rim light, shadow and tint to the iOS captures. A separate grader scores scenes the working agents never see.",
+    "In progress: the progressive blur curve.",
+    "Not done: merging in Safari and Firefox, the docs pages, and frame time on a real phone.",
+    "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
+  ],
+  "measured": [
+    {
+      "what": "Difference from iOS, single glass views (33 scenes)",
+      "value": "7.2%",
+      "how": "Chrome 159 before fitting. The 7.0.0 blur scores 9.2%. Mean CIEDE2000 over the glass and 24 pt around it, against the example app on an iOS 27.3 simulator. The capture method's own noise is 0."
+    },
+    {
+      "what": "Difference from iOS, container scenes (8)",
+      "value": "4.9%",
+      "how": "Chrome 159 before merging landed. The 7.0.0 blur scores 5.3%."
+    },
+    {
+      "what": "Scroll frame time, three glass views",
+      "value": "16.7 ms",
+      "how": "Chrome 159 on this Mac at 60 Hz, also with the main thread slowed 4 times: no frame missed with the lens, the 7.0.0 blur or no glass. A Mac is not a mid-range phone."
+    },
+    {
+      "what": "Cost of the lens per frame",
+      "value": "3.5 ms",
+      "how": "CPU time in Chrome for three views, against 2.1 ms for the 7.0.0 blur and 1.0 ms with no glass. The lens keeps 60 Hz up to 12 views on this Mac and misses frames at 24; the blur holds to 48."
+    },
+    {
+      "what": "Safari scroll, two real flings",
+      "value": "16.7 ms",
+      "how": "Mean frame time on the iPhone 17e simulator with three glass views, the same as the 7.0.0 blur there. Simulator timings are not phone timings."
+    },
+    {
+      "what": "Firefox scroll, three glass views",
+      "value": "8.5 ms",
+      "how": "Headless Firefox 162 at 120 Hz, against 8.4 ms with no glass. Glass cards that scroll with their content are slower: 15 to 19 ms."
+    }
+  ],
+  "images": [
+    {
+      "src": "compare-clear-corner.png",
+      "alt": "The corner of a clear glass card over a grid, on iOS and in Chrome",
+      "caption": "Clear glass over a grid, before fitting. iOS on the left, Chrome on the right. iOS bends about twice as hard, barely blurs, and shows no colour fringe."
+    },
+    {
+      "src": "compare-regular-panel.png",
+      "alt": "A regular glass panel on iOS, in Chrome, and their difference",
+      "caption": "Regular glass, before fitting: iOS, Chrome, and where they differ (brighter is further apart). iOS lays a heavy white veil over the blur."
+    }
   ]
 }

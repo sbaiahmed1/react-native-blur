@@ -62,6 +62,7 @@ for (const name of [
   'density',
   'lead',
   'shrinkGecko',
+  'softening',
 ]) {
   if (params.has(name)) MIRROR_LIMITS[name] = number(name, MIRROR_LIMITS[name]);
 }

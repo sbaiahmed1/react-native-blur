@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Web Liquid Glass trial</title>
-<meta name="claude:search" content="A trial page for the web Liquid Glass of the react-native-blur library. Drag a glass lens over a scrolling scene, switch glass type, tint, opacity and corner radius, and compare it with the plain blur the library drew before. Below the demo are the measured results per browser and the decisions the maintainers still owe. Also called a glass playground or lens demo.">
+<meta name="claude:search" content="A trial page for the web Liquid Glass of the react-native-blur library. Drag a glass lens over a scrolling scene, switch glass type, tint, opacity and corner radius, and compare it with the plain blur the library drew before. Below the demo are the results per browser, measured figures, iOS next to the web, and the decisions the maintainers still owe. Also called a glass playground or lens demo.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600..800&family=Instrument+Sans:wght@400..700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
@@ -77,12 +77,22 @@ td small{display:block;color:var(--muted);font-size:13px;line-height:1.4;margin-
 .ask h3{font:700 17px/1.3 var(--display);margin:0}
 .ask p{margin:0;color:var(--muted);font-size:15px}
 .ask .why{color:var(--ink)}
+.figures{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.figure{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px 18px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.figure b{font:700 30px/1.1 var(--display);font-variant-numeric:tabular-nums}
+.figure span{font-weight:600;font-size:15px;line-height:1.35}
+.figure small{color:var(--muted);font-size:13px;line-height:1.45}
+.shots{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
+.shots figure{margin:0;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:10px}
+.shots img{display:block;max-width:100%;height:auto;border-radius:8px}
+.shots figcaption{color:var(--muted);font-size:14px;max-width:70ch}
 .notes{margin:0;padding-left:20px;max-width:70ch;display:flex;flex-direction:column;gap:6px}
 .stamp{font:500 13px/1.4 var(--mono);color:var(--muted);margin:0}
 code{font:500 .92em var(--mono)}
 @media (max-width:820px){
   .trial{grid-template-columns:minmax(0,1fr)}
   .asks{grid-template-columns:minmax(0,1fr)}
+  .figures{grid-template-columns:minmax(0,1fr)}
 }
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 </style>
@@ -108,6 +118,18 @@ code{font:500 .92em var(--mono)}
     </section>
 
     <section>
+      <h2>Measured so far</h2>
+      <p class="sub">Each figure says where it was measured. Nothing here comes from a real phone yet.</p>
+      <div class="figures" id="measured"></div>
+    </section>
+
+    <section>
+      <h2>iOS next to the web</h2>
+      <p class="sub">The reference is the library's example app on an iOS 27.3 simulator, as you asked.</p>
+      <div class="shots" id="images"></div>
+    </section>
+
+    <section>
       <h2>What I need from you</h2>
       <p class="sub">Answer in the Claude Code session. None of these blocks the work in progress; each one changes what the final version can claim.</p>
       <div class="asks" id="asks"></div>
@@ -129,6 +151,8 @@ fetch('status.json').then((r) => r.json()).then((status) => {
   table.tHead.innerHTML = '<tr><th>Trait</th>' + status.browsers.map((b) => '<th>' + esc(b) + '</th>').join('') + '</tr>';
   table.tBodies[0].innerHTML = status.traits.map((t) => '<tr><td>' + esc(t.name) + (t.note ? '<small>' + esc(t.note) + '</small>' : '') + '</td>' +
     t.cells.map((c) => '<td><span class="pill ' + esc(c[0]) + '">' + WORD[c[0]] + '</span>' + (c[1] ? '<small>' + esc(c[1]) + '</small>' : '') + '</td>').join('') + '</tr>').join('');
+  document.getElementById('measured').innerHTML = (status.measured || []).map((m) => '<div class="figure"><b>' + esc(m.value) + '</b><span>' + esc(m.what) + '</span><small>' + esc(m.how) + '</small></div>').join('');
+  document.getElementById('images').innerHTML = (status.images || []).map((i) => '<figure><img src="' + esc(i.src) + '" alt="' + esc(i.alt) + '" loading="lazy"><figcaption>' + esc(i.caption) + '</figcaption></figure>').join('');
   document.getElementById('asks').innerHTML = status.asks.map((a) => '<article class="ask"><h3>' + esc(a.title) + '</h3><p class="why">' + esc(a.ask) + '</p><p>' + esc(a.why) + '</p></article>').join('');
   document.getElementById('notes').innerHTML = status.notes.map((n) => '<li>' + esc(n) + '</li>').join('');
 }).catch(() => { document.getElementById('stamp').textContent = 'The status file did not load.'; });

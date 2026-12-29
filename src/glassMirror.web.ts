@@ -81,13 +81,21 @@ export const MIRROR_LIMITS = {
   samples: 2,
   /** The fewest pixels per CSS px a mirror is drawn with. */
   density: 0.5,
+  /**
+   * How much a mirror drawn smaller is taken to soften by itself, in its own
+   * pixels (see `mirrorBlur`). 0 asks for the blur as it is: Safari rounds a
+   * small blur to whole pixels of the smaller mirror, so a finer correction
+   * only jumps from one step to the next.
+   */
+  softening: 0,
   /** Draw the mirror smaller in Firefox too. 0 for no: see `mirrorShrink`. */
   shrinkGecko: 0,
   /**
    * How many scroll events ahead a copy is scrolled where copies stay in one
-   * layer (WebKit). The page there scrolls on another thread, and by the time
-   * the mirror has drawn what a scroll event told it, the page has moved on:
-   * in Safari on an iPhone simulator the copy trailed by about two frames.
+   * layer (WebKit), while a touch or the wheel scrolls. The page there
+   * scrolls on another thread, and by the time the mirror has drawn what a
+   * scroll event told it, the page has moved on: in Safari on an iPhone
+   * simulator the copy trailed by about two frames. Tuned on that simulator.
    */
   lead: 2,
   /** How long the measuring pass keeps running after the last change, in ms. */
@@ -592,7 +600,7 @@ class Mirror {
         // Scroll the copy to where the page will be when this is drawn: as
         // far again as it came since the last event, times the lead.
         const lead =
-          this.job.flat && before && now - before.time < 50
+          this.job.flat && before && now - before.time < 50 && now < handsUntil
             ? MIRROR_LIMITS.lead
             : 0;
         copy.scrollTop = top + (lead ? (top - before!.top) * lead : 0);
@@ -1238,9 +1246,23 @@ function wake(): void {
   schedule();
 }
 
+/**
+ * Until when a scroll counts as the user's own: a touch or the wheel started
+ * it, and scroll events have kept coming since. Only such a scroll runs ahead
+ * of its events. One a script drives reaches the screen with its event, and a
+ * copy scrolled ahead of that one would lead it.
+ */
+let handsUntil = 0;
+
+const onHands = (): void => {
+  handsUntil = clock() + 300;
+};
+
 const onScroll = (event: MirrorEvent): void => {
   const target = event.target as MirrorNode | null;
   if (!target) return;
+  const now = clock();
+  if (now < handsUntil) handsUntil = now + 300;
   let pass = false;
   for (const mirror of mirrors) pass = mirror.scrolled(target) || pass;
   if (pass) wake();
@@ -1264,6 +1286,9 @@ const onSettle = (): void => {
 
 const CAPTURE = { capture: true, passive: true };
 
+// What a user scrolls with.
+const HANDS = ['touchstart', 'touchmove', 'wheel'];
+
 // What tends to start an animation. An animation started from script alone
 // sends no event, so it is picked up with the next of these.
 const WAKING = [
@@ -1285,6 +1310,7 @@ function listen(): void {
   document.addEventListener('transitionend', onSettle, CAPTURE);
   document.addEventListener('animationend', onSettle, CAPTURE);
   for (const type of WAKING) document.addEventListener(type, wake, CAPTURE);
+  for (const type of HANDS) document.addEventListener(type, onHands, CAPTURE);
   page.addEventListener?.('resize', onLayout, { passive: true });
 }
 
@@ -1299,6 +1325,9 @@ function unlisten(): void {
   document.removeEventListener('transitionend', onSettle, CAPTURE);
   document.removeEventListener('animationend', onSettle, CAPTURE);
   for (const type of WAKING) document.removeEventListener(type, wake, CAPTURE);
+  for (const type of HANDS) {
+    document.removeEventListener(type, onHands, CAPTURE);
+  }
   page.removeEventListener?.('resize', onLayout);
   if (frame) {
     if (typeof page.cancelAnimationFrame === 'function') {
@@ -1392,6 +1421,22 @@ export function mirrorShrink(blur: number): number {
   );
   const shrink = Math.round((dpr / density) * 4) / 4;
   return shrink < 1.25 ? 1 : shrink;
+}
+
+/**
+ * The blur to ask for on a mirror drawn `shrink` times smaller, in px of the
+ * smaller mirror, so that it looks blurred by `blur` px once scaled back up.
+ * Drawing small and scaling up softens by itself, and `MIRROR_LIMITS.softening`
+ * takes that much off. In Safari on an iPhone simulator, clear glass (2 px)
+ * drawn at a third of its size measured about 2.4 px, and the next step down
+ * about 1.5 px.
+ */
+export function mirrorBlur(blur: number, shrink: number): number {
+  if (shrink === 1 || !(blur > 0)) return Math.max(blur, 0);
+  const ratio = (globalThis as { devicePixelRatio?: number }).devicePixelRatio;
+  const dpr = ratio && ratio > 0 ? ratio : 1;
+  const lost = (MIRROR_LIMITS.softening * shrink) / dpr;
+  return Math.sqrt(Math.max(blur * blur - lost * lost, 0)) / shrink;
 }
 
 /** A report for every mirror in the page. */
