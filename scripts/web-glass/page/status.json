@@ -1,6 +1,6 @@
 {
   "updated": "29 December 2026, afternoon",
-  "stage": "the lens and merging work in Chromium, Safari and Firefox; fitting to iOS and the progressive blur are in progress",
+  "stage": "the lens and merging work in Chromium, Safari and Firefox, and progressive blur follows the iOS curve; fitting the look to iOS is in progress",
   "browsers": [
     "Chrome 159",
     "Safari 27.3 (iPhone simulator)",
@@ -20,7 +20,7 @@
         ],
         [
           "yes",
-          "Same copy route as Safari. 22% of rim pixels change over a grid, 40% over text."
+          "Same copy route as Safari. 22% of rim pixels change over a grid, 40% over text. Firefox draws nothing for a lens filter on the live backdrop, now measured."
         ]
       ]
     },
@@ -113,16 +113,16 @@
       "name": "Progressive blur on the iOS curve",
       "cells": [
         [
-          "no",
-          "In progress. Today the web is 2 to 4 pt too blurry at the clear end and stops growing near blurAmount 40, where iOS keeps growing."
+          "yes",
+          "Worst gap from the iOS curve along the fade: 0.3 to 1.4 px up to blurAmount 48, both fade curves, and 0.9 to 3.2 px at 80 and 100. Before, it was 1 to 9 px and then 56 to 92 px."
         ],
         [
-          "no",
-          ""
+          "yes",
+          "0.2 to 1.1 px up to 48, and 0.7 to 2.7 px at 80 and 100, on the simulator."
         ],
         [
-          "no",
-          ""
+          "part",
+          "0.5 to 2.4 px up to 48, but 4 to 8 px at 80 and 100. Measured in a Firefox window."
         ]
       ]
     }
@@ -157,9 +157,9 @@
   "notes": [
     "Done: LiquidGlassView is a lens in Chromium, Safari and Firefox. isLiquidGlassAvailable() returns true in all three, and false during server rendering.",
     "Done: LiquidGlassContainer merges nearby glass in all three engines, with spacing fitted to iOS captures.",
+    "Done: ProgressiveBlurView follows the iOS curve and no longer stops growing at blurAmount 48. It uses 3 to 7 layers by strength, where it always used 5.",
     "Done: a harness that captures 56 scenes in the iOS example app and in a browser and scores the difference, and a scroll frame-time page for a phone.",
     "In progress: fitting the lens, blur, veil, rim light, shadow and tint to the iOS captures. A separate grader scores scenes the working agents never see.",
-    "In progress: the progressive blur curve.",
     "Not done: the docs pages, and frame time on a real phone.",
     "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
   ],
@@ -168,6 +168,11 @@
       "what": "Difference from iOS, single glass views (33 scenes)",
       "value": "7.2%",
       "how": "Chrome 159 before fitting. The 7.0.0 blur scores 9.2%. Mean CIEDE2000 over the glass and 24 pt around it, against the example app on an iOS 27.3 simulator. The capture method's own noise is 0."
+    },
+    {
+      "what": "The same, on held-out scenes (28)",
+      "value": "6.7%",
+      "how": "Scored by a separate grader on scenes the working agents never see: 6.7% for the lens (95% interval 5.8 to 7.5) against 8.5% for the 7.0.0 blur, before fitting. The grader's method reproduces the dev figures exactly."
     },
     {
       "what": "Difference from iOS, container scenes (8)",
@@ -198,6 +203,11 @@
       "what": "Size of the package's web bundle",
       "value": "26.6 KB",
       "how": "Minified and gzipped, without React. It was 3.8 KB in 7.0.0. Roughly 4 KB is the lens, 9 KB is merging and 10 KB is the copy route for Safari and Firefox."
+    },
+    {
+      "what": "Progressive blur, worst gap from the iOS curve",
+      "value": "1.4 px",
+      "how": "Chrome 159 up to blurAmount 48, both fade curves, from the blur radius recovered off an edge target. Safari 1.1 px, Firefox 2.4 px. Above 48 the web now keeps growing as iOS does: within 3.2 px in Chrome and 2.7 px in Safari at 80 and 100. The iOS target above 110 pt of blur is not confirmed."
     }
   ],
   "images": [

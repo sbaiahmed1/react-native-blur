@@ -143,13 +143,13 @@ Each layer is one more blur for the browser to draw whenever the content behind 
 
 The view measures itself and fits its layers to its length along the fade, so a short view fades the same way as a long one. It fits them again when its size changes by 8 points or more, which took up to 3 ms on that Mac.
 
-How closely the view follows iOS depends on the browser and on `blurAmount`. iOS draws a curve: a blur radius of 1.91 points for each unit of `blurAmount`, times the values in the [fade curve](#fade-curve) table. These are the largest differences from that curve along the fade, in points of blur radius, in a view 400 points long. Each is the larger of the two curves, and the one at 20 is the largest of all six directions:
+How closely the view follows iOS depends on the browser and on `blurAmount`. iOS draws a curve: its strongest blur times the values in the [fade curve](#fade-curve) table. These are the largest differences from that curve along the fade, in a view 400 points long. They are in points of blur as a CSS `blur()` counts them, on a scale where iOS draws 1.91 for each unit of `blurAmount`. Each is the larger of the two curves, and the one at 20 is the largest of all six directions:
 
 | `blurAmount` | 10 | 20 | 48 |
 | --- | --- | --- | --- |
 | Chrome | 0.3 | 1.0 | 1.4 |
 | Safari | 0.4 | 0.6 | 1.1 |
-| Firefox | 0.8 | 1.5 | 2.3 |
+| Firefox | 0.8 | 1.5 | 2.4 |
 
 At a `blurAmount` of 80, Chrome is within 3.2 points of the curve, Safari within 2.7 and Firefox within 8.3.
 

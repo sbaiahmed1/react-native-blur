@@ -18,7 +18,7 @@ Measured on 29 December 2026 with `probe/routes.html` and `probe/safari-filter-a
 
 | Route | Chrome 159 | Safari 27.3 (iPhone simulator) | Firefox 162 |
 | --- | --- | --- | --- |
-| `backdrop-filter: url(#lens)` | Bends the live backdrop. | Parses, draws nothing. | Not measured in a window. Headless Firefox draws no `backdrop-filter` at all. |
+| `backdrop-filter: url(#lens)` | Bends the live backdrop. | Parses, draws nothing. | Draws nothing, and drops the rest of the filter list with it. An SVG filter that only blurs does draw as a backdrop filter, so it is the `feImage` and `feDisplacementMap` that Firefox leaves out. |
 | `filter: url(#lens)` on a copy of the backdrop | Works. | Works, with the limits below. This is the mirror route. | Works. This is the mirror route. |
 | `background: -moz-element(#id)` + `filter` | No. | No. | Works: a live picture of another element, bent. The element cannot be an ancestor. |
 
@@ -65,6 +65,7 @@ When a shape forms or falls apart its mirror is new, and for about two frames th
 
 - Chrome: `chromium.launch({ channel: 'chrome' })`.
 - Firefox: it cannot write to `~/Library/Application Support` from the sandbox. Launch it with `env: { HOME: dir, CFFIXED_USER_HOME: dir }`, where `dir` holds an empty `Library` folder.
+- Playwright's Firefox screenshot paints the page again without the compositor and leaves every `backdrop-filter` out, in a window too. `progressive/firefox.mjs` reads the compositor back over Marionette and shows them.
 - Playwright WebKit does not draw `backdrop-filter` in headless mode, and it is not Safari. Check Safari on an iOS simulator.
 
 ## Calibration
