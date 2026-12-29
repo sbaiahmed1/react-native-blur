@@ -148,10 +148,10 @@ const REGULAR_DARK: GlassLook = {
   frost: { share: 0.65, sigma: 16 },
   tone: { lift: 0.1251, gain: 0.9579, dim: 0.5741, saturation: 1.397 },
   rim: rim(0.14, 0.13, 0.11, 4),
-  hairline: hairline(0.85),
+  hairline: hairline(0.7),
   cast: {
     thin: { y: 3, blur: 8, alpha: 0.018 },
-    thick: { y: 9, blur: 36, alpha: 0.165 },
+    thick: { y: 9, blur: 36, alpha: 0.18 },
   },
   tint: { shade: 0, vivid: 1, keep: 0 },
 };
