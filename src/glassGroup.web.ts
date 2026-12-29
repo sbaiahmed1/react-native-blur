@@ -23,7 +23,7 @@ import type {
   DomMutationObserver,
   DomResizeObserver,
 } from './glassDom.web';
-import { acquireMapFilter } from './glassFilter.web';
+import { acquireMapFilter, askForDataImages } from './glassFilter.web';
 import type { LensFilterHandle } from './glassFilter.web';
 import { lensScale } from './glassLens';
 import type { LensShape } from './glassLens';
@@ -462,10 +462,6 @@ const images = new Map<
   { mask: string; light: UnionImage; shadow: UnionImage }
 >();
 
-/** A transparent PNG of one pixel. */
-const PIXEL =
-  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4AWMAAQAABQABNtCI3QAAAABJRU5ErkJggg==';
-
 // The outline of a shape is a `data:` image used as a mask, and a page's
 // Content-Security-Policy may refuse those (`img-src` without `data:`). The
 // glass would then be masked away whole, so the group asks the page once, and
@@ -477,18 +473,12 @@ const attached = new Set<GlassGroup>();
 
 function askForMaskImages(): void {
   if (asked) return;
-  const document = dom.document;
-  if (!document) return;
+  if (!dom.document) return;
   asked = true;
-  const probe = document.createElement('img');
-  probe.onload = () => {
-    maskImages = true;
-  };
-  probe.onerror = () => {
-    maskImages = false;
-    for (const group of [...attached]) group.giveUp();
-  };
-  probe.src = PIXEL;
+  askForDataImages((allowed) => {
+    maskImages = allowed;
+    if (!allowed) for (const group of [...attached]) group.giveUp();
+  });
 }
 
 // Every group that is awake takes its turn in one frame callback, on each
