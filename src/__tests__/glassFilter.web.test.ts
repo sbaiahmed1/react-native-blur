@@ -272,8 +272,9 @@ describe('lens filters', () => {
         'feColorMatrix',
       ]);
       const [blur] = body.find('feGaussianBlur');
+      // The frost is a blur of the backdrop as it is, not of the bent one.
       expect(blur!.attributes).toMatchObject({
-        in: 'lens',
+        in: 'SourceGraphic',
         stdDeviation: '16.5',
       });
       const [mix] = body.find('feComposite');

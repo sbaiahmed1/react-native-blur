@@ -121,14 +121,15 @@ const REGULAR_LIGHT: GlassLook = {
 };
 
 /**
- * Regular glass in the dark scheme: the same frost, lifted like clear glass,
- * but dimmed where the backdrop is bright, so it reads 119 of 255 over mid
- * grey and only 128 over white. A tint keeps its own colour on it.
+ * Regular glass in the dark scheme: nearly the same frost (0.35 of the sharper
+ * picture), lifted like clear glass, but dimmed where the backdrop is bright,
+ * so it reads 119 of 255 over mid grey and only 128 over white. A tint keeps
+ * its own colour on it.
  */
 const REGULAR_DARK: GlassLook = {
   ...CLEAR,
   blur: REGULAR_LIGHT.blur,
-  frost: REGULAR_LIGHT.frost,
+  frost: { share: 0.65, sigma: 16 },
   tone: { lift: 0.1251, gain: 0.9579, dim: 0.5741, saturation: 1.397 },
   rim: rim(0.14, 0.13, 0.11, 4),
   shadow: `${hairline(0.85)}, 0 10px 24px ${black(0.1)}`,

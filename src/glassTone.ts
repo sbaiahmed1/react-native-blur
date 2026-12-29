@@ -47,9 +47,10 @@ export function blurFor(blur: GlassBlur, side: number): number {
 }
 
 /**
- * The frost of a glass type: besides the picture `GlassBlur` gives, the glass
- * shows a far more blurred one, and `share` is how much of what it shows is
- * that one. Details stay readable through frosted glass at a lower contrast.
+ * The frost of a glass type: besides the picture `GlassBlur` gives, which the
+ * lens bends, the glass shows a far more blurred one that the lens does not
+ * bend, and `share` is how much of what it shows is that one. Details stay
+ * readable through frosted glass at a lower contrast.
  */
 export interface GlassFrost {
   share: number;
@@ -64,6 +65,16 @@ export interface GlassFrost {
  */
 export function frostReach(frost: GlassFrost): number {
   return frost.share > 0 && frost.sigma > 0 ? Math.ceil(2 * frost.sigma) : 0;
+}
+
+/**
+ * The one blur that stands in for a blur and the frost together, a Gaussian
+ * sigma in px: for glass whose lens filter does not draw the frost.
+ */
+export function standInBlur(blur: number, frost: GlassFrost): number {
+  if (!(frost.share > 0 && frost.sigma > 0)) return blur;
+  const share = clamp01(frost.share);
+  return Number((share * frost.sigma + (1 - share) * blur).toFixed(2));
 }
 
 /** How `glassTintColor` colours a glass type. */
