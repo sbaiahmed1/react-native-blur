@@ -26,9 +26,27 @@ import type {
  * (scripts/web-glass/progressive). The engine numbers are the lab's.
  */
 const ENGINES = {
-  blink: { compound: 0.1, maskPower: 1, drawn: 1.006, edge: 'mirror' },
-  webkit: { compound: 0, maskPower: 1, drawn: 0.987, edge: 'renormalize' },
-  gecko: { compound: 0.1, maskPower: 2.07, drawn: 1.006, edge: 'mirror' },
+  blink: {
+    compound: 0.09,
+    carry: 0.018,
+    maskPower: 1,
+    drawn: 1.006,
+    edge: 'mirror',
+  },
+  webkit: {
+    compound: 0,
+    carry: 0,
+    maskPower: 1,
+    drawn: 0.987,
+    edge: 'renormalize',
+  },
+  gecko: {
+    compound: 0.09,
+    carry: 0.018,
+    maskPower: 2.07,
+    drawn: 1.006,
+    edge: 'mirror',
+  },
 } as const;
 
 // Abramowitz and Stegun 7.1.26.
@@ -91,32 +109,37 @@ function draw(
 ): Part[] {
   const traits = ENGINES[engine];
   let parts: Part[] = [{ sigma: 0, weights: new Array<number>(rows).fill(1) }];
+  // What one blur() of `radius` draws over a backdrop already blurred by `under`.
+  const blurOver = (under: number, radius: number) =>
+    Math.sqrt(
+      (1 + traits.carry) * under ** 2 +
+        radius ** 2 +
+        traits.compound * under * radius
+    );
   for (const layer of layers) {
-    // The blur() functions of a layer compound with each other as layers do.
-    let radius = 0;
-    for (let i = 0; i < layer.repeat; i++) {
-      const each = layer.radius * traits.drawn;
-      radius = Math.sqrt(
-        radius ** 2 + each ** 2 + traits.compound * radius * each
-      );
-    }
+    // The blur() functions of a layer run one after the other, each over what the one before drew.
+    const each = layer.radius * traits.drawn;
+    const through = (sigma: number) => {
+      let out = sigma;
+      for (let i = 0; i < layer.repeat; i++) out = blurOver(out, each);
+      return out;
+    };
     const alpha = Array.from(
       { length: rows },
       (_, i) => maskAlphaAt(layer.stops, (i + 0.5) / rows) ** traits.maskPower
     );
     const next: Part[] = [];
     for (const part of parts) {
+      // The layer blurs along the fade by as much as its chain blurs a sharp backdrop.
       const mixed = length
-        ? blurRows(part.weights, (radius / length) * rows, traits.edge)
+        ? blurRows(part.weights, (through(0) / length) * rows, traits.edge)
         : part.weights;
       next.push({
         sigma: part.sigma,
         weights: part.weights.map((w, i) => w * (1 - (alpha[i] as number))),
       });
       next.push({
-        sigma: Math.sqrt(
-          part.sigma ** 2 + radius ** 2 + traits.compound * part.sigma * radius
-        ),
+        sigma: through(part.sigma),
         weights: mixed.map((w, i) => w * (alpha[i] as number)),
       });
     }
@@ -459,22 +482,26 @@ describe('solveProgressiveStack', () => {
       expect(layers).toHaveLength(6);
       return layers[5] as ProgressiveStackLayer;
     };
-    // The strongest layer of 91.7 px asks for 77 px, which one blur() draws at 1 device px per CSS px.
+    // What the layer draws over the 45.84 px of the layers under it: each of its blur() functions over the one before.
+    const reaches = (layer: ProgressiveStackLayer) => {
+      let sigma = 91.68 / 2;
+      const each = layer.radius * 1.006;
+      for (let i = 0; i < layer.repeat; i++) {
+        sigma = Math.sqrt(1.018 * sigma ** 2 + each ** 2 + 0.09 * sigma * each);
+      }
+      return sigma;
+    };
+    // The strongest layer asks for 77 px, which one blur() draws at 1 device px per CSS px.
     expect(top(1).repeat).toBe(1);
-    expect(top(1).radius * 1.006).toBeCloseTo(77.14, 1);
+    expect(top(1).radius * 1.006).toBeCloseTo(77.1, 1);
     // At 2 one blur() stops at 49 px, and at 3 at 32.7 px.
     expect(top(2).repeat).toBe(3);
     expect(top(2).radius * 1.006 * 2).toBeLessThanOrEqual(98);
     expect(top(3).repeat).toBe(5);
     expect(top(3).radius * 1.006 * 3).toBeLessThanOrEqual(98);
-    // The chain draws what the one blur() would: each function compounds with the ones before it.
-    for (const ratio of [2, 3]) {
-      let sigma = 0;
-      const each = top(ratio).radius * 1.006;
-      for (let i = 0; i < top(ratio).repeat; i++) {
-        sigma = Math.sqrt(sigma ** 2 + each ** 2 + 0.1 * sigma * each);
-      }
-      expect(sigma).toBeCloseTo(77.14, 1);
+    // The chain reaches the same plateau as the one blur().
+    for (const ratio of [1, 2, 3]) {
+      expect(reaches(top(ratio))).toBeCloseTo(91.68, 0);
     }
     // The other engines have no such limit.
     for (const engine of ['blink', 'webkit'] as const) {

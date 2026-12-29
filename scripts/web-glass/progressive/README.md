@@ -55,7 +55,7 @@ The stack cannot be the same CSS in every engine. `node probe.mjs <engine>` meas
 
 | | Chrome 159 | Safari 27.3 (iOS simulator) | Firefox 162 (GPU) |
 | --- | --- | --- | --- |
-| Two stacked blurs a and b | About 3% over the root of the sum of squares: `sigma^2 = a^2 + b^2 + 0.1 a b`. | The root of the sum of squares. | As Chrome, to the pixel. |
+| A blur b over a backdrop already blurred by a | 2 to 3% over the root of the sum of squares, and more over many blurs: `sigma^2 = 1.018 a^2 + b^2 + 0.09 a b`. | The root of the sum of squares. | As Chrome, to the pixel. |
 | A layer under a mask of alpha m | Shows the share m. | Shows the share m. | Shows the share m^2.07: the mask is applied twice. |
 | Largest blur of one `blur()` function | No limit found up to 320 device px. | No limit found up to 200 px. | 100 device px of sigma. |
 | Two `blur()` functions in one `backdrop-filter` | Compound, 1.2% over the root of the sum of squares. | Draw no blur at all. | Compound as two stacked layers do, past the limit of one. |
@@ -85,7 +85,7 @@ Headless Firefox renders in software, and differs from Firefox in a window: it c
 | `perf.mjs` | Times the frames of a list scrolling under the view in Chrome. |
 | `report.mjs <run.json> --detail` | Prints a saved run again, row by row. |
 
-The sets are in `sets.mjs`: `validate`, `compound`, `view` (both curves at amounts 10 to 100, six directions, a start offset) and `lengths` (the same view at 120 to 800 px).
+The sets are in `sets.mjs`: `validate`, `compound`, `view` (both curves at amounts 10 to 100, six directions, a start offset), `lengths` (the same view at 120 to 800 px) and `strong` (amounts 56 to 100 at 2 image px per CSS px).
 
 ## Results
 
@@ -97,23 +97,34 @@ Worst gap from the iOS curve along the whole fade, in px, with the view 400 px l
 | amount 10, smooth | 1.1 | 0.3 | 0.9 | 0.4 | 1.9 | 0.8 | 4 |
 | amount 20, easeIn | 2.4 | 0.4 | 2.2 | 0.2 | 4.0 | 1.0 | 5 |
 | amount 20, smooth | 2.1 | 0.6 | 1.4 | 0.3 | 3.8 | 1.5 | 5 |
-| amount 48, easeIn | 6.0 | 0.9 | 5.6 | 1.1 | 20.1 | 1.8 | 6 |
-| amount 48, smooth | 8.8 | 1.4 | 3.6 | 0.8 | 22.1 | 2.3 | 6 |
+| amount 48, easeIn | 6.0 | 0.9 | 5.6 | 1.1 | 20.1 | 1.0 | 6 |
+| amount 48, smooth | 8.8 | 1.4 | 3.6 | 0.8 | 22.1 | 2.4 | 6 |
 | amount 80, easeIn | 56.0 | 1.1 | 59.4 | 0.7 | 61.1 | 6.5 | 7 |
-| amount 80, smooth | 56.7 | 3.2 | 59.9 | 2.6 | 62.5 | 3.6 | 7 |
-| amount 100, easeIn | 92.4 | 0.9 | 97.3 | 2.0 | 95.6 | 6.7 | 7 |
+| amount 80, smooth | 56.7 | 3.2 | 59.9 | 2.6 | 62.5 | 4.1 | 7 |
+| amount 100, easeIn | 92.4 | 0.9 | 97.3 | 2.0 | 95.6 | 7.7 | 7 |
 | amount 20, easeIn, left | 2.4 | 0.4 | 2.3 | 0.3 | 4.0 | 1.0 | 5 |
 | amount 20, easeIn, bottom, offset 0.3 | 2.2 | 0.5 | 2.3 | 0.5 | 4.1 | 1.1 | 5 |
-| amount 20, easeIn, center | 2.9 | 1.0 | 4.4 | 0.3 | 5.6 | 1.1 | 5 |
+| amount 20, easeIn, center | 2.9 | 1.0 | 4.4 | 0.3 | 5.6 | 1.0 | 5 |
 | amount 20, easeIn, top and bottom, offset 0.1 | 2.7 | 0.5 | 2.2 | 0.6 | 4.9 | 0.8 | 5 |
-| amount 20, smooth, center | 2.0 | 0.8 | 3.1 | 0.5 | 3.9 | 0.9 | 5 |
-| amount 80, easeIn, right, offset 0.3 | 55.7 | 2.4 | 59.2 | 2.7 | 61.4 | 8.3 | 7 |
+| amount 20, smooth, center | 2.0 | 0.9 | 3.1 | 0.5 | 3.9 | 0.9 | 5 |
+| amount 80, easeIn, right, offset 0.3 | 55.7 | 2.6 | 59.2 | 2.7 | 61.4 | 8.3 | 7 |
 
-Chrome ran headless on the GPU, Safari on the iPhone Air simulator, and Firefox in a window, at 2 image px per CSS px up to amount 48 and at 1 above. In Firefox the strongest layer is a chain of 2 or 3 `blur()` functions from amount 48 up. At 1 image px per CSS px a chain of two blurs of 98 px compounds as the root of the sum of squares and not 2% over it, so the stack reads 2 to 4% low there, which is where its gaps at 80 and 100 come from.
+Chrome ran headless on the GPU, Safari on the iPhone Air simulator, and Firefox in a window, at 2 image px per CSS px up to amount 48 and at 1 above. In Firefox the strongest layers are chains of `blur()` functions from amount 31 up at 2 image px per CSS px, and from 62 up at 1. At 1 a chain of two blurs of 98 px compounds as the root of the sum of squares and not 2% over it, so the stack reads 2 to 4% low there, which is where its gaps at 80 and 100 come from.
+
+Past amount 48 at 2 image px per CSS px (`strong` set), where a Firefox chain is up to 8 functions long:
+
+| Scene | Chrome 159 | Firefox 162 |
+| --- | --- | --- |
+| amount 56, easeIn and smooth | 0.7 and 1.6 | 0.9 and 2.2 |
+| amount 64 | 1.9 and 2.2 | 1.6 and 3.7 |
+| amount 80 | 2.1 and 1.8 | 1.6 and 5.0 |
+| amount 100 | 1.2 and 1.9 | 4.0 and 7.4 |
+
+A long Firefox chain reads up to 3% high.
 
 These are gaps from the curve, which amounts past 58 have not confirmed on iOS (see above).
 
-The same view at other lengths (`lengths` set), after: 0.2 to 0.6 px at amounts 10 and 20 from 120 to 800 px long in Chrome and Safari, and 0.5 to 1.5 px at amount 48. Firefox reads 0.3 to 1.6 px and 1.7 to 2.6 px. The old stack read 5.6 to 7.2 px off at amount 48 at every length.
+The same view at other lengths (`lengths` set), after: 0.2 to 0.6 px at amounts 10 and 20 from 120 to 800 px long in Chrome and Safari, and 0.5 to 1.5 px at amount 48. Firefox reads 0.3 to 1.6 px and 1.7 to 3.0 px. The old stack read 5.6 to 7.2 px off at amount 48 at every length.
 
 Against the native captures, row by row, in views of the same size and over the rows that fit in them (`compare-native.mjs`):
 

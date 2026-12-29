@@ -6,9 +6,9 @@
 //
 // The engines differ in three ways, all measured with the `validate` and
 // `compound` sets and the probes named in README.md:
-//   compound   Chrome and Firefox blur a little more than the root of the sum
-//              of squares when a layer sits over an already blurred one:
-//              sigma^2 = before^2 + r^2 + compound * before * r.
+//   compound,  Chrome and Firefox blur a little more than the root of the sum
+//   carry      of squares when a blur sits over an already blurred backdrop:
+//              sigma^2 = (1 + carry) * before^2 + r^2 + compound * before * r.
 //   maskPower  Firefox applies the mask of a backdrop-filter layer twice, so
 //              the blurred share is about the mask alpha squared.
 //   maxRadius  Firefox draws no blur past 100 device px of sigma.
@@ -24,7 +24,8 @@ import { blurredStep, fitEdge } from './sigma.mjs';
 
 export const ENGINES = {
   chrome: {
-    compound: 0.1,
+    compound: 0.09,
+    carry: 0.018,
     maskPower: 1,
     maxRadius: Infinity,
     drawn: 1.006,
@@ -33,6 +34,7 @@ export const ENGINES = {
   },
   safari: {
     compound: 0,
+    carry: 0,
     maskPower: 1,
     maxRadius: Infinity,
     drawn: 0.987,
@@ -40,7 +42,8 @@ export const ENGINES = {
     edge: 'renormalize',
   },
   firefox: {
-    compound: 0.1,
+    compound: 0.09,
+    carry: 0.018,
     maskPower: 2.07,
     maxRadius: 100,
     drawn: 1.006,
@@ -49,6 +52,7 @@ export const ENGINES = {
   },
   firefoxSoftware: {
     compound: 0,
+    carry: 0,
     maskPower: 2,
     maxRadius: 100,
     drawn: 1,
@@ -122,17 +126,24 @@ export function simulate(
   const rows = Math.max(1, Math.round(length / rowStep));
   let parts = [{ sigma: 0, weights: new Float64Array(rows).fill(1) }];
   for (const layer of layers) {
-    // One blur() function of the layer, then the chain of them, which compounds as layers do.
+    // The blur() functions of the layer run one after the other, each over what the one before drew.
     let each =
       Math.min(layer.radius, engine.maxRadius / devicePixelRatio) *
       engine.drawn;
     if (engine.dips) each = dipped(each * devicePixelRatio) / devicePixelRatio;
-    let radius = 0;
-    for (let i = 0; i < (layer.repeat ?? 1); i++) {
-      radius = Math.sqrt(
-        radius ** 2 + each ** 2 + engine.compound * radius * each
-      );
-    }
+    const through = (sigma) => {
+      let out = sigma;
+      for (let i = 0; i < (layer.repeat ?? 1); i++) {
+        out = Math.sqrt(
+          (1 + engine.carry) * out ** 2 +
+            each ** 2 +
+            engine.compound * out * each
+        );
+      }
+      return out;
+    };
+    // The layer blurs along the fade by as much as its chain blurs a sharp backdrop.
+    const radius = through(0);
     const alpha = new Float64Array(rows);
     for (let i = 0; i < rows; i++) {
       alpha[i] = maskAlpha(layer.stops, (i + 0.5) / rows) ** engine.maskPower;
@@ -151,10 +162,7 @@ export function simulate(
       }
       if (keptMax > 1e-5) next.push({ sigma: part.sigma, weights: kept });
       if (blurredMax > 1e-5) {
-        const sigma = Math.sqrt(
-          part.sigma ** 2 + radius ** 2 + engine.compound * part.sigma * radius
-        );
-        next.push({ sigma, weights: blurred });
+        next.push({ sigma: through(part.sigma), weights: blurred });
       }
     }
     parts = next;

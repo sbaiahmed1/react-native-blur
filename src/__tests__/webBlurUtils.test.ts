@@ -130,8 +130,8 @@ describe('getProgressiveLayers', () => {
       { engine: 'gecko', devicePixelRatio: 2 }
     );
     expect(layers).toHaveLength(6);
-    expect(layers[4]?.filter).toBe('blur(38.34px)');
-    expect(layers[5]?.filter).toBe('blur(42.57px) blur(42.57px) blur(42.57px)');
+    expect(layers[4]?.filter).toBe('blur(38.33px)');
+    expect(layers[5]?.filter).toBe('blur(42.04px) blur(42.04px) blur(42.04px)');
   });
 
   it('draws at most PROGRESSIVE_MAX_LAYERS layers, and none for no blur', () => {
