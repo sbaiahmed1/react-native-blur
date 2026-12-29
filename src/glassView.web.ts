@@ -5,6 +5,7 @@ import type { DomElement, DomPointerEvent } from './glassDom.web';
 import { acquireLensFilter } from './glassFilter.web';
 import type { LensRadii, LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
+import type { ColorAffine } from './glassTone';
 
 const px = (value: string | undefined): number => {
   const parsed = Number.parseFloat(value ?? '');
@@ -87,27 +88,39 @@ const FILTER_RELEASE_DELAY_MS = 250;
 
 /**
  * The id of the lens filter for `shape`, once it is in the page. Null while
- * there is no shape and where the page cannot draw one.
+ * there is no shape and where the page cannot draw one. The filter also
+ * draws the glass's frost and tone and, when there is one, its tint. `pad` is
+ * how far the layer the filter goes on reaches past the glass.
  */
 export function useLensFilter(
   shape: LensShape | null,
-  look: GlassLook
+  look: GlassLook,
+  tint: ColorAffine | null = null,
+  pad = 0
 ): string | null {
   const [id, setId] = useState<string | null>(null);
-  const { optics, dispersion } = look;
+  const { optics, dispersion, frost, tone } = look;
   useEffect(() => {
     if (!shape) {
       setId(null);
       return undefined;
     }
-    const handle = acquireLensFilter({ shape, optics, dispersion });
+    const handle = acquireLensFilter({
+      shape,
+      optics,
+      dispersion,
+      pad,
+      frost,
+      tone,
+      tint,
+    });
     setId(handle ? handle.id : null);
     // The old filter stays in the page until the style that names the new one
     // has been painted, so a resizing glass never shows a frame without a lens.
     return () => {
       if (handle) setTimeout(handle.release, FILTER_RELEASE_DELAY_MS);
     };
-  }, [shape, optics, dispersion]);
+  }, [shape, optics, dispersion, pad, frost, tone, tint]);
   return id;
 }
 

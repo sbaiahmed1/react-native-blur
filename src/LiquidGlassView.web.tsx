@@ -5,7 +5,9 @@ import { getFallbackOverlayColor } from './colorUtils';
 import { GlassBackdrop } from './GlassBackdrop.web';
 import { useGlassGroupPiece } from './glassGroupLayers.web';
 import { GLASS_LOOKS } from './glassLook';
+import { blurFor, frostReach } from './glassTone';
 import { useGlassRoute } from './glassSupport.web';
+import { readTint } from './glassTint.web';
 import { useGlassPress, useGlassShape, useLensFilter } from './glassView.web';
 import { useMaterialScheme } from './useMaterialScheme.web';
 import { useCornerRadii } from './webBlurUtils';
@@ -24,19 +26,12 @@ type GlassStyle = WebBlurStyle & {
   transitionTimingFunction?: string;
 };
 
-const isClearTint = (tint: unknown): boolean => {
-  if (tint == null) return true;
-  if (typeof tint !== 'string') return false;
-  const name = tint.trim().toLowerCase();
-  return name === '' || name === 'clear' || name === 'transparent';
-};
-
 /**
  * Web implementation of LiquidGlassView.
  *
- * Where the browser can run an SVG filter on what is behind an element
- * (Chromium), the glass is a lens: its rim bends the backdrop toward the
- * inside with a thin colour fringe, a rim light follows the outline, and
+ * Where the browser can run an SVG filter on what is behind the glass, the
+ * glass is a lens fitted to UIGlassEffect on iOS: its rim bends the backdrop
+ * toward the inside, a rim light runs along its top and bottom edges, and
  * `glassType`, `glassTintColor`, `glassOpacity` and `isInteractive` all apply.
  * Everywhere else, and during server-side rendering, it draws the same strong
  * blur with a light tint as before.
@@ -80,19 +75,29 @@ const LiquidGlassViewComponent = forwardRef<
       [forwardedRef]
     );
 
-    const look = GLASS_LOOKS[glassType === 'regular' ? 'regular' : 'clear'];
+    const look =
+      GLASS_LOOKS[glassType === 'regular' ? 'regular' : 'clear'][scheme];
     const shape = useGlassShape(hostRef, lens, radiiKey);
-    const filterId = useLensFilter(lens ? shape : null, look);
+    // The tint is part of the lens filter: how dark it reads depends on what
+    // is under it, which a layer of one colour cannot follow.
+    const tintRule = look.tint;
+    const tint = useMemo(
+      () => (lens ? readTint(glassTintColor, glassOpacity, tintRule) : null),
+      [lens, glassTintColor, glassOpacity, tintRule]
+    );
+    // Where the lens filters the real backdrop, the layer reaches past the
+    // glass for the frost. A copy of the backdrop ends at the outline.
+    const pad = route === 'backdrop' ? frostReach(look.frost) : 0;
+    const filterId = useLensFilter(
+      lens ? shape : null,
+      look,
+      tint ? tint.affine : null,
+      pad
+    );
     const pressed = useGlassPress(hostRef, lens && isInteractive);
     // Inside a LiquidGlassContainer, glass that merges with its neighbours is
     // drawn once for the whole shape, by `group.layers`.
-    const group = useGlassGroupPiece(
-      hostRef,
-      shape,
-      look,
-      glassTintColor,
-      glassOpacity
-    );
+    const group = useGlassGroupPiece(hostRef, shape, look, tint);
     const merged = group.merged;
 
     const tintStyle = useMemo(() => {
@@ -106,17 +111,18 @@ const LiquidGlassViewComponent = forwardRef<
           radii,
         ];
       }
-      if (merged || isClearTint(glassTintColor)) return null;
-      const opacity =
-        Math.min(Math.max(glassOpacity, 0), 1) * look.tintStrength;
-      if (!(opacity > 0)) return null;
+      // Until the lens filter is in the page the tint is a flat layer.
+      if (merged || filterId || !tint) return null;
       return [
         StyleSheet.absoluteFill,
         styles.layer,
-        { backgroundColor: glassTintColor, opacity },
+        {
+          backgroundColor: `rgb(${tint.flat.slice(0, 3).join(', ')})`,
+          opacity: tint.strength,
+        },
         radii,
       ];
-    }, [lens, merged, look, glassTintColor, glassOpacity, radii]);
+    }, [lens, merged, filterId, tint, glassTintColor, glassOpacity, radii]);
 
     const rimStyle = useMemo(() => {
       if (!lens) return null;
@@ -155,6 +161,11 @@ const LiquidGlassViewComponent = forwardRef<
           <GlassBackdrop
             route={route}
             look={look}
+            blur={blurFor(
+              look.blur,
+              shape ? Math.min(shape.width, shape.height) : 0
+            )}
+            pad={pad}
             scheme={scheme}
             filterId={filterId}
             radii={radii}

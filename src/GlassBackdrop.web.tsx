@@ -11,6 +11,7 @@ import {
 import type { ScaledFilter } from './glassMirrorFilter.web';
 import type { GlassRoute } from './glassSupport.web';
 import type { GlassLook } from './glassLook';
+import { toneCss } from './glassTone';
 import { materialFor } from './materials';
 import type { MaterialScheme } from './materials';
 import { blurLayerStyle, useBackdropFilterSupport } from './webBlurUtils';
@@ -20,6 +21,15 @@ export interface GlassBackdropProps {
   /** How this browser draws glass. */
   route: GlassRoute;
   look: GlassLook;
+  /** The blur of this piece of glass, a Gaussian sigma in px (`blurFor`). */
+  blur: number;
+  /**
+   * On the `backdrop` route, how far in px the layer reaches past the glass
+   * on every side, so that the frost takes in what lies around the glass. The
+   * lens filter is made for the same reach, and what holds the layer clips it
+   * to the outline.
+   */
+  pad?: number;
   scheme: MaterialScheme;
   /** The id of the lens filter in the page, or null while there is none. */
   filterId: string | null;
@@ -135,13 +145,14 @@ function useScaledFilter(
 
 /**
  * The bottom layer on the `mirror` route: a live copy of what is behind the
- * glass, with the lens filter, the blur and the saturation boost run over the
- * copy. While the copy is not there the layer blurs the real backdrop without
- * bending it, and for a backdrop too large to copy it draws the strong blur of
- * the `none` route.
+ * glass, with the lens filter (which also draws the glass's colour) and the
+ * blur run over the copy. While the copy is not there the layer blurs the
+ * real backdrop without bending it, and for a backdrop too large to copy it
+ * draws the strong blur of the `none` route.
  */
 const MirrorBackdrop = memo(function MirrorBackdrop({
   look,
+  blur,
   scheme,
   filterId,
   radii,
@@ -152,7 +163,7 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
   const hostRef = useRef<React.ComponentRef<typeof View>>(null);
   const mirrorRef = useRef<MirrorHandle | null>(null);
   const [state, setState] = useState<MirrorState>('pending');
-  const shrink = mirrorShrink(look.blur);
+  const shrink = mirrorShrink(blur);
   const lensId = useScaledFilter(filterId, shrink);
   const hasBackdropFilter = useBackdropFilterSupport();
 
@@ -182,7 +193,7 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
         hasBackdropFilter
       );
     } else if (!live) {
-      const flat = `blur(${look.blur}px) saturate(${look.saturation})`;
+      const flat = `blur(${blur}px) ${toneCss(look.tone)}`;
       layer = { backdropFilter: flat, WebkitBackdropFilter: flat };
     }
     return [
@@ -193,7 +204,17 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
       radii,
       mask ? maskStyle(mask, maskBox) : null,
     ];
-  }, [look, scheme, state, live, hasBackdropFilter, radii, mask, maskBox]);
+  }, [
+    look,
+    blur,
+    scheme,
+    state,
+    live,
+    hasBackdropFilter,
+    radii,
+    mask,
+    maskBox,
+  ]);
 
   // The copy is drawn `shrink` times smaller and scaled back up here.
   const scaleStyle = useMemo(() => {
@@ -212,34 +233,27 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
 
   const hostStyle = useMemo(() => {
     const lens = lensId ? `url(#${lensId}) ` : '';
-    const sigma = Number(mirrorBlur(look.blur, shrink).toFixed(3));
+    const sigma = Number(mirrorBlur(blur, shrink).toFixed(3));
     // The blur fades the edge of the copy, and the next filter makes it solid
     // again. The parent's outline then clips what the two grew past it. With
     // no lens before it the edge stays soft: Safari draws an SVG filter that
     // follows a leading blur a few pixels off.
     const solid = lensId ? ` url(#${MIRROR_SOLID_FILTER})` : '';
-    const soft = sigma > 0 ? `blur(${sigma}px)${solid} ` : '';
+    const soft = sigma > 0 ? `blur(${sigma}px)${solid}` : '';
+    // The lens filter draws the glass's colour. Without it CSS stands in.
+    const tone = lensId ? '' : ` ${toneCss(look.tone)}`;
     const layer: MirrorStyle = {
-      filter: `${lens}${soft}saturate(${look.saturation})`,
+      filter: `${lens}${soft}${tone}`.trim(),
       visibility: live ? 'visible' : 'hidden',
     };
     return [StyleSheet.absoluteFill, styles.clip, layer];
-  }, [look, lensId, shrink, live]);
-
-  const veilStyle = useMemo(
-    () => [
-      StyleSheet.absoluteFill,
-      { backgroundColor: state === 'failed' ? undefined : look.veil[scheme] },
-    ],
-    [look, scheme, state]
-  );
+  }, [look, blur, lensId, shrink, live]);
 
   return (
     <View ref={anchorRef} style={anchorStyle}>
       <View style={scaleStyle}>
         <View ref={hostRef} style={hostStyle} />
       </View>
-      <View style={veilStyle} />
     </View>
   );
 });
@@ -249,15 +263,17 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
  * it. Each route draws it its own way, and every other layer of the glass
  * (tint, rim light, children) is the same on all of them.
  *
- * - `backdrop`: the lens filter, a blur and a saturation boost run as one
- *   `backdrop-filter` under the glass's own veil.
- * - `mirror`: the same three run as a `filter` over a live copy of what is
+ * - `backdrop`: a blur and then the lens filter run as one `backdrop-filter`.
+ *   The filter bends the blurred backdrop and gives it the glass's colour.
+ * - `mirror`: the same two run as a `filter` over a live copy of what is
  *   behind the glass, kept inside this layer.
  * - `none`: the fallback, a strong "regular" blur as on Android and older iOS.
  */
 export const GlassBackdrop = memo(function GlassBackdrop({
   route,
   look,
+  blur,
+  pad = 0,
   scheme,
   filterId,
   radii,
@@ -268,14 +284,15 @@ export const GlassBackdrop = memo(function GlassBackdrop({
   const style = useMemo(() => {
     let layer: WebBlurStyle;
     if (route === 'backdrop') {
-      const blur = `blur(${look.blur}px) saturate(${look.saturation})`;
-      // Before the filter is in the page the glass is flat, never unblurred.
-      const filter = filterId ? `url(#${filterId}) ${blur}` : blur;
-      layer = {
-        backgroundColor: look.veil[scheme],
-        backdropFilter: filter,
-        WebkitBackdropFilter: filter,
-      };
+      // The blur comes first, as on iOS: the rim shows the blurred backdrop
+      // bent, and Chromium blurs it evenly up to the outline. A blur after
+      // the lens would thin out there. Before the filter is in the page the
+      // glass is flat, never unblurred, with its colour from CSS.
+      const soft = `blur(${blur}px)`;
+      const filter = filterId
+        ? `${soft} url(#${filterId})`
+        : `${soft} ${toneCss(look.tone)}`;
+      layer = { backdropFilter: filter, WebkitBackdropFilter: filter };
     } else {
       layer = blurLayerStyle(
         materialFor('regular', scheme),
@@ -283,18 +300,35 @@ export const GlassBackdrop = memo(function GlassBackdrop({
         hasBackdropFilter
       );
     }
+    // A layer that reaches past the glass has no corners of its own: the
+    // glass view clips it to the outline.
+    const reach = route === 'backdrop' && filterId && pad > 0 ? pad : 0;
     return [
       StyleSheet.absoluteFill,
       styles.layer,
       layer,
-      radii,
+      reach
+        ? { left: -reach, top: -reach, right: -reach, bottom: -reach }
+        : radii,
       mask ? maskStyle(mask, maskBox) : null,
     ];
-  }, [route, look, scheme, filterId, hasBackdropFilter, radii, mask, maskBox]);
+  }, [
+    route,
+    look,
+    blur,
+    pad,
+    scheme,
+    filterId,
+    hasBackdropFilter,
+    radii,
+    mask,
+    maskBox,
+  ]);
   if (route === 'mirror') {
     return (
       <MirrorBackdrop
         look={look}
+        blur={blur}
         scheme={scheme}
         filterId={filterId}
         radii={radii}

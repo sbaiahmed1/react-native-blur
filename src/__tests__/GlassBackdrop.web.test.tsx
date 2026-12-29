@@ -1,0 +1,82 @@
+/**
+ * The bottom layer of the glass where the lens filters the real backdrop
+ * (Chromium): what it asks the browser for.
+ */
+import { StyleSheet, View } from 'react-native';
+import TestRenderer, { act } from 'react-test-renderer';
+
+import { GlassBackdrop } from '../GlassBackdrop.web';
+import type { GlassBackdropProps } from '../GlassBackdrop.web';
+import { GLASS_LOOKS } from '../glassLook';
+import { frostReach, toneCss } from '../glassTone';
+
+(
+  globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
+).IS_REACT_ACT_ENVIRONMENT = true;
+
+const CLEAR = GLASS_LOOKS.clear.light;
+const REGULAR = GLASS_LOOKS.regular.dark;
+const RADII = { borderRadius: 24 };
+
+function layer(props: Partial<GlassBackdropProps>) {
+  let renderer!: TestRenderer.ReactTestRenderer;
+  act(() => {
+    renderer = TestRenderer.create(
+      <GlassBackdrop
+        route="backdrop"
+        look={CLEAR}
+        blur={1.2}
+        scheme="light"
+        filterId="rnblur-lens-a"
+        radii={RADII}
+        {...props}
+      />
+    );
+  });
+  const views = renderer.root.findAllByType(View);
+  expect(views).toHaveLength(1);
+  return StyleSheet.flatten(views[0]!.props.style) as Record<string, unknown>;
+}
+
+describe('GlassBackdrop on the backdrop route', () => {
+  it('blurs the backdrop and then bends it', () => {
+    const style = layer({});
+    expect(style.backdropFilter).toBe('blur(1.2px) url(#rnblur-lens-a)');
+    expect(style.WebkitBackdropFilter).toBe(style.backdropFilter);
+    // The filter draws the colour of the glass: no veil over it.
+    expect(style.backgroundColor).toBeUndefined();
+    expect(style.borderRadius).toBe(24);
+    expect(style.pointerEvents).toBe('none');
+  });
+
+  it('is flat with the glass colour from CSS until the filter is there', () => {
+    const style = layer({ filterId: null });
+    expect(style.backdropFilter).toBe(`blur(1.2px) ${toneCss(CLEAR.tone)}`);
+    expect(style.backdropFilter).not.toContain('url(');
+  });
+
+  it('uses the blur it is given, not one of its own', () => {
+    expect(layer({ look: REGULAR, blur: 3.3 }).backdropFilter).toBe(
+      'blur(3.3px) url(#rnblur-lens-a)'
+    );
+  });
+
+  it('reaches past the glass for the frost, and leaves the corners to what holds it', () => {
+    const pad = frostReach(REGULAR.frost);
+    const style = layer({ look: REGULAR, blur: 0.6, pad });
+    expect(style).toMatchObject({
+      position: 'absolute',
+      left: -pad,
+      top: -pad,
+      right: -pad,
+      bottom: -pad,
+    });
+    expect(style.borderRadius).toBeUndefined();
+  });
+
+  it('stays inside the glass while it has no filter for the reach', () => {
+    const style = layer({ look: REGULAR, blur: 0.6, pad: 33, filterId: null });
+    expect(style).toMatchObject({ left: 0, top: 0, right: 0, bottom: 0 });
+    expect(style.borderRadius).toBe(24);
+  });
+});
