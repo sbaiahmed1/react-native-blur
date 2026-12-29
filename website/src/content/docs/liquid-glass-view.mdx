@@ -127,7 +127,7 @@ The copy has these limits:
 - An `iframe`, an embedded object and a custom element show behind the glass as an empty box. A `dialog` and an `audio` element don't show at all. A canvas and a playing video show as a picture that the view takes again on every frame.
 - In Safari, a `BlurView` or anything else with a `backdrop-filter` shows behind the glass without its blur.
 - What's typed into a password field, a one-time code field or a payment card field isn't copied. Those fields show empty behind the glass.
-- A view larger than 260,000 square points, such as one of 400 by 700 points, is too large to copy. So is a view with more than 3,000 elements behind and around it. Such a view draws the blur of the fallback without the bent rim.
+- A view larger than 260,000 square points, such as one of 400 by 700 points, is too large to copy. So is a view with more than 3,000 elements behind and around it. Such a view draws the blur of the fallback, with no bent rim and no tint.
 - Regular glass has no frost. One blur replaces it, and text behind a small regular view isn't readable as it is in Chromium.
 - While a page scrolls under the glass in Safari, the picture in the glass can trail the page by a few device pixels. The median was 3 device pixels during a fling on an iPhone simulator.
 
