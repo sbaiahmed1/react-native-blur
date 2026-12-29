@@ -81,7 +81,7 @@ Views with different tints do merge. Their tints are then flat colors, mixed whe
 
 On a page with a Content-Security-Policy that leaves `data:` out of `img-src`, nothing merges, and each view draws its own [flat glass](/react-native-blur/docs/liquid-glass-view#blur-fallback-and-flat-glass).
 
-In Safari and Firefox, a merged shape is one copy of what's behind it, with the [limits of that copy](/react-native-blur/docs/liquid-glass-view#safari-firefox-and-other-browsers). The limit of 260,000 square points counts the box around the whole shape, and for regular glass also the 34 points around that box, or 32 in Dark Mode.
+In Safari and Firefox, a merged shape is one copy of what's behind it, with the [limits of that copy](/react-native-blur/docs/liquid-glass-view#safari-firefox-and-other-browsers). The limit of 260,000 square points counts the box around the whole shape.
 
 A shape that only moves keeps its drawing, and one whose views move against each other is drawn again on every frame. While they move, a large shape gets a coarser rim and a softer edge, and it sharpens three frames after its views stop. When the drawing takes more than 12 ms three times in a row, the web draws the shape less often until the views rest, and the glass follows them a few frames late.
 
