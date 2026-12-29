@@ -123,3 +123,72 @@ The page itself is `calibrate/web/`: `?scene=<id>` or `?spec=`, `&look=<base64ur
 - iOS glass repeats to the pixel from one run to the next in 60 of the 62 dev scenes. The other two differed in under 0.6% of their pixels, by at most 7 of 255.
 - Glass and blur take on the colour of what lies around them: iOS regular glass changed with content 44 pt from its outline. That is why the markers are hidden before the picture is taken and why the scene lies on a plain background (`SURROUND_COLORS`). Regular glass flush with the scene's border then matches the same glass mid-scene to 1 of 255. A progressive blur of amount 80 (a sigma of 160 pt) differs by up to 6 of 255 there, since it reaches the edge of the screen itself.
 - `yarn lint` and `yarn test` at the root also pick up every worktree under `.claude/worktrees`. With those left out, this checkout passes both.
+
+## Frame time
+
+`perf/` times the frames while a page scrolls under three glass views: a title pill, a card and a tab bar over 8,700 px of mixed content. It draws them as the lens (`draw=lens` with `glassType=clear` or `regular`), as the blur 7.0.0 drew (`draw=before`) and not at all (`draw=none`), which gives the cost of the scene alone.
+
+### On a phone
+
+A mid-range phone settles the check, and this Mac cannot stand in for one. To run it there:
+
+1. On this Mac, run `node scripts/web-glass/perf/run.mjs --serve` and open the address it prints in Chrome on the phone, on the same Wi-Fi.
+2. Turn battery saver off, set the screen timeout to 2 minutes, tap **Run all** and leave the phone alone for 80 seconds.
+3. Tap **Copy results** and send the text, or a screenshot of the table.
+
+The page is one file, `dist/perf/index.html`, that loads nothing else, so any static host can serve it. Over https it keeps the screen on by itself and the copy button works. Over plain http the results appear as text to select. **Run all while I scroll by hand** records the same modes while a finger scrolls.
+
+### What the page reports
+
+The time between `requestAnimationFrame` callbacks: frames, mean, median, p95 and p99 in ms, and the share of frames over 16.7 ms and over 33.3 ms. A frame counts as over a budget when it is more than 10% over it (above 18.4 and 36.6 ms), because browsers round frame times and a steady 60 Hz reads 16, 17, 17 in Safari. **Run all** also gives the frames that missed a refresh of the screen, whatever its rate. The results are on the page, in `window.__perf` (with every frame) and in `document.title`, with the user agent.
+
+| `scroll` | Who moves the content |
+| --- | --- |
+| `js` (default) | The page sets `scrollTop` on every frame from the clock, at `speed` px per second (1200). The distance is the same in every browser, and every frame passes through the main thread, so its cost is in the frame times too. |
+| `smooth` | The browser, with `scrollTo({ behavior: 'smooth' })`, one screen at a time. |
+| `hand` | A finger, or a script. The page only records, and counts the frames in which the content moved. |
+
+Other parameters: `seconds` (5), `warmup` (0.5), `rounds` (3, for **Run all**), `copies` (the three views drawn that many times, one set over the other), `autostart=1`, `suite=1`, and `bare=1` for a script that calls `window.__perfRun()`.
+
+### On this Mac
+
+```sh
+node perf/run.mjs                                   # headless Chrome and a Firefox window
+node perf/run.mjs --src ../../.claude/worktrees/x   # the library sources of another checkout
+node perf/run.mjs --browsers chrome-headed --window-position 60,40
+node perf/run.mjs --copies 1,2,4,8,16 --scroll js --throttle 1 --modes before,lens-clear
+node perf/run.mjs --report dist/perf-results/<file>.json
+```
+
+Each mode runs 5 times for 5 s, the modes in turn, at 390×844 and a scale factor of 3. Chrome runs with the CPU at full speed and slowed 4 times, with the `js` scroll and with a touch drag sent through the DevTools protocol, which Chrome scrolls on its compositor thread as it does a finger. The table gives the median run with the lowest and highest. Beside the frame times it gives, for Chrome, the CPU time per frame of the GPU process and of the renderer, from traces the CPU time per frame of each thread of the pipeline and the frames Chrome counts as shown and dropped, and in a window how busy the Mac's GPU was (the whole machine, from `ioreg`).
+
+### Measured on 29 December 2026
+
+An Apple M6 Mac, Chrome 159 and Firefox 162, the library at `f7c0c80`, `js` scroll, CPU at full speed. Other work ran on the Mac at the same time.
+
+| Browser | Mode | p95 frame, ms | Frames that missed a refresh | CPU per frame, ms | GPU busy |
+| --- | --- | --- | --- | --- | --- |
+| Chrome, headless, 60 Hz | none | 16.67 | 0% | 0.46 GPU process, 0.64 renderer | |
+| | before | 16.67 | 0% | 1.36, 0.57 | |
+| | lens clear | 16.67 | 0% (0 to 0.3) | 2.09, 1.33 | |
+| | lens regular | 16.67 | 0% (0 to 0.7) | 2.21, 1.26 | |
+| Chrome, window, 120 Hz, 390×782 | none | 9.23 | 0% | 0.41, 0.56 | 9% |
+| | before | 9.27 | 0% (0 to 0.5) | 1.76, 0.58 | 34% |
+| | lens clear | 9.26 | 0% (0 to 0.3) | 2.43, 1.28 | 55% |
+| | lens regular | 9.26 | 0% (0 to 0.2) | 2.52, 1.32 | 54% |
+| Firefox, window, 120 Hz, 390×786 | none | 9.30 | 0% (0 to 0.2) | 1.84 all processes | 29% |
+| | before | 9.32 | 0.2% (0 to 0.3) | 2.82 | 41% |
+| | lens (draws the blur) | 9.32 | 0% (0 to 0.2) | 2.22 | 39% |
+
+Every mode holds the screen's rate in every browser, at 60 Hz and at 120 Hz. In Chrome that is also so with the touch drag, with the main thread slowed 4 times, and in a 60 Hz window at the full 390×844 (p95 17.2 to 17.4 ms in every mode, GPU busy 10%, 21%, 36% and 38%). The frame times do not tell the modes apart here. The cost does: the lens takes about 1.5 times the CPU of the 7.0.0 blur in the GPU process and twice in the renderer. The traces place it on the renderer's compositor thread (0.8 ms per frame against 0.15) and on the display compositor's thread (0.75 against 0.4).
+
+Drawing the three views several times finds the limit. In headless Chrome at 60 Hz the lens holds with 4 sets and misses frames from 8 (24 views), and the blur holds with 16 sets and misses from 32. In a 120 Hz window the lens holds with 4 sets and falls to 60 frames a second at 8, where the blur still holds. Each added set costs the lens about 2 ms of CPU per frame, most of it on those two threads, and the blur about 0.7 ms. Once frames are missed the frame times show it, so they do not hide a pipeline that cannot keep up.
+
+### What these numbers do not show
+
+- A phone. One M6 core does several times the work of a mid-range phone core, and its GPU is far stronger. Three lens views cost about 3.5 ms of CPU per frame here, the blur 2.1 and no glass 1.0, so the lens may not fit a 16.7 ms frame on a phone. Only the phone can tell.
+- The GPU's own time per frame. Nothing here reads it. GPU busy is for the whole machine, and CPU time is what the browser spent asking for the work.
+- Slowing the CPU 4 times slows the renderer's main thread only: in a trace its tasks took 2 to 3 times the CPU, and the compositor thread and the GPU process, where the lens runs, took no more.
+- The scale factor in a window. Both browsers put the 390 px viewport on 780 px of this Mac's screen, so only headless Chrome is known to draw the glass at 3 times.
+- The lens in Safari and Firefox, which draw the blur today. Safari was not measured.
+- A picture Playwright takes of Firefox never shows a `backdrop-filter`, in a window either, although the window draws it. So Firefox has no pixel check here, and a window too short for the viewport is fitted (390×786 above), or the tab bar would be off the screen.
