@@ -48,10 +48,19 @@ function measure(element: DomElement): GlassShape | null {
   // The layers fill the padding box, whose corners are the border-box corners
   // less the border.
   let elliptical = false;
+  const edge = (name: string): number => (computed ? px(computed[name]) : 0);
+  // A radius in percent is a share of the border box, not of the padding box.
+  const outerWidth = width + edge('borderLeftWidth') + edge('borderRightWidth');
+  const outerHeight =
+    height + edge('borderTopWidth') + edge('borderBottomWidth');
   const inner = (name: string, borderA: string, borderB: string): number => {
     if (!computed) return 0;
-    const border = Math.max(px(computed[borderA]), px(computed[borderB]));
-    const [across, down] = cornerRadius(computed[name], width, height);
+    const border = Math.max(edge(borderA), edge(borderB));
+    const [across, down] = cornerRadius(
+      computed[name],
+      outerWidth,
+      outerHeight
+    );
     if (Math.abs(across - down) > 0.5) elliptical = true;
     return Math.max(Math.min(across, down) - border, 0);
   };

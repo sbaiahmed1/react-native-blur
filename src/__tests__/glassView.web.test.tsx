@@ -85,6 +85,26 @@ describe('useGlassShape', () => {
     });
   });
 
+  it('takes a percentage of the border box, as CSS does', () => {
+    // A circle with a border: 100 px across with 10 px of border on every
+    // side, so 80 px of padding box. `50%` is 50 px, and the glass inside
+    // the border is a circle of 40 px.
+    corners('50%');
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      style[`border${side}Width`] = '10px';
+    }
+    expect(measure(80, 80)).toEqual({
+      width: 80,
+      height: 80,
+      radii: [40, 40, 40, 40],
+      elliptical: false,
+    });
+    // Borders that are not equal make the border box another shape.
+    style.borderLeftWidth = '0px';
+    style.borderRightWidth = '0px';
+    expect(measure(80, 80)!.elliptical).toBe(true);
+  });
+
   it('finds the ellipse a percentage gives on a view that is not square', () => {
     // CSS clips 200 by 100 px with `50%` to an ellipse: 100 px across each
     // corner and 50 px down. A stadium lens would not follow it.
