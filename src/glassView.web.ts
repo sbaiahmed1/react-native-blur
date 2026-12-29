@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
 import { dom } from './glassDom.web';
 import type { DomElement, DomPointerEvent } from './glassDom.web';
 import { acquireLensFilter } from './glassFilter.web';
 import type { LensRadii, LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
+import { toneFor } from './glassTone';
 import type { ColorAffine } from './glassTone';
 
 const px = (value: string | undefined): number => {
@@ -101,8 +102,13 @@ export function useLensFilter(
   frosted = true
 ): string | null {
   const [id, setId] = useState<string | null>(null);
-  const { optics, dispersion, tone } = look;
+  const { optics, dispersion } = look;
   const frost = frosted ? look.frost : null;
+  const side = shape ? Math.min(shape.width, shape.height) : 0;
+  const tone = useMemo(
+    () => toneFor(look.tone, look.thinTone, side),
+    [look.tone, look.thinTone, side]
+  );
   useEffect(() => {
     if (!shape) {
       setId(null);

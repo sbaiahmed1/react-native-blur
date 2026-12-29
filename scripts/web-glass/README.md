@@ -162,9 +162,9 @@ On 29 December 2026, Chrome 159 against the iOS 27.3 simulator, mean `glass%`:
 
 | Scenes | The 7.0.0 blur | The lens before the fit | The fitted glass |
 | --- | --- | --- | --- |
-| Glass, all 33 | 9.21 | 7.22 | 1.33 |
+| Glass, all 33 | 9.21 | 7.22 | 1.32 |
 | Container, all 8 | 5.30 | 4.88 | 0.96 |
-| Glass, the 26 fitted | | 7.32 | 1.33 |
+| Glass, the 26 fitted | | 7.32 | 1.32 |
 | Glass, the 7 held out | | 6.84 | 1.33 |
 | Container, the 2 held out | | 4.91 | 1.00 |
 
@@ -275,7 +275,7 @@ Measured on 29 December 2026 on UIGlassEffect in the example app, on the iOS 27.
 | Colour fringe | None: red, green and blue coincide in the rim. | One displacement pass. |
 | Clear glass | Lifts the backdrop and does not veil it: `0.956 * saturated(1.11) + 0.125`, so black reads 32 of 255, mid grey 154 and anything over 234 white. The same in both schemes. A step edge behind it is a mix of a sharp picture (sigma 0.3 pt) and a soft one (1.5 pt), with more of the sharp one toward the top and bottom of the glass. | The same colour, to 0.2 levels. One blur of 1.2 pt: the mix would cost two more passes, and scores worse, since the sharp picture is squeezed by a lens that samples without filtering. |
 | Regular glass, light scheme | `0.477 * saturated(1.94) + 0.534`: black reads 134, mid grey 198. | The same, to 1 level. |
-| Regular glass, dark scheme | Lets less through the brighter the backdrop is: `(0.958 - 0.574 * luma) * saturated(1.40) + 0.125`, so mid grey reads 119, white 128, pure green 0, 191, 0. | The same, to 1.4 levels: two colour matrices and their product. One matrix alone is off by 12 levels. |
+| Regular glass, dark scheme | Lets less through the brighter the backdrop is: `(0.958 - dim * luma) * saturated(1.40) + 0.125`, so behind glass 100 pt high mid grey reads 119, white 128, pure green 0, 191, 0. The dim follows the smaller side of the glass: 0.35 up to 64 pt, 0.45 at 80, 0.58 at 100, 0.61 from 120 on. A bright page of 215 reads 174 through a button and 127 through a sheet. | The same, to 1.4 levels over the patches: two colour matrices and their product, with the dim running from 0.352 at 64 pt to 0.605 at 105 pt. One matrix alone is off by 12 levels. Light regular glass moves by 3 levels with its size, which is not drawn. |
 | Frost of regular glass | Two pictures at once: 0.70 (light) or 0.65 (dark) of a blur of 16 to 17 pt that takes in what lies around the glass, and the rest a sharper picture that the lens bends. The sharper picture's own blur grows with the glass: 0.6 pt up to 64 pt on the smaller side, 1.5 pt at 80, 2.9 pt at 100, about 6 pt from 150 on. The share is the same from the top of the glass to the bottom. So text behind a regular button or tab bar stays readable, faintly, and is gone behind a regular sheet. | The same. The large blur is a blur of the backdrop as it is: bending it as well scored 2.15 against 1.89 over the regular scenes. |
 | Lens of regular glass | Weaker than that of clear glass on a small shape. Grid lines behind a 64 pt pill show 12.5 pt inside its edge, where clear glass shows nothing nearer than 15.5 pt, and their offsets are those of clear glass 44 pt high. Ramps behind it give no better: the frost hides them. | The lens of clear glass with the size rule moved: the rim is 0.22 of the smaller side and the full depth comes at 134 pt. That took the regular scenes from 1.67 to 1.60 and three merged circles from 1.33 to 1.13. Large regular glass is unchecked. |
 | Rim light | Along the top and the bottom edge alike, none on the sides: a bright line 1 pt wide, then a glow that is gone by 6 pt. It brightens what is under it more the brighter that is, and vanishes on white. | White inset shadows, moved along y only. They cannot brighten more over a brighter backdrop. |

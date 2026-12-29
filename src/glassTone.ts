@@ -57,6 +57,31 @@ export function blurFor(blur: GlassBlur, side: number): number {
   return Number((blur.thin + (blur.thick - blur.thin) * t).toFixed(2));
 }
 
+/**
+ * How the `dim` of a tone follows the size of the glass. Thin dark glass dims
+ * less: on iOS a white page reads 174 of 255 through a dark regular button
+ * and 127 through a dark regular sheet.
+ */
+export interface GlassThinTone {
+  /** The dim of a shape whose smaller side is at most `thinSize`. */
+  dim: number;
+  thinSize: number;
+  /** The smaller side from which the tone's own dim holds. */
+  thickSize: number;
+}
+
+/** The tone of a shape `side` px on its smaller side. */
+export function toneFor(
+  tone: GlassTone,
+  thin: GlassThinTone,
+  side: number
+): GlassTone {
+  const t = thickness(thin, side);
+  if (t >= 1 || thin.dim === tone.dim) return tone;
+  const dim = thin.dim + (tone.dim - thin.dim) * t;
+  return { ...tone, dim: Number(dim.toFixed(3)) };
+}
+
 /** A shadow the glass casts on what is under it, as a CSS box shadow in black. */
 export interface GlassCast {
   /** How far down it is moved, in px. */

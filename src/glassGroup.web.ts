@@ -31,7 +31,7 @@ import { shadowFor } from './glassLook';
 import type { GlassLook } from './glassLook';
 import type { GlassRoute } from './glassSupport.web';
 import { cssColor, sameTint } from './glassTint.web';
-import { blurFor, frostReach } from './glassTone';
+import { blurFor, frostReach, toneFor } from './glassTone';
 import type { GlassTint } from './glassTint.web';
 import { warnOnce } from './warnOnce';
 import {
@@ -440,6 +440,7 @@ function lookKey(look: GlassLook): string {
       look.optics,
       look.frost,
       look.tone,
+      look.thinTone,
       look.tint,
       look.dispersion,
       look.blur,
@@ -1304,7 +1305,7 @@ export class GlassGroup {
       {
         // A copy of the backdrop is blurred once instead (`standInBlur`).
         frost: this.route === 'backdrop' ? look.frost : null,
-        tone: look.tone,
+        tone: toneFor(look.tone, look.thinTone, side),
         tint: uniform && shared ? shared.affine : null,
       }
     );
