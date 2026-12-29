@@ -14,6 +14,7 @@ import type {
   GlassBlur,
   GlassCast,
   GlassFrost,
+  GlassThinTone,
   GlassTintRule,
   GlassTone,
 } from './glassTone';
@@ -29,8 +30,10 @@ export interface GlassLook {
   blur: GlassBlur;
   /** The far more blurred picture of the backdrop that the glass mixes in. */
   frost: GlassFrost;
-  /** What the glass does to the colours behind it. */
+  /** What the glass does to the colours behind it, where the glass is thick. */
   tone: GlassTone;
+  /** How much less of that thin glass dims (`toneFor`). */
+  thinTone: GlassThinTone;
   /**
    * How much further blue bends than red at the rim. iOS shows no colour
    * fringe, so both types have 0, which draws the lens in one pass.
@@ -102,6 +105,7 @@ const CLEAR: GlassLook = {
   blur: { thin: 1.2, thick: 1.2, thinSize: 64, thickSize: 150 },
   frost: { share: 0, sigma: 0 },
   tone: { lift: 0.1253, gain: 0.9557, dim: 0, saturation: 1.11 },
+  thinTone: { dim: 0, thinSize: 64, thickSize: 105 },
   dispersion: 0,
   optics: { ...GLASS_OPTICS },
   rim: rim(0.37, 0.18, 0.26, 5),
@@ -152,7 +156,11 @@ const REGULAR_DARK: GlassLook = {
   optics: REGULAR_LIGHT.optics,
   blur: REGULAR_LIGHT.blur,
   frost: { share: 0.65, sigma: 16 },
-  tone: { lift: 0.1251, gain: 0.9579, dim: 0.5741, saturation: 1.397 },
+  // Flat patches behind glass 100 pt high give a dim of 0.574. A step from
+  // dark to bright behind glass of 20 to 300 pt gives the rest: 0.35 up to
+  // 64 pt, 0.45 at 80, 0.52 at 90, 0.58 at 100 and 0.61 from 120 on.
+  tone: { lift: 0.1251, gain: 0.9579, dim: 0.605, saturation: 1.397 },
+  thinTone: { dim: 0.352, thinSize: 64, thickSize: 105 },
   rim: rim(0.14, 0.13, 0.11, 4),
   hairline: hairline(0.7),
   cast: {

@@ -15,6 +15,7 @@ import {
   tintAffine,
   toneColor,
   toneCss,
+  toneFor,
   toneSteps,
 } from '../glassTone';
 import type { ColorAffine, GlassTintRule, GlassTone, Rgb } from '../glassTone';
@@ -119,7 +120,12 @@ describe('the tones of the glass types', () => {
     ],
     [
       'regular, dark scheme',
-      GLASS_LOOKS.regular.dark.tone,
+      // The glass over the patches was 100 pt high, not yet thick.
+      toneFor(
+        GLASS_LOOKS.regular.dark.tone,
+        GLASS_LOOKS.regular.dark.thinTone,
+        100
+      ),
       [
         [rgb(0, 0, 0), [32, 32, 32]],
         [rgb(64, 64, 64), [84, 84, 84]],
@@ -167,6 +173,36 @@ describe('the lens of the glass types', () => {
       fullSize: regular.fullSize,
     });
     expect(GLASS_LOOKS.regular.dark.optics).toEqual(regular);
+  });
+});
+
+describe('toneFor', () => {
+  const tone = GLASS_LOOKS.regular.dark.tone;
+  const thin = GLASS_LOOKS.regular.dark.thinTone;
+
+  it('dims less through thin dark glass, as iOS does', () => {
+    // A white page of 215 behind dark regular glass reads 174 through a
+    // button, 156 through glass 80 pt high and 127 through a sheet.
+    const through = (side: number) =>
+      Math.round(
+        toneColor(toneFor(tone, thin, side), [
+          215 / 255,
+          215 / 255,
+          215 / 255,
+        ])[0] * 255
+      );
+    expect(Math.abs(through(44) - 174)).toBeLessThanOrEqual(2);
+    expect(Math.abs(through(80) - 156)).toBeLessThanOrEqual(2);
+    expect(Math.abs(through(100) - 133)).toBeLessThanOrEqual(2);
+    expect(Math.abs(through(200) - 127)).toBeLessThanOrEqual(2);
+  });
+
+  it('is the tone itself where the glass is thick or the type does not dim', () => {
+    expect(toneFor(tone, thin, 300)).toBe(tone);
+    const clear = GLASS_LOOKS.clear.light;
+    expect(toneFor(clear.tone, clear.thinTone, 20)).toBe(clear.tone);
+    const light = GLASS_LOOKS.regular.light;
+    expect(toneFor(light.tone, light.thinTone, 20)).toBe(light.tone);
   });
 });
 
