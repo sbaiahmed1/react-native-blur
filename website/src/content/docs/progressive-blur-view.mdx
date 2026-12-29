@@ -123,17 +123,41 @@ How much of the full blur is left at each point of the fade, measured from the b
 | `'easeIn'` | 73% | 51% | 34% | 13% | 3% | 0% |
 | `'smooth'` | 97% | 90% | 78% | 50% | 22% | 3% |
 
-iOS follows these values closely, within about 1 point. Android 12 and later build the fade from a few blur steps, so they follow the curve closely but not exactly. The web does the same for `'smooth'`. With `'easeIn'`, the web keeps a light blur further into the fade: about a fifth of it at 50%, and a few percent at 90%.
+iOS follows these values closely, within about 1 point. The web follows iOS on both curves within about 1.5 points: up to a `blurAmount` of 48 in Chrome and Safari, and up to 20 in Firefox. [On the web](#on-the-web) has the numbers. Android 12 and later build the fade from a few blur steps, so they follow the curve closely but not exactly.
 
 <EnumTable rows={progressiveBlurFadeCurveValues} />
 
 ## Blur strength on each platform
 
-iOS, Android 12 and later and the web blur about as strongly at the same `blurAmount` up to 48. Past 48, the strongest blur on Android and the web stays where it is at 48. Android 11 and earlier draw one blur and fade it out with a mask, so the same `blurAmount` gives a lighter blur there. On those versions the center direction also blurs at about a third of `blurAmount`, and only the tint follows `fadeCurve`.
+iOS, Android 12 and later and the web blur about as strongly at the same `blurAmount` up to 48. Past 48, the blur keeps growing on iOS and on the web, and the strongest blur on Android stays where it is at 48. Firefox has a limit of its own, which [On the web](#on-the-web) describes. Android 11 and earlier draw one blur and fade it out with a mask, so the same `blurAmount` gives a lighter blur there. On those versions the center direction also blurs at about a third of `blurAmount`, and only the tint follows `fadeCurve`.
 
 ## On Android
 
 On Android 12 and later, the view blurs what's drawn behind it on the GPU. On Android 11 and earlier, it blurs a copy of the screen it belongs to. Content on top of the view, overlapping blur views, `downsampleFactor` and `androidFallback` work as they do for [BlurView on Android](/react-native-blur/docs/blur-view#on-android). The view's own children always draw sharp above the blur. An `androidFallback` color fades out as the tint does.
+
+## On the web
+
+On the web, the view blurs what's behind it with CSS `backdrop-filter`. One `backdrop-filter` blurs its whole area evenly, so the view stacks several and fades each one along the view with a mask. A stronger blur takes more layers: a `blurAmount` of 4 takes 3, 10 takes 4, 20 takes 5, 48 takes 6 and 80 takes 7.
+
+Each layer is one more blur for the browser to draw whenever the content behind the view changes. In Chrome on a Mac with an Apple M-series chip, 8 views of 390 by 260 points, each over a scrolling list, held 60 frames a second at every `blurAmount`. With 64 views on the page the frames came late, and one layer of one view took about 0.15 ms of a frame.
+
+The view measures itself and fits its layers to its length along the fade, so a short view fades the same way as a long one. It fits them again when its size changes by 8 points or more, which took up to 3 ms on that Mac.
+
+How closely the view follows iOS depends on the browser and on `blurAmount`. These are the largest differences along the fade, in points of blur radius, in a view 400 points long. Each is the larger of the two curves, and the one at 20 is the largest of all six directions:
+
+| `blurAmount` | 10 | 20 | 48 |
+| --- | --- | --- | --- |
+| Chrome | 0.3 | 1.0 | 1.4 |
+| Safari | 0.4 | 0.6 | 1.1 |
+| Firefox | 0.8 | 1.5 | 5.5 |
+
+At a `blurAmount` of 80, Chrome is within 3.2 points and Safari within 2.7.
+
+Firefox can't draw a blur stronger than 100 device pixels in one layer. On a display with 2 device pixels per point, the view runs into that limit from a `blurAmount` of 31, and on one with 3, from 21. Past it the view adds layers, up to 12, and the strongest tenth of the view still comes out weaker than on iOS: 5.5 points weaker at 48 in the table, which was measured at 2 device pixels per point. A higher `blurAmount` falls further short.
+
+The numbers come from screenshots of a sharp edge behind the view in Chrome 159, Safari 27.3 and Firefox 162, compared with the same view on iOS 27.3.
+
+A browser without `backdrop-filter` draws the tint without the blur, and so does a page rendered on a server until it loads in the browser.
 
 ## Direction values
 
@@ -151,7 +175,7 @@ On Android 12 and later, the view blurs what's drawn behind it on the GPU. On An
       feature: 'Blur',
       ios: 'Draws a variable blur filter on iOS 15.1 and later.',
       android: 'Blurs on the GPU on Android 12, and fades one blur with a mask on Android 7.0 to 11.',
-      web: 'Stacks backdrop-filter layers, each masked to a band.',
+      web: 'Stacks backdrop-filter layers, each faded along the view with a mask: 5 of them at a blurAmount of 20.',
     },
     {
       feature: 'downsampleFactor',
