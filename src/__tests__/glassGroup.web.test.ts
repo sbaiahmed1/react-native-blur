@@ -186,8 +186,8 @@ afterEach(() => {
   page.requestAnimationFrame = originalFrame;
 });
 
-function mount(spacing: number) {
-  const group = new Group();
+function mount(spacing: number, route: 'backdrop' | 'mirror' = 'backdrop') {
+  const group = new Group(route);
   group.setSpacing(spacing);
   const detach = group.attach(container as never);
   const changes = jest.fn();
@@ -225,6 +225,19 @@ describe('GlassGroup', () => {
     // Two pixels per px on this screen.
     expect(cluster.light.width).toBe(224);
     expect(filters().map((filter) => filter.id)).toEqual([cluster.filterId]);
+  });
+
+  it('gives the backdrop layer no room for a blur on the mirror route', async () => {
+    const { group } = mount(24, 'mirror');
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+
+    const cluster = group.clusterOf(a.token)!;
+    expect(cluster.backdrop).toEqual(cluster.layer);
+    expect(cluster.layer).toEqual({ x: 0, y: 0, width: 112, height: 52 });
   });
 
   it('leaves pieces further apart than the spacing alone', async () => {
