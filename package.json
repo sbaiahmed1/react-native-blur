@@ -14,6 +14,7 @@
     },
     "./package.json": "./package.json"
   },
+  "sideEffects": false,
   "files": [
     "Package.swift",
     "src",
@@ -42,7 +43,7 @@
     "bench:android": "bash scripts/bench/run-all-android.sh",
     "lint": "eslint \"**/*.{js,ts,tsx}\"",
     "clean": "del-cli example/android example/ios lib",
-    "prepare": "bob build",
+    "prepare": "bob build && node scripts/mark-side-effect-free.mjs",
     "release": "release-it",
     "setup": "yarn && yarn prepare"
   },
