@@ -131,11 +131,12 @@ const CHANNEL: Record<'r' | 'g' | 'b', string> = {
 function buildColor(filter: DomElement, color: LensFilterColor): void {
   const { frost, tone, tint } = color;
   if (frost && frost.share > 0 && frost.sigma > 0) {
-    // The bent backdrop once more, far more blurred, mixed into itself. The
-    // blur has nothing around the glass to read, so its edge is translucent
-    // until a colour matrix below makes it opaque.
+    // What is behind the glass once more, far more blurred and not bent,
+    // mixed into the bent picture: on iOS only the sharper picture goes
+    // through the lens. The blur reads nothing past the layer, so its edge is
+    // translucent until a colour matrix below makes it opaque.
     node(filter, 'feGaussianBlur', {
-      in: 'lens',
+      in: 'SourceGraphic',
       stdDeviation: frost.sigma,
       result: 'frost',
     });
