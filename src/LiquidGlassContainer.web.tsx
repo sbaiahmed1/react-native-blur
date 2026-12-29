@@ -13,11 +13,13 @@ export type LiquidGlassContainerRef = React.ComponentRef<typeof View>;
  * Web implementation of LiquidGlassContainer.
  *
  * Where LiquidGlassView draws a refracting lens (Chromium), the glass views
- * inside that come within `spacing` of each other flow into one shape, as
- * iOS 26's UIGlassContainerEffect does: one outline, one lens, one rim light
- * and one shadow, following the views when they move. Glass views of
- * different `glassType` do not merge with each other, and neither do views
- * on two sides of something that clips or fades its content.
+ * inside that come close flow into one shape, as iOS 26's
+ * UIGlassContainerEffect joins them: one outline, one lens, one rim light and
+ * one shadow, following the views when they move. Two views start to reach
+ * for each other at about three quarters of `spacing`, and with `spacing` 0
+ * nothing merges. Glass views of different `glassType` do not merge with each
+ * other, and neither do views on two sides of something that clips or fades
+ * its content.
  *
  * Everywhere else, and during server-side rendering, the container is a plain
  * View and each glass view draws its own glass.

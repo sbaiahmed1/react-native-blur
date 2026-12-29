@@ -7,7 +7,6 @@ import {
   parseColor,
   parseShadows,
   shadowReach,
-  smoothMin,
   unionExtent,
   unionField,
   unionKey,
@@ -57,32 +56,6 @@ const pixel = (image: UnionImage, x: number, y: number): number[] => {
   return [...image.data.slice(i, i + 4)];
 };
 
-describe('smoothMin', () => {
-  it('is the plain minimum without smoothing', () => {
-    expect(smoothMin(3, 5, 0)).toEqual([3, 0]);
-    expect(smoothMin(5, 3, 0)).toEqual([3, 1]);
-  });
-
-  it('is the plain minimum when the two are further apart than the radius', () => {
-    expect(smoothMin(1, 30, 24)).toEqual([1, 0]);
-    expect(smoothMin(30, 1, 24)).toEqual([1, 1]);
-  });
-
-  it('lowers two equal distances by a quarter of the radius and shares them evenly', () => {
-    const [distance, blend] = smoothMin(4, 4, 24);
-    expect(distance).toBeCloseTo(4 - 6);
-    expect(blend).toBeCloseTo(0.5);
-  });
-
-  it('gives the same distance in either order', () => {
-    const [ab, blendAb] = smoothMin(2, 9, 24);
-    const [ba, blendBa] = smoothMin(9, 2, 24);
-    expect(ab).toBeCloseTo(ba);
-    expect(blendAb + blendBa).toBeCloseTo(1);
-    expect(ab).toBeLessThan(2);
-  });
-});
-
 describe('clusterPieces', () => {
   it('groups the pieces that are closer than the reach', () => {
     const pieces = [circle(0, 0, 52), circle(62, 0, 52), circle(300, 0, 52)];
@@ -95,16 +68,17 @@ describe('clusterPieces', () => {
     expect(clusterPieces(pieces, 24)).toEqual([[0, 1, 2]]);
   });
 
-  it('groups pieces that touch or overlap even with no reach', () => {
+  it('groups nothing with no reach, not even pieces that overlap', () => {
     expect(clusterPieces([circle(0, 0, 52), circle(52, 0, 52)], 0)).toEqual([
-      [0, 1],
-    ]);
-    expect(clusterPieces([circle(0, 0, 52), circle(40, 10, 52)], 0)).toEqual([
-      [0, 1],
-    ]);
-    expect(clusterPieces([circle(0, 0, 52), circle(53, 0, 52)], 0)).toEqual([
       [0],
       [1],
+    ]);
+    expect(clusterPieces([circle(0, 0, 52), circle(40, 10, 52)], 0)).toEqual([
+      [0],
+      [1],
+    ]);
+    expect(clusterPieces([circle(0, 0, 52), circle(52, 0, 52)], 1)).toEqual([
+      [0, 1],
     ]);
   });
 
@@ -117,24 +91,18 @@ describe('clusterPieces', () => {
 });
 
 describe('unionExtent and growBox', () => {
-  it('covers every piece on whole px, with room for a fillet', () => {
+  it('covers every piece on whole px', () => {
     const pieces = [circle(10.5, 4, 52), circle(80, 20.25, 40)];
-    expect(unionExtent(pieces, 0)).toEqual({
+    expect(unionExtent(pieces)).toEqual({
       x: 10,
       y: 4,
       width: 110,
       height: 57,
     });
-    expect(unionExtent(pieces, 24)).toEqual({
-      x: 4,
-      y: -2,
-      width: 122,
-      height: 69,
-    });
   });
 
   it('is empty for no pieces', () => {
-    expect(unionExtent([], 24)).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+    expect(unionExtent([])).toEqual({ x: 0, y: 0, width: 0, height: 0 });
   });
 
   it('grows a box out to whole cells', () => {
@@ -160,9 +128,9 @@ describe('unionField', () => {
     'bends the backdrop under %s alone as lensMap does',
     (_name, shape) => {
       const piece: UnionPiece = { x: 7, y: 5, ...shape, optics: OPTICS };
-      const layer = unionExtent([piece], 24);
+      const layer = unionExtent([piece]);
       const box = growBox(layer, 30);
-      const map = unionMap(unionField([piece], 24, box), box);
+      const map = unionMap(unionField([piece], 10, box), box);
       const alone = lensMap(shape, fitOptics(shape, OPTICS));
       expect(
         crop(map, piece.x - box.x, piece.y - box.y, shape.width, shape.height)
@@ -171,11 +139,11 @@ describe('unionField', () => {
     }
   );
 
-  it('leaves two pieces further apart than the smoothing as they are alone', () => {
+  it('leaves two pieces further apart than a disc of the radius as they are alone', () => {
     const a = circle(0, 0, 52);
-    const b = circle(52 + 24, 0, 52);
-    const box = unionExtent([a, b], 24);
-    const field = unionField([a, b], 24, box);
+    const b = circle(52 + 20, 0, 52);
+    const box = unionExtent([a, b]);
+    const field = unionField([a, b], 10, box);
     const map = unionMap(field, box);
     const alone = lensMap(a, fitOptics(a, OPTICS));
     expect(crop(map, a.x - box.x, a.y - box.y, 52, 52)).toEqual([
@@ -184,72 +152,123 @@ describe('unionField', () => {
     expect(crop(map, b.x - box.x, b.y - box.y, 52, 52)).toEqual([
       ...alone.data,
     ]);
-    // Between them the field is lowered, but nothing there is inside yet.
-    const between = field.distance[(26 - box.y) * field.columns + 64 - box.x]!;
-    expect(between).toBeCloseTo(6, 0);
+    // Half a cell from the middle of the gap, on the row under the centres.
+    const between = field.distance[(26 - box.y) * field.columns + 62 - box.x]!;
+    expect(between).toBeCloseTo(Math.hypot(35.5, 0.5) - 26, 4);
   });
 
-  it('bridges two pieces once the gap is under half the smoothing', () => {
-    const middle = (gap: number): number => {
-      const pieces = [circle(0, 0, 52), circle(52 + gap, 0, 52)];
-      const box = unionExtent(pieces, 24);
-      const field = unionField(pieces, 24, box);
-      // The two cells on either side of the middle of the gap.
-      const row = (26 - box.y) * field.columns;
-      const column = 52 + gap / 2 - box.x;
-      return (
-        (field.distance[row + column - 1]! + field.distance[row + column]!) / 2
-      );
+  // Two 52 px circles `gap` apart, joined by fillets of `radius`: the discs
+  // that rest on both have their centres `rise` above and below the middle.
+  const joined = (gap: number, radius: number) => {
+    const pieces = [circle(0, 0, 52), circle(52 + gap, 0, 52)];
+    const box = growBox(unionExtent(pieces), 4);
+    const field = unionField(pieces, radius, box);
+    const middle = 52 + gap / 2;
+    const rise = Math.sqrt((26 + radius) ** 2 - (26 + gap / 2) ** 2);
+    const at = (x: number, y: number) => {
+      const index =
+        Math.floor(y - box.y) * field.columns + Math.floor(x - box.x);
+      return {
+        distance: field.distance[index]!,
+        x: field.offsetX[index]!,
+        y: field.offsetY[index]!,
+      };
     };
-    expect(middle(16)).toBeGreaterThan(0);
-    expect(middle(8)).toBeLessThan(0);
-    expect(middle(0)).toBeLessThan(-5);
+    return { field, box, middle, rise, at };
+  };
+
+  it('joins two pieces with a bridge as thick as a round fillet leaves it', () => {
+    const { middle, rise, at } = joined(8, 10);
+    // The bridge is 9.9 px thick above and below the middle.
+    expect(rise - 10).toBeCloseTo(9.9, 1);
+    // Along the middle the distance is the one to the disc above or below.
+    for (const y of [26.5, 20.5, 16.5, 14.5, 34.5, 37.5]) {
+      const disc = Math.min(
+        Math.hypot(0.5, y - (26 - rise)),
+        Math.hypot(0.5, y - (26 + rise))
+      );
+      expect(at(middle + 0.5, y).distance).toBeCloseTo(10 - disc, 3);
+    }
+    expect(at(middle + 0.5, 26.5).distance).toBeLessThan(-9);
+    expect(at(middle + 0.5, 17.5).distance).toBeLessThan(0);
+    expect(at(middle + 0.5, 15.5).distance).toBeGreaterThan(0);
+    expect(at(middle + 0.5, 36.5).distance).toBeGreaterThan(0);
   });
 
-  it('keeps the outline of two close pieces inside what both could reach', () => {
-    const pieces = [circle(0, 0, 52), circle(60, 0, 52)];
-    const box = growBox(unionExtent(pieces, 24), 10);
-    const smooth = unionField(pieces, 24, box);
-    const hard = unionField(pieces, 0, box);
-    let lowered = 0;
-    for (let i = 0; i < smooth.distance.length; i++) {
-      const difference = hard.distance[i]! - smooth.distance[i]!;
-      expect(difference).toBeGreaterThanOrEqual(-1e-4);
-      expect(difference).toBeLessThanOrEqual(6 + 1e-4);
-      lowered = Math.max(lowered, difference);
+  it('pulls two pieces to a point toward each other before they join', () => {
+    // A disc of 8.5 px still fits through a gap of 16 px between these.
+    const { middle, rise, at } = joined(16, 8.5);
+    expect(rise).toBeLessThan(8.5);
+    expect(at(middle + 0.5, 26.5).distance).toBeGreaterThan(0);
+    // The circle ends 8 px from the middle, its point 6.2 px from it.
+    const tip = Math.sqrt(8.5 ** 2 - rise ** 2);
+    expect(tip).toBeCloseTo(6.2, 1);
+    expect(at(middle - 7.5, 26.5).distance).toBeLessThan(0);
+    expect(at(middle + 7.5, 26.5).distance).toBeLessThan(0);
+    expect(at(middle - 5.5, 26.5).distance).toBeGreaterThan(0);
+    // Alone, the same cell is outside the circle.
+    expect(joined(16, 0).at(middle - 7.5, 26.5).distance).toBeGreaterThan(0);
+  });
+
+  it('only ever adds to the pieces, and never past their box', () => {
+    const pieces = [circle(0, 0, 52), circle(56, 6, 40), circle(100, 0, 52)];
+    const box = growBox(unionExtent(pieces), 12);
+    const merged = unionField(pieces, 12, box);
+    const apart = unionField(pieces, 0, box);
+    let filled = 0;
+    for (let i = 0; i < merged.distance.length; i++) {
+      expect(merged.distance[i]).toBeLessThanOrEqual(apart.distance[i]! + 1e-4);
+      if (merged.distance[i]! < 0 && apart.distance[i]! >= 0) filled++;
+      const x = box.x + (i % merged.columns) + 0.5;
+      const y = box.y + Math.floor(i / merged.columns) + 0.5;
+      if (x < 0 || x > 152 || y < 0 || y > 52) {
+        expect(merged.distance[i]).toBeGreaterThan(0);
+      }
     }
-    expect(lowered).toBeGreaterThan(5);
+    expect(filled).toBeGreaterThan(40);
   });
 
   it('bends a bridge toward its middle and not at all along it', () => {
-    const pieces = [circle(0, 0, 52), circle(52, 0, 52)];
-    const box = unionExtent(pieces, 24);
-    const field = unionField(pieces, 24, box);
-    const at = (x: number, y: number) => {
-      const index = (y - box.y) * field.columns + x - box.x;
-      return [
-        field.distance[index]!,
-        field.offsetX[index]!,
-        field.offsetY[index]!,
-      ] as const;
-    };
-    // The waist where the circles touch is about 18.6 px above and below the middle.
-    const [topDistance, topX, topY] = at(52, 26 - 18);
-    expect(topDistance).toBeLessThan(0);
-    expect(topDistance).toBeGreaterThan(-2);
-    expect(topY).toBeGreaterThan(5);
-    expect(Math.abs(topX)).toBeLessThan(1.5);
-    const [, bottomX, bottomY] = at(52, 26 + 17);
-    expect(bottomY).toBeLessThan(-5);
-    expect(Math.abs(bottomX)).toBeLessThan(1.5);
-    const [, middleX, middleY] = at(52, 26);
-    expect(Math.hypot(middleX, middleY)).toBeLessThan(1.5);
+    // Touching circles: the bridge is 14.9 px thick above and below the middle.
+    const { middle, rise, at } = joined(0, 10);
+    expect(rise - 10).toBeCloseTo(14.9, 1);
+    const top = at(middle + 0.5, 26 - 13.5);
+    expect(top.distance).toBeLessThan(0);
+    expect(top.distance).toBeGreaterThan(-2);
+    expect(top.y).toBeGreaterThan(5);
+    expect(Math.abs(top.x)).toBeLessThan(1.5);
+    const bottom = at(middle + 0.5, 26 + 13.5);
+    expect(bottom.y).toBeLessThan(-5);
+    expect(Math.abs(bottom.x)).toBeLessThan(1.5);
+    // The discs above and below pull against each other in the middle.
+    const centre = at(middle + 0.5, 26.5);
+    expect(Math.hypot(centre.x, centre.y)).toBeLessThan(1.5);
+  });
+
+  it('joins a piece to each of its neighbours', () => {
+    const pieces = [circle(0, 0, 52), circle(56, 0, 52), circle(112, 0, 52)];
+    const box = unionExtent(pieces);
+    const field = unionField(pieces, 10, box);
+    const row = 26 * field.columns;
+    expect(field.distance[row + 54]).toBeLessThan(-5);
+    expect(field.distance[row + 110]).toBeLessThan(-5);
+  });
+
+  it('rounds the corner where two pieces overlap', () => {
+    const pieces = [circle(0, 0, 52), circle(40, 0, 52)];
+    const box = unionExtent(pieces);
+    const sharp = unionField(pieces, 0, box);
+    const round = unionField(pieces, 10, box);
+    // Just above where the two circles cross, 16.6 px over the middle row.
+    const index = (26 - 18) * sharp.columns + 46;
+    expect(sharp.distance[index]).toBeGreaterThan(0);
+    expect(round.distance[index]).toBeLessThan(0);
   });
 
   it('never samples further than the depth of the lens', () => {
     const pieces = [circle(0, 0, 52), circle(40, 12, 76), circle(110, 0, 30)];
-    const box = unionExtent(pieces, 40);
-    const field = unionField(pieces, 40, box);
+    const box = unionExtent(pieces);
+    const field = unionField(pieces, 16, box);
     for (let i = 0; i < field.offsetX.length; i++) {
       expect(
         Math.hypot(field.offsetX[i]!, field.offsetY[i]!)
@@ -275,7 +294,7 @@ describe('unionField', () => {
 
   it('maps a box wider than the field, bending nothing past it', () => {
     const disc = circle(0, 0, 52);
-    const tight = unionExtent([disc], 0);
+    const tight = unionExtent([disc]);
     const field = unionField([disc], 0, tight);
     const wide = growBox(tight, 10);
     const map = unionMap(field, wide);
@@ -289,33 +308,34 @@ describe('unionField', () => {
   it('mixes the tints of two pieces where they join', () => {
     const red: UnionPiece = { ...circle(0, 0, 52), tint: [255, 0, 0, 0.5] };
     const blue: UnionPiece = { ...circle(52, 0, 52), tint: [0, 0, 255, 0.5] };
-    const box = unionExtent([red, blue], 24);
-    const field = unionField([red, blue], 24, box);
+    const box = unionExtent([red, blue]);
+    const field = unionField([red, blue], 10, box);
     const tintAt = (x: number, y: number) => {
       const i = ((y - box.y) * field.columns + x - box.x) * 4;
       return [...field.tint!.slice(i, i + 4)];
     };
-    expect(tintAt(26, 26)).toEqual([127.5, 0, 0, 0.5]);
-    expect(tintAt(78, 26)).toEqual([0, 0, 127.5, 0.5]);
-    const [r, g, b, a] = tintAt(52, 26);
+    expect(tintAt(20, 26)).toEqual([127.5, 0, 0, 0.5]);
+    expect(tintAt(84, 26)).toEqual([0, 0, 127.5, 0.5]);
+    // In the bridge, a little to the red side of the middle.
+    const [r, g, b, a] = tintAt(51, 26);
     expect(a).toBeCloseTo(0.5);
-    expect(r).toBeGreaterThan(40);
+    expect(r).toBeGreaterThan(b!);
     expect(b).toBeGreaterThan(40);
-    expect(r! + b!).toBeCloseTo(127.5, 0);
+    expect(r! + b!).toBeCloseTo(127.5, 3);
     expect(g).toBe(0);
   });
 
   it('keeps no tint when no piece has one', () => {
     const pieces = [circle(0, 0, 52), circle(52, 0, 52)];
-    const box = unionExtent(pieces, 24);
-    expect(unionField(pieces, 24, box).tint).toBeNull();
+    const box = unionExtent(pieces);
+    expect(unionField(pieces, 10, box).tint).toBeNull();
   });
 });
 
 describe('unionMask', () => {
   const pieces = [circle(0, 0, 52), circle(60, 0, 52)];
-  const box: UnionBox = unionExtent(pieces, 24);
-  const field = unionField(pieces, 24, box);
+  const box: UnionBox = growBox(unionExtent(pieces), 6);
+  const field = unionField(pieces, 12, box);
 
   it('has one pixel per device pixel', () => {
     const mask = unionMask(field, box, 2);
@@ -338,7 +358,7 @@ describe('unionMask', () => {
 
   it('covers the area of a circle, edge antialiased', () => {
     const disc = circle(0, 0, 52);
-    const discBox = unionExtent([disc], 0);
+    const discBox = unionExtent([disc]);
     // The field reaches past the mask, as it does when a group is drawn.
     const wide = unionField([disc], 0, growBox(discBox, 2));
     const mask = unionMask(wide, discBox, 2);
@@ -424,7 +444,7 @@ describe('parseShadows and parseColor', () => {
 
 describe('unionLight', () => {
   const disc = circle(0, 0, 52);
-  const layer = unionExtent([disc], 0);
+  const layer = unionExtent([disc]);
   const field = unionField([disc], 0, growBox(layer, 2));
 
   it('draws an inset shadow as a line inside the outline', () => {
@@ -492,7 +512,7 @@ describe('unionShadow', () => {
   const shadow = [
     { x: 0, y: 4, blur: 8, spread: 0, color: [0, 0, 0, 0.5] as const },
   ];
-  const box = growBox(unionExtent([disc], 0), shadowReach(shadow));
+  const box = growBox(unionExtent([disc]), shadowReach(shadow));
 
   it('draws an outer shadow around the outline, moved by its offset', () => {
     const field = unionField([disc], 0, growBox(box, 1));

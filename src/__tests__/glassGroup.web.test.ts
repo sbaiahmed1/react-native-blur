@@ -212,18 +212,18 @@ describe('GlassGroup', () => {
     const cluster = group.clusterOf(a.token)!;
     expect(cluster.look).toBe(GLASS_LOOKS.clear);
     // Both pieces and the room a fillet can take.
-    expect(cluster.layer).toEqual({ x: -6, y: -6, width: 124, height: 64 });
+    expect(cluster.layer).toEqual({ x: 0, y: 0, width: 112, height: 52 });
     // The backdrop layer is wider by what the blur of the glass needs.
     expect(cluster.backdrop).toEqual({
-      x: -11,
-      y: -11,
-      width: 134,
-      height: 74,
+      x: -5,
+      y: -5,
+      width: 122,
+      height: 62,
     });
     expect(cluster.around.width).toBeGreaterThan(cluster.layer.width + 40);
     expect(cluster.mask).toMatch(/^url\(data:image\/png/);
     // Two pixels per px on this screen.
-    expect(cluster.light.width).toBe(248);
+    expect(cluster.light.width).toBe(224);
     expect(filters().map((filter) => filter.id)).toEqual([cluster.filterId]);
   });
 
@@ -255,7 +255,7 @@ describe('GlassGroup', () => {
     frame();
     const second = group.clusterOf(a.token)!;
     expect(second).not.toBe(first);
-    expect(second.layer.width).toBe(120);
+    expect(second.layer.width).toBe(108);
     expect(changes).toHaveBeenCalledTimes(2);
     // The old filter stays until the frame after, so the layers never point at nothing.
     expect(filters()).toHaveLength(2);
