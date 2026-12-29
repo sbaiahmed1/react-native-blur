@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { dom } from './glassDom.web';
+import type { DomElement, DomResizeObserver } from './glassDom.web';
 import { page } from './glassMirrorDom.web';
 
 /**
@@ -69,6 +70,36 @@ function laysOut(): boolean | null {
   return width > 0;
 }
 
+/** Who hears when the route changes. */
+const listeners = new Set<() => void>();
+let shown: DomResizeObserver | null = null;
+
+/**
+ * A page that lays nothing out may only be hidden for now: a frame that is
+ * not displayed, or a body held back until the page has loaded. Its answer
+ * is `none` until something on it gets a size. Then the page is asked again,
+ * and the glass views on it are told.
+ */
+function watchForLayout(): void {
+  const Resize = dom.ResizeObserver;
+  const document = page.document;
+  if (shown || !Resize || !document) return;
+  const observer = new Resize(() => {
+    if (shown !== observer || laysOut() !== true) return;
+    observer.disconnect();
+    shown = null;
+    // Only a page that passed every other check gets this far.
+    route = 'mirror';
+    for (const listener of [...listeners]) listener();
+  });
+  // A DOM written for tests may have an observer in name only.
+  if (typeof observer.observe !== 'function') return;
+  shown = observer;
+  for (const target of [document.documentElement, document.body]) {
+    if (target) observer.observe(target as unknown as DomElement);
+  }
+}
+
 /**
  * Detects the route once the browser globals exist. During server-side
  * rendering it reports `none` and does not remember it.
@@ -97,12 +128,19 @@ export function glassRoute(): GlassRoute {
     // Before there is a body to measure in, say no and ask again later.
     if (drawn === null) return 'none';
     route = drawn ? 'mirror' : 'none';
+    if (!drawn) watchForLayout();
   }
   return route;
 }
 
-// The route does not change while a page is open.
-const subscribe = () => () => {};
+// The route changes once at most while a page is open: from `none` to
+// `mirror`, on a page that laid nothing out when it was first asked.
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+};
 const serverRoute = (): GlassRoute => 'none';
 
 /** The route, `none` on the server and for the first client render so hydration matches. */
@@ -113,4 +151,6 @@ export function useGlassRoute(): GlassRoute {
 /** Test hook: forget the detected route. */
 export function resetGlassRouteForTests(): void {
   route = undefined;
+  shown?.disconnect?.();
+  shown = null;
 }
