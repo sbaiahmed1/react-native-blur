@@ -1307,8 +1307,9 @@ function tick(): void {
   }
 }
 
-function runPass(): void {
-  frame = 0;
+function runPass(framed = true): void {
+  // A pass run outside the frame loop leaves the frame that is waiting be.
+  if (framed) frame = 0;
   const now = Date.now();
   const plans: Array<[Mirror, MirrorWrite[] | null]> = [];
   const { moving, running } = movingElements();
@@ -1471,6 +1472,13 @@ function unlisten(): void {
 /** A mirror in the page. */
 export interface MirrorHandle {
   /**
+   * Copies the backdrop now, not on the next frame, and reports the state it
+   * reaches before it returns. Called from a layout effect, the glass is
+   * drawn with its copy in the first frame it is on the page, where it would
+   * otherwise show one frame of blurred, unbent backdrop.
+   */
+  prime(): void;
+  /**
    * Draws the copy `shrink` times smaller than the page, for a host that is
    * that much smaller than the glass and scaled back up by an ancestor.
    */
@@ -1508,6 +1516,12 @@ export function mountMirror(
   listen();
   wake();
   return {
+    prime() {
+      if (!mirrors.has(mirror)) return;
+      // The pass of this frame is done here. One that is waiting has
+      // nothing left to do and costs a few reads.
+      runPass(false);
+    },
     setShrink: (shrink) => mirror.setShrink(shrink),
     destroy() {
       if (!mirrors.delete(mirror)) return;

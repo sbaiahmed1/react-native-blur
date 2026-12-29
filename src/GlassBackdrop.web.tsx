@@ -208,6 +208,9 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
     if (!anchor || !host) return undefined;
     const mirror = mountMirror(anchor, host, setState);
     mirrorRef.current = mirror;
+    // Copied before the first paint: glass that takes over from a merged
+    // shape, or that has just come to the page, shows no unbent frame.
+    mirror?.prime();
     return () => {
       mirrorRef.current = null;
       mirror?.destroy();
