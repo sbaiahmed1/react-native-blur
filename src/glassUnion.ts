@@ -436,23 +436,30 @@ export function unionField(
 }
 
 /**
- * The displacement map of the part of `field` inside `box`, encoded as
- * `lensMap` encodes one piece: one pixel per cell, red for the x offset and
- * green for the y offset.
+ * The displacement map of `box`, encoded as `lensMap` encodes one piece: one
+ * pixel per cell, red for the x offset and green for the y offset. `box` must
+ * be on whole cells. Where it reaches past the field the map bends nothing.
  */
 export function unionMap(field: UnionField, box: UnionBox): LensMap {
-  const { cell, columns, offsetX, offsetY, depth } = field;
+  const { cell, columns, rows, offsetX, offsetY, depth } = field;
   const width = Math.max(1, Math.round(box.width / cell));
   const height = Math.max(1, Math.round(box.height / cell));
   const left = Math.round((box.x - field.box.x) / cell);
   const top = Math.round((box.y - field.box.y) / cell);
   const data = new Uint8ClampedArray(width * height * 4);
   for (let y = 0; y < height; y++) {
+    const row = y + top;
     for (let x = 0; x < width; x++) {
-      const from = (y + top) * columns + x + left;
+      const column = x + left;
       const i = (y * width + x) * 4;
-      data[i] = 128 + Math.round((127 * offsetX[from]!) / depth);
-      data[i + 1] = 128 + Math.round((127 * offsetY[from]!) / depth);
+      let dx = 0;
+      let dy = 0;
+      if (row >= 0 && row < rows && column >= 0 && column < columns) {
+        dx = offsetX[row * columns + column]!;
+        dy = offsetY[row * columns + column]!;
+      }
+      data[i] = 128 + Math.round((127 * dx) / depth);
+      data[i + 1] = 128 + Math.round((127 * dy) / depth);
       data[i + 2] = 128;
       data[i + 3] = 255;
     }

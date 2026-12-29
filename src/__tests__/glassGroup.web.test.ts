@@ -213,6 +213,13 @@ describe('GlassGroup', () => {
     expect(cluster.look).toBe(GLASS_LOOKS.clear);
     // Both pieces and the room a fillet can take.
     expect(cluster.layer).toEqual({ x: -6, y: -6, width: 124, height: 64 });
+    // The backdrop layer is wider by what the blur of the glass needs.
+    expect(cluster.backdrop).toEqual({
+      x: -11,
+      y: -11,
+      width: 134,
+      height: 74,
+    });
     expect(cluster.around.width).toBeGreaterThan(cluster.layer.width + 40);
     expect(cluster.mask).toMatch(/^url\(data:image\/png/);
     // Two pixels per px on this screen.

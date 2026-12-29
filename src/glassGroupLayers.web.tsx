@@ -106,7 +106,7 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
   }, [cluster]);
   const css = useMemo(() => {
     if (!cluster) return null;
-    const { layer, around, mask } = cluster;
+    const { backdrop, layer, around, mask } = cluster;
     // The shadow shows everywhere but under the glass: a full layer with the
     // outline taken out of it.
     const hole = `linear-gradient(#000, #000), ${mask}`;
@@ -125,13 +125,22 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
       maskComposite: 'exclude',
       WebkitMaskComposite: 'xor',
     };
-    const backdrop: ViewStyle = {
-      left: layer.x,
-      top: layer.y,
-      width: layer.width,
-      height: layer.height,
+    return {
+      shadow,
+      light: place(layer),
+      backdrop: {
+        left: backdrop.x,
+        top: backdrop.y,
+        width: backdrop.width,
+        height: backdrop.height,
+      } as ViewStyle,
+      maskBox: {
+        left: layer.x - backdrop.x,
+        top: layer.y - backdrop.y,
+        width: layer.width,
+        height: layer.height,
+      },
     };
-    return { shadow, backdrop, light: place(layer) };
   }, [cluster]);
   if (!cluster || !css) return null;
   return (
@@ -147,6 +156,7 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
           filterId={cluster.filterId}
           radii={NO_RADII}
           mask={cluster.mask}
+          maskBox={css.maskBox}
         />
       </View>
       {createElement('canvas', { ref: lightRef, style: css.light })}

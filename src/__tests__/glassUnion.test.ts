@@ -273,6 +273,19 @@ describe('unionField', () => {
     expect(unionMap(field, box).width).toBe(60);
   });
 
+  it('maps a box wider than the field, bending nothing past it', () => {
+    const disc = circle(0, 0, 52);
+    const tight = unionExtent([disc], 0);
+    const field = unionField([disc], 0, tight);
+    const wide = growBox(tight, 10);
+    const map = unionMap(field, wide);
+    expect(map.width).toBe(72);
+    expect(crop(map, 10, 10, 52, 52)).toEqual([...unionMap(field, tight).data]);
+    expect(crop(map, 0, 0, 72, 10).filter((_, i) => i % 4 < 2)).toEqual(
+      Array(72 * 10 * 2).fill(128)
+    );
+  });
+
   it('mixes the tints of two pieces where they join', () => {
     const red: UnionPiece = { ...circle(0, 0, 52), tint: [255, 0, 0, 0.5] };
     const blue: UnionPiece = { ...circle(52, 0, 52), tint: [0, 0, 255, 0.5] };
