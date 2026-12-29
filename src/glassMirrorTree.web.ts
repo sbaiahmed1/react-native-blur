@@ -445,40 +445,54 @@ export function flatTransform(transform: string | undefined): string | null {
 }
 
 /**
- * Keeps a copy in the same paint layer as the rest of the mirror, where the
- * engine needs that (`CloneJob.flat`): the copy of a box that scrolls is
+ * What keeps a copy in the same paint layer as the rest of the mirror, where
+ * the engine needs that (`CloneJob.flat`): the copy of a box that scrolls is
  * marked for the page to stop it scrolling by itself, and a transform is
- * written out as its 2D part. Call again when the original's class or style
- * changes.
+ * written out as its 2D part. Reads the original now and returns the change
+ * to make to the copy, or null for none. Ask again when the original's class
+ * or style changes.
  */
+export function flattening(
+  source: MirrorElement,
+  job: CloneJob
+): ((copy: MirrorElement) => void) | null {
+  if (!job.flat) return null;
+  // A copy of a copy: the original is flat already, and its mark came along.
+  if (source.getAttribute(SCROLL_ATTRIBUTE) !== null) return null;
+  const style = job.styleOf(source);
+  const transform = flatTransform(style.transform);
+  const scrolls =
+    SCROLLS.has(style.overflowX ?? '') || SCROLLS.has(style.overflowY ?? '');
+  let mark: string | null = null;
+  if (scrolls) {
+    // A scrollbar that takes room narrows the content of the original.
+    const border =
+      (Number.parseFloat(style.borderLeftWidth ?? '') || 0) +
+      (Number.parseFloat(style.borderRightWidth ?? '') || 0);
+    const gutter =
+      typeof source.offsetWidth === 'number' &&
+      source.offsetWidth - border - source.clientWidth > 0.5;
+    mark = gutter ? 'gutter' : '';
+  }
+  return (copy) => {
+    if (transform) copy.style.setProperty('transform', transform, 'important');
+    if (mark !== null) {
+      if (copy.getAttribute(SCROLL_ATTRIBUTE) !== mark) {
+        copy.setAttribute(SCROLL_ATTRIBUTE, mark);
+      }
+    } else if (copy.getAttribute(SCROLL_ATTRIBUTE) !== null) {
+      copy.removeAttribute(SCROLL_ATTRIBUTE);
+    }
+  };
+}
+
+/** `flattening`, applied to the copy at once. */
 export function flatten(
   source: MirrorElement,
   copy: MirrorElement,
   job: CloneJob
 ): void {
-  if (!job.flat) return;
-  // A copy of a copy: the original is flat already, and its mark came along.
-  if (source.getAttribute(SCROLL_ATTRIBUTE) !== null) return;
-  const style = job.styleOf(source);
-  const transform = flatTransform(style.transform);
-  if (transform) copy.style.setProperty('transform', transform, 'important');
-  if (
-    !SCROLLS.has(style.overflowX ?? '') &&
-    !SCROLLS.has(style.overflowY ?? '')
-  ) {
-    if (copy.getAttribute(SCROLL_ATTRIBUTE) !== null) {
-      copy.removeAttribute(SCROLL_ATTRIBUTE);
-    }
-    return;
-  }
-  // A scrollbar that takes room narrows the content of the original.
-  const border =
-    (Number.parseFloat(style.borderLeftWidth ?? '') || 0) +
-    (Number.parseFloat(style.borderRightWidth ?? '') || 0);
-  const gutter =
-    typeof source.offsetWidth === 'number' &&
-    source.offsetWidth - border - source.clientWidth > 0.5;
-  copy.setAttribute(SCROLL_ATTRIBUTE, gutter ? 'gutter' : '');
+  flattening(source, job)?.(copy);
 }
 
 function copyControlState(source: MirrorElement, copy: MirrorElement): void {
@@ -670,6 +684,10 @@ export function reconcile(
         node = stubFor(element, job);
       } else {
         spend(job);
+        // A style can change with no mutation to tell of it, such as a rule
+        // in a media query. A full pass looks again.
+        const flat = flattening(element, job);
+        if (flat) writes.push(() => flat(held));
         reconcile(element, held, job, writes, true);
       }
     }
