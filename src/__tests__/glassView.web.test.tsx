@@ -1,0 +1,185 @@
+import { useRef } from 'react';
+import TestRenderer, { act } from 'react-test-renderer';
+import { acquireLensFilter } from '../glassFilter.web';
+import { GLASS_LOOKS } from '../glassLook';
+import { useGlassShape, useLensFilter } from '../glassView.web';
+import type { GlassShape } from '../glassView.web';
+import type { LensShape } from '../glassLens';
+
+jest.mock('../glassFilter.web', () => ({
+  acquireLensFilter: jest.fn(),
+}));
+
+const acquire = acquireLensFilter as jest.MockedFunction<
+  typeof acquireLensFilter
+>;
+
+const page = globalThis as unknown as {
+  getComputedStyle?: unknown;
+  ResizeObserver?: unknown;
+};
+
+describe('useGlassShape', () => {
+  let style: Record<string, string>;
+  let seen: GlassShape | null;
+
+  function Probe({ element }: { element: unknown }) {
+    const ref = useRef(element);
+    seen = useGlassShape(ref, true, 'key');
+    return null;
+  }
+
+  const measure = (width: number, height: number): GlassShape | null => {
+    seen = null;
+    act(() => {
+      TestRenderer.create(
+        <Probe element={{ clientWidth: width, clientHeight: height }} />
+      );
+    });
+    return seen;
+  };
+
+  beforeEach(() => {
+    style = {};
+    page.getComputedStyle = () => style;
+    page.ResizeObserver = class {
+      observe() {}
+      disconnect() {}
+    };
+  });
+
+  afterEach(() => {
+    delete page.getComputedStyle;
+    delete page.ResizeObserver;
+  });
+
+  const corners = (value: string) => {
+    for (const corner of ['TopLeft', 'TopRight', 'BottomRight', 'BottomLeft']) {
+      style[`border${corner}Radius`] = value;
+    }
+  };
+
+  it('reads a radius in px as a circular corner', () => {
+    corners('24px');
+    expect(measure(200, 100)).toEqual({
+      width: 200,
+      height: 100,
+      radii: [24, 24, 24, 24],
+      elliptical: false,
+    });
+  });
+
+  it('reads a percentage on a square as a circle', () => {
+    corners('50%');
+    expect(measure(80, 80)).toEqual({
+      width: 80,
+      height: 80,
+      radii: [40, 40, 40, 40],
+      elliptical: false,
+    });
+  });
+
+  it('finds the ellipse a percentage gives on a view that is not square', () => {
+    // CSS clips 200 by 100 px with `50%` to an ellipse: 100 px across each
+    // corner and 50 px down. A stadium lens would not follow it.
+    corners('50%');
+    const shape = measure(200, 100)!;
+    expect(shape.elliptical).toBe(true);
+    expect(shape.radii).toEqual([50, 50, 50, 50]);
+  });
+
+  it('finds a corner that is given two radii', () => {
+    corners('12px');
+    style.borderTopLeftRadius = '40px 12px';
+    expect(measure(200, 100)!.elliptical).toBe(true);
+    style.borderTopLeftRadius = '40px 40px';
+    expect(measure(200, 100)!.elliptical).toBe(false);
+  });
+});
+
+describe('useLensFilter', () => {
+  const look = GLASS_LOOKS.clear.light;
+  let id: string | null;
+
+  function Probe({ shape }: { shape: LensShape | null }) {
+    id = useLensFilter(shape, look);
+    return null;
+  }
+
+  const sheet = (width: number, height: number): LensShape => ({
+    width,
+    height,
+    radii: [34, 34, 34, 34],
+  });
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    acquire.mockReset();
+    acquire.mockImplementation((spec) => ({
+      id: `lens-${spec.shape.width}x${spec.shape.height}-${spec.shape.radii[0]}`,
+      release: jest.fn(),
+    }));
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('makes the filter of a first shape at once', () => {
+    act(() => {
+      TestRenderer.create(<Probe shape={sheet(1400, 850)} />);
+    });
+    expect(id).toBe('lens-1400x850-34');
+    expect(acquire).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps its filter while the glass changes size, and makes one when it rests', () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(<Probe shape={sheet(1400, 850)} />);
+    });
+    // A sheet that shrinks by 1 px a frame for 30 frames.
+    for (let step = 1; step <= 30; step++) {
+      act(() => {
+        renderer.update(<Probe shape={sheet(1400 - step, 850)} />);
+        jest.advanceTimersByTime(16);
+      });
+      expect(id).toBe('lens-1400x850-34');
+    }
+    expect(acquire).toHaveBeenCalledTimes(1);
+    act(() => {
+      jest.advanceTimersByTime(200);
+    });
+    expect(id).toBe('lens-1370x850-34');
+    expect(acquire).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not wait when only the corners change', () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(<Probe shape={sheet(300, 200)} />);
+    });
+    act(() => {
+      renderer.update(
+        <Probe shape={{ width: 300, height: 200, radii: [8, 8, 8, 8] }} />
+      );
+    });
+    expect(id).toBe('lens-300x200-8');
+  });
+
+  it('lets go of its filter when the shape is gone', () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(<Probe shape={sheet(300, 200)} />);
+    });
+    const handle = acquire.mock.results[0]!.value as { release: jest.Mock };
+    act(() => {
+      renderer.update(<Probe shape={null} />);
+    });
+    expect(id).toBeNull();
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(handle.release).toHaveBeenCalledTimes(1);
+  });
+});

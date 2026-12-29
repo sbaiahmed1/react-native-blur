@@ -13,28 +13,47 @@ const px = (value: string | undefined): number => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-/** One computed corner radius ("12px", "50%", "12px 8px") in px for a box of this size. */
+/**
+ * One computed corner radius ("12px", "50%", "12px 8px") in px for a box of
+ * this size: across and down. A percentage is of the width across and of the
+ * height down, so `50%` on a box that is not square is an arc of an ellipse.
+ */
 function cornerRadius(
   value: string | undefined,
   width: number,
   height: number
-) {
-  const first = (value ?? '').trim().split(/\s+/)[0] ?? '';
-  if (first.endsWith('%')) return (px(first) / 100) * Math.min(width, height);
-  return px(first);
+): [across: number, down: number] {
+  const parts = (value ?? '').trim().split(/\s+/);
+  const length = (part: string | undefined, side: number): number =>
+    part && part.endsWith('%') ? (px(part) / 100) * side : px(part);
+  return [length(parts[0], width), length(parts[1] ?? parts[0], height)];
 }
 
-function measure(element: DomElement): LensShape | null {
+/** The size and corners of a glass view as the browser laid it out. */
+export interface GlassShape extends LensShape {
+  /**
+   * True when a corner is an arc of an ellipse, as `borderRadius: '50%'`
+   * gives on a view that is not square. The lens follows circular corners
+   * only, so such a view is drawn flat: blurred and toned inside the outline
+   * CSS clips, with no lens.
+   */
+  elliptical: boolean;
+}
+
+function measure(element: DomElement): GlassShape | null {
   const width = element.clientWidth;
   const height = element.clientHeight;
   if (!(width >= 1) || !(height >= 1)) return null;
   const computed = dom.getComputedStyle?.(element);
   // The layers fill the padding box, whose corners are the border-box corners
   // less the border.
+  let elliptical = false;
   const inner = (name: string, borderA: string, borderB: string): number => {
     if (!computed) return 0;
     const border = Math.max(px(computed[borderA]), px(computed[borderB]));
-    return Math.max(cornerRadius(computed[name], width, height) - border, 0);
+    const [across, down] = cornerRadius(computed[name], width, height);
+    if (Math.abs(across - down) > 0.5) elliptical = true;
+    return Math.max(Math.min(across, down) - border, 0);
   };
   const radii: LensRadii = [
     inner('borderTopLeftRadius', 'borderTopWidth', 'borderLeftWidth'),
@@ -42,15 +61,16 @@ function measure(element: DomElement): LensShape | null {
     inner('borderBottomRightRadius', 'borderBottomWidth', 'borderRightWidth'),
     inner('borderBottomLeftRadius', 'borderBottomWidth', 'borderLeftWidth'),
   ];
-  return { width, height, radii };
+  return { width, height, radii, elliptical };
 }
 
-const sameShape = (a: LensShape | null, b: LensShape | null): boolean =>
+const sameShape = (a: GlassShape | null, b: GlassShape | null): boolean =>
   a === b ||
   (!!a &&
     !!b &&
     a.width === b.width &&
     a.height === b.height &&
+    a.elliptical === b.elliptical &&
     a.radii.every((radius, index) => radius === b.radii[index]));
 
 /**
@@ -63,8 +83,8 @@ export function useGlassShape(
   ref: RefObject<unknown>,
   enabled: boolean,
   radiiKey: string
-): LensShape | null {
-  const [shape, setShape] = useState<LensShape | null>(null);
+): GlassShape | null {
+  const [shape, setShape] = useState<GlassShape | null>(null);
   useEffect(() => {
     const element = ref.current as DomElement | null;
     const Observer = dom.ResizeObserver;
@@ -87,12 +107,20 @@ export function useGlassShape(
 /** How long a filter outlives the render that stopped using it. */
 const FILTER_RELEASE_DELAY_MS = 250;
 
+/** How long a glass keeps its size before its lens is made for that size. */
+const LENS_REST_MS = 120;
+
 /**
  * The id of the lens filter for `shape`, once it is in the page. Null while
  * there is no shape and where the page cannot draw one. The filter also
  * draws the glass's frost and tone and, when there is one, its tint. `pad` is
  * how far the layer the filter goes on reaches past the glass, and `frosted`
  * is false for a filter that leaves the frost out.
+ *
+ * A glass that is changing size keeps the filter it has until the size
+ * rests: the filter stretches its map over the layer, which stands in well
+ * for the few frames it takes, and a map and a filter for every step of a
+ * resize cost far more than a frame on a large sheet.
  */
 export function useLensFilter(
   shape: LensShape | null,
@@ -102,20 +130,42 @@ export function useLensFilter(
   frosted = true
 ): string | null {
   const [id, setId] = useState<string | null>(null);
+  const [rested, setRested] = useState(shape);
+  useEffect(() => {
+    if (shape === rested) return undefined;
+    const resized =
+      !!shape &&
+      !!rested &&
+      (shape.width !== rested.width || shape.height !== rested.height);
+    if (!resized) {
+      setRested(shape);
+      return undefined;
+    }
+    const timer = setTimeout(() => setRested(shape), LENS_REST_MS);
+    return () => clearTimeout(timer);
+  }, [shape, rested]);
+  // The shape the filter is made for: the last one that rested while the
+  // size is changing, and the shape itself otherwise, with no wait.
+  const made =
+    shape &&
+    rested &&
+    (shape.width !== rested.width || shape.height !== rested.height)
+      ? rested
+      : shape;
   const { optics, dispersion } = look;
   const frost = frosted ? look.frost : null;
-  const side = shape ? Math.min(shape.width, shape.height) : 0;
+  const side = made ? Math.min(made.width, made.height) : 0;
   const tone = useMemo(
     () => toneFor(look.tone, look.thinTone, side),
     [look.tone, look.thinTone, side]
   );
   useEffect(() => {
-    if (!shape) {
+    if (!made) {
       setId(null);
       return undefined;
     }
     const handle = acquireLensFilter({
-      shape,
+      shape: made,
       optics,
       dispersion,
       pad,
@@ -129,7 +179,7 @@ export function useLensFilter(
     return () => {
       if (handle) setTimeout(handle.release, FILTER_RELEASE_DELAY_MS);
     };
-  }, [shape, optics, dispersion, pad, frost, tone, tint]);
+  }, [made, optics, dispersion, pad, frost, tone, tint]);
   return id;
 }
 
