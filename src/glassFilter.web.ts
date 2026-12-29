@@ -2,6 +2,8 @@ import { dom, SVG_NS, XLINK_NS } from './glassDom.web';
 import type { DomElement } from './glassDom.web';
 import { fitOptics, lensKey, lensMap, lensScale } from './glassLens';
 import type { LensMap, LensOptics, LensShape } from './glassLens';
+import { composeAffine, matrixValues, toneSteps } from './glassTone';
+import type { ColorAffine, GlassFrost, GlassTone } from './glassTone';
 
 /** What one lens filter draws. */
 export interface LensFilterSpec {
@@ -12,6 +14,24 @@ export interface LensFilterSpec {
    * 0 draws one pass and no colour fringe.
    */
   dispersion: number;
+  /**
+   * How far in px the layer the filter is on reaches past the glass on every
+   * side. The lens map is drawn that much larger and bends nothing out there.
+   */
+  pad?: number;
+  /** The far more blurred picture the glass mixes in. Without it there is none. */
+  frost?: GlassFrost | null;
+  /** What the glass does to the colours behind it. Without it they are left alone. */
+  tone?: GlassTone | null;
+  /** What the tint does to the colour of the glass, after `tone`. */
+  tint?: ColorAffine | null;
+}
+
+/** What a lens filter does after the lens: the glass's frost, its tone, then its tint. */
+export interface LensFilterColor {
+  frost?: GlassFrost | null;
+  tone?: GlassTone | null;
+  tint?: ColorAffine | null;
 }
 
 const MAP_CACHE_SIZE = 48;
@@ -103,12 +123,96 @@ const CHANNEL: Record<'r' | 'g' | 'b', string> = {
   b: '0 0 0 0 0  0 0 0 0 0  0 0 1 0 0  0 0 0 1 0',
 };
 
+/**
+ * Adds the colour steps to a filter, after the lens: what the glass does to
+ * the bent backdrop (`lens`), then what its tint does. They are colour
+ * primitives only, which cost little and need no size.
+ */
+function buildColor(filter: DomElement, color: LensFilterColor): void {
+  const { frost, tone, tint } = color;
+  if (frost && frost.share > 0 && frost.sigma > 0) {
+    // The bent backdrop once more, far more blurred, mixed into itself. The
+    // blur has nothing around the glass to read, so its edge is translucent
+    // until a colour matrix below makes it opaque.
+    node(filter, 'feGaussianBlur', {
+      in: 'lens',
+      stdDeviation: frost.sigma,
+      result: 'frost',
+    });
+    node(filter, 'feComposite', {
+      in: 'lens',
+      in2: 'frost',
+      operator: 'arithmetic',
+      k1: 0,
+      k2: Number((1 - frost.share).toFixed(4)),
+      k3: Number(frost.share.toFixed(4)),
+      k4: 0,
+      result: 'frosted',
+    });
+    buildTone(filter, 'frosted', tone, tint);
+    return;
+  }
+  buildTone(filter, 'lens', tone, tint);
+}
+
+function buildTone(
+  filter: DomElement,
+  from: string,
+  tone: GlassTone | null | undefined,
+  tint: ColorAffine | null | undefined
+): void {
+  const matrix = (source: string, affine: ColorAffine, result?: string) =>
+    node(filter, 'feColorMatrix', {
+      in: source,
+      type: 'matrix',
+      values: matrixValues(affine),
+      ...(result ? { result } : null),
+    });
+  if (!tone) {
+    if (tint) matrix(from, tint);
+    return;
+  }
+  const steps = toneSteps(tone);
+  if (steps.kind === 'matrix') {
+    matrix(from, tint ? composeAffine(tint, steps.affine) : steps.affine);
+    return;
+  }
+  matrix(from, steps.colour, 'colour');
+  matrix(from, steps.through, 'through');
+  node(filter, 'feComposite', {
+    in: 'colour',
+    in2: 'through',
+    operator: 'arithmetic',
+    k1: 2,
+    k2: 0,
+    k3: -0.5,
+    k4: Number(steps.lift.toFixed(4)),
+    result: 'toned',
+  });
+  if (tint) matrix('toned', tint);
+}
+
+/** A short text that is different for every different set of colour steps. */
+function colorKey(color: LensFilterColor): string {
+  const { frost, tone, tint } = color;
+  if (!frost && !tone && !tint) return '';
+  const numbers = [
+    ...(frost ? [frost.share, frost.sigma] : []),
+    ...(tone ? [tone.lift, tone.gain, tone.dim, tone.saturation] : []),
+    ...(tint ?? []),
+  ];
+  return `${frost ? 'f' : ''}${tone ? 't' : 'n'}${numbers
+    .map((value) => Math.round(value * 1000).toString(36))
+    .join('.')}`;
+}
+
 function buildFilter(
   parent: DomElement,
   id: string,
   mapHref: string,
   scale: number,
-  dispersion: number
+  dispersion: number,
+  color: LensFilterColor
 ): DomElement {
   // The filter covers exactly the element, and the map fills the filter: the
   // feImage has no x, y, width or height of its own, which Safari rejects.
@@ -136,6 +240,7 @@ function buildFilter(
     });
   if (dispersion <= 0) {
     displace(1, 'lens');
+    buildColor(filter, color);
     return filter;
   }
   // Red bends least and blue most, so the rim shows a thin colour fringe.
@@ -159,7 +264,13 @@ function buildFilter(
     mode: 'screen',
     result: 'rg',
   });
-  node(filter, 'feBlend', { in: 'rg', in2: 'only-b', mode: 'screen' });
+  node(filter, 'feBlend', {
+    in: 'rg',
+    in2: 'only-b',
+    mode: 'screen',
+    result: 'lens',
+  });
+  buildColor(filter, color);
   return filter;
 }
 
@@ -182,16 +293,21 @@ export interface LensFilterHandle {
  * Adds a lens filter that reads the displacement map `draw` returns, or reuses
  * the one already in the page under `key`. `scale` is the map's
  * feDisplacementMap scale (`LensMap.scale`). Any outline can be a lens this
- * way, such as several pieces of glass merged into one. Returns null where the
- * page cannot hold the filter (no document, no canvas).
+ * way, such as several pieces of glass merged into one. `color` is what the
+ * filter does to the colours after the lens. Returns null where the page
+ * cannot hold the filter (no document, no canvas).
+ *
+ * A filter is never changed once it is in the page: other values make another
+ * filter with another id, which is what the copies of the mirror route rely on.
  */
 export function acquireMapFilter(
   key: string,
   draw: () => LensMap,
   scale: number,
-  dispersion: number
+  dispersion: number,
+  color: LensFilterColor = {}
 ): LensFilterHandle | null {
-  const filterKey = `${key}_${dispersion}`;
+  const filterKey = `${key}_${dispersion}_${colorKey(color)}`;
   const id = `rnblur-lens-${filterKey.replace(/[^\w-]/g, 'p')}`;
   let entry = filters.get(filterKey);
   if (!entry || !entry.element.parentNode) {
@@ -200,7 +316,7 @@ export function acquireMapFilter(
     const url = mapUrl(key, draw);
     if (url === null) return null;
     entry = {
-      element: buildFilter(parent, id, url, scale, dispersion),
+      element: buildFilter(parent, id, url, scale, dispersion, color),
       users: 0,
     };
     filters.set(filterKey, entry);
@@ -230,10 +346,12 @@ export function acquireLensFilter(
 ): LensFilterHandle | null {
   if (spec.shape.width < 1 || spec.shape.height < 1) return null;
   const optics = fitOptics(spec.shape, spec.optics);
+  const pad = spec.pad ?? 0;
   return acquireMapFilter(
-    lensKey(spec.shape, optics),
-    () => lensMap(spec.shape, optics),
+    lensKey(spec.shape, optics, pad),
+    () => lensMap(spec.shape, optics, pad),
     lensScale(optics.depth),
-    spec.dispersion
+    spec.dispersion,
+    { frost: spec.frost, tone: spec.tone, tint: spec.tint }
   );
 }

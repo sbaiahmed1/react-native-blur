@@ -1,4 +1,25 @@
 import type { LensFilterSpec } from '../glassFilter.web';
+import { GLASS_OPTICS, fitOptics, lensScale } from '../glassLens';
+import { tintAffine } from '../glassTone';
+import type { GlassTone } from '../glassTone';
+
+const CLEAR_TONE: GlassTone = {
+  lift: 0.125,
+  gain: 0.95,
+  dim: 0,
+  saturation: 1.1,
+};
+const DARK_TONE: GlassTone = {
+  lift: 0.125,
+  gain: 0.95,
+  dim: 0.57,
+  saturation: 1.4,
+};
+const BLUE = tintAffine([0, 0.5, 1], 0.6, {
+  shade: 0.47,
+  vivid: 1.1,
+  keep: 0.11,
+});
 
 /** The few DOM pieces the filter registry touches. */
 class FakeElement {
@@ -52,7 +73,7 @@ const globals = globalThis as { document?: unknown };
 
 const spec: LensFilterSpec = {
   shape: { width: 120, height: 44, radii: [22, 22, 22, 22] },
-  optics: { bezel: 16, depth: 40, lean: 0.3 },
+  optics: { ...GLASS_OPTICS },
   dispersion: 0.14,
 };
 
@@ -146,12 +167,158 @@ describe('lens filters', () => {
     expect(body.find('feColorMatrix')).toHaveLength(0);
   });
 
-  it('fits the lens to a shape smaller than its rim', () => {
+  it('fits the lens to the shape', () => {
     const small = { width: 20, height: 20, radii: [10, 10, 10, 10] } as const;
     filter.acquireLensFilter({ ...spec, shape: small, dispersion: 0 });
     const [pass] = body.find('feDisplacementMap');
-    // The depth is clamped to 19 px, so no pixel samples past the far edge.
-    expect(Number(pass!.attributes.scale)).toBeCloseTo((2 * 255 * 19) / 254, 2);
+    // A 20 px dot is thin glass: it bends a fraction of what a card does.
+    const depth = fitOptics(small, GLASS_OPTICS).depth;
+    expect(depth).toBeLessThan(GLASS_OPTICS.depth / 4);
+    expect(Number(pass!.attributes.scale)).toBeCloseTo(lensScale(depth), 2);
+  });
+
+  it('draws the map larger for a layer that reaches past the glass', () => {
+    filter.acquireLensFilter({ ...spec, dispersion: 0, pad: 10 });
+    const [image] = body.find('feImage');
+    expect(image!.attributes.href).toBe('data:image/png;base64,MAP140x64');
+  });
+
+  describe('colour steps', () => {
+    const steps = () =>
+      body.find('filter')[0]!.children.map((child) => child.tagName);
+    const values = (index: number) =>
+      body
+        .find('feColorMatrix')
+        [index]!.attributes.values!.split(' ')
+        .map(Number);
+
+    it('draws a tone as one matrix after the lens, and makes the glass opaque', () => {
+      filter.acquireLensFilter({ ...spec, dispersion: 0, tone: CLEAR_TONE });
+      expect(steps()).toEqual([
+        'feImage',
+        'feDisplacementMap',
+        'feColorMatrix',
+      ]);
+      const [matrix] = body.find('feColorMatrix');
+      expect(matrix!.attributes.in).toBe('lens');
+      const cells = values(0);
+      expect(cells).toHaveLength(20);
+      // The lift of every channel, and an alpha row that ignores what comes in.
+      expect([cells[4], cells[9], cells[14]]).toEqual([0.125, 0.125, 0.125]);
+      expect(cells.slice(15)).toEqual([0, 0, 0, 0, 1]);
+    });
+
+    it('draws a tint in the same matrix as the tone', () => {
+      filter.acquireLensFilter({
+        ...spec,
+        dispersion: 0,
+        tone: CLEAR_TONE,
+        tint: BLUE,
+      });
+      expect(steps()).toEqual([
+        'feImage',
+        'feDisplacementMap',
+        'feColorMatrix',
+      ]);
+      // Red loses 0.6 of what the glass alone gives it: the tint has none.
+      expect(values(0)[4]).toBeCloseTo(0.125 * 0.4, 3);
+    });
+
+    it('draws a tone that dims as the product of two pictures', () => {
+      filter.acquireLensFilter({
+        ...spec,
+        dispersion: 0,
+        tone: DARK_TONE,
+        tint: BLUE,
+      });
+      expect(steps()).toEqual([
+        'feImage',
+        'feDisplacementMap',
+        'feColorMatrix',
+        'feColorMatrix',
+        'feComposite',
+        'feColorMatrix',
+      ]);
+      const [product] = body.find('feComposite');
+      expect(product!.attributes).toMatchObject({
+        in: 'colour',
+        in2: 'through',
+        operator: 'arithmetic',
+        k1: '2',
+        k2: '0',
+        k3: '-0.5',
+        k4: '0.125',
+      });
+      const [colour, through, tint] = body.find('feColorMatrix');
+      expect(colour!.attributes.result).toBe('colour');
+      expect(through!.attributes.result).toBe('through');
+      expect(tint!.attributes.in).toBe('toned');
+      // How much comes through: the gain over black.
+      expect(values(1)[4]).toBe(0.95);
+    });
+
+    it('mixes in the frost before the tone', () => {
+      filter.acquireLensFilter({
+        ...spec,
+        dispersion: 0,
+        tone: CLEAR_TONE,
+        frost: { share: 0.7, sigma: 16.5 },
+      });
+      expect(steps()).toEqual([
+        'feImage',
+        'feDisplacementMap',
+        'feGaussianBlur',
+        'feComposite',
+        'feColorMatrix',
+      ]);
+      const [blur] = body.find('feGaussianBlur');
+      expect(blur!.attributes).toMatchObject({
+        in: 'lens',
+        stdDeviation: '16.5',
+      });
+      const [mix] = body.find('feComposite');
+      expect(mix!.attributes).toMatchObject({
+        in: 'lens',
+        in2: 'frost',
+        k1: '0',
+        k2: '0.3',
+        k3: '0.7',
+        k4: '0',
+      });
+      expect(body.find('feColorMatrix')[0]!.attributes.in).toBe('frosted');
+    });
+
+    it('leaves out a frost with no share', () => {
+      filter.acquireLensFilter({
+        ...spec,
+        dispersion: 0,
+        tone: CLEAR_TONE,
+        frost: { share: 0, sigma: 16.5 },
+      });
+      expect(body.find('feGaussianBlur')).toHaveLength(0);
+    });
+
+    it('draws the colour after the three passes of a lens that disperses', () => {
+      filter.acquireLensFilter({ ...spec, tone: CLEAR_TONE });
+      const blends = body.find('feBlend');
+      expect(blends.at(-1)!.attributes.result).toBe('lens');
+      expect(body.find('feColorMatrix').at(-1)!.attributes.in).toBe('lens');
+    });
+
+    it('makes another filter for every other colour, frost or reach', () => {
+      const ids = [
+        {},
+        { tone: CLEAR_TONE },
+        { tone: { ...CLEAR_TONE, lift: 0.2 } },
+        { tone: CLEAR_TONE, tint: BLUE },
+        { tone: CLEAR_TONE, tint: BLUE.map((cell) => cell * 0.9) },
+        { tone: CLEAR_TONE, frost: { share: 0.7, sigma: 16.5 } },
+        { tone: CLEAR_TONE, frost: { share: 0.6, sigma: 16.5 } },
+        { tone: CLEAR_TONE, pad: 8 },
+      ].map((more) => filter.acquireLensFilter({ ...spec, ...more })!.id);
+      expect(new Set(ids).size).toBe(ids.length);
+      for (const id of ids) expect(id).toMatch(/^rnblur-lens-[\w-]+$/);
+    });
   });
 
   it('shares one filter between equal lenses and removes it after the last', () => {
