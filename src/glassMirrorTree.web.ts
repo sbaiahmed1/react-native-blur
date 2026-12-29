@@ -243,6 +243,23 @@ function eachElement(
   }
 }
 
+/**
+ * The `form` attribute of every copied form control: the id of a form that
+ * does not exist. Without it a copy inside a `<form>` belongs to that form,
+ * where it is counted, validated and submitted with the real controls.
+ */
+export const MIRROR_NO_FORM = 'rnblur-mirror-no-form';
+
+const FORM_CONTROLS = new Set([
+  'INPUT',
+  'SELECT',
+  'TEXTAREA',
+  'BUTTON',
+  'FIELDSET',
+  'OUTPUT',
+  'OBJECT',
+]);
+
 function sanitizeOne(element: MirrorElement): void {
   const attributes = element.attributes;
   const dropped: string[] = [];
@@ -251,6 +268,9 @@ function sanitizeOne(element: MirrorElement): void {
     if (name && isDroppedAttribute(name)) dropped.push(name);
   }
   for (const name of dropped) element.removeAttribute(name);
+  if (FORM_CONTROLS.has(element.tagName.toUpperCase())) {
+    element.setAttribute('form', MIRROR_NO_FORM);
+  }
 }
 
 /** Strips from a copy what only the original may carry. `deep` does the same for everything inside it. */
@@ -269,10 +289,40 @@ export function syncAttribute(
   name: string
 ): boolean {
   if (isDroppedAttribute(name)) return false;
+  const lower = name.toLowerCase();
+  if (lower === 'value' && isSecret(source)) {
+    // React writes what is typed into a controlled input to its `value`
+    // attribute. A secret stays out of the copy this way too.
+    if (copy.getAttribute(name) !== null) copy.removeAttribute(name);
+    return false;
+  }
   const value = source.getAttribute(name);
   if (value === null) copy.removeAttribute(name);
   else copy.setAttribute(name, value);
+  // A field that turns into a secret one, or back, takes its value with it.
+  if (lower === 'type' || lower === 'autocomplete') {
+    copyControlState(source, copy);
+  }
   return true;
+}
+
+const SECRET_AUTOCOMPLETE =
+  /(^|\s)(current-password|new-password|one-time-code|cc-[a-z-]+)(\s|$)/;
+
+/**
+ * Whether what is typed into a control stays in that control: a password, a
+ * one-time code or card details, by the control's type or its `autocomplete`.
+ */
+export function isSecret(element: MirrorElement): boolean {
+  if (element.tagName.toUpperCase() !== 'INPUT') return false;
+  const type = (
+    (element as MirrorControl).type ??
+    element.getAttribute('type') ??
+    ''
+  ).toLowerCase();
+  if (type === 'password') return true;
+  const hint = (element.getAttribute('autocomplete') ?? '').toLowerCase();
+  return SECRET_AUTOCOMPLETE.test(hint);
 }
 
 /** The size a box takes in its parent's layout, in px. */
@@ -508,7 +558,7 @@ function copyControlState(source: MirrorElement, copy: MirrorElement): void {
   if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT') return;
   const from = source as MirrorControl;
   const to = copy as MirrorControl;
-  if (tag === 'INPUT' && from.type === 'password') {
+  if (isSecret(source)) {
     // What is typed into a password field stays in that field.
     to.removeAttribute('value');
     to.value = '';
