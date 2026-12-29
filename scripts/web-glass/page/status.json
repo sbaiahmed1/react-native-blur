@@ -134,14 +134,14 @@
       "why": "This is the one check in the brief that I cannot run. Your physical devices are off limits to me and emulators do not give honest frame times."
     },
     {
-      "title": "Is 23 KB more in the web bundle acceptable",
-      "ask": "Say whether the size is fine, or which part should load only when used.",
-      "why": "The web bundle grew from 3.8 KB to 26.6 KB gzipped. An app that never renders glass pays it too unless its bundler drops unused exports. Splitting the Safari and Firefox route into its own chunk would need a dynamic import, which not every Metro web setup handles."
-    },
-    {
       "title": "Is the copy route acceptable in Safari and Firefox",
       "ask": "Say whether you accept its limits, or want a prop to turn it off per view.",
       "why": "The glass keeps a hidden, inert copy of the content behind it. End-to-end tests that search by text will find that text twice. A blur view behind glass is not copied in Safari. Glass over 260,000 square px falls back to the 7.0.0 blur."
+    },
+    {
+      "title": "Two changes outside the glass itself",
+      "ask": "Say whether to keep them: a new export, useLiquidGlassAvailable, and a step after the build that marks the built modules free of side effects.",
+      "why": "On the web isLiquidGlassAvailable() is false on a server and true in the browser, so reading it during render breaks hydration; the hook is the safe way. The build step is what lets a bundler drop the glass code from an app that never renders glass."
     },
     {
       "title": "A real iOS 26 phone, if you want that score",
@@ -161,6 +161,8 @@
     "Done: a harness that captures 56 scenes in the iOS example app and in a browser and scores the difference, and a scroll frame-time page for a phone.",
     "In progress: fitting the lens, blur, veil, rim light, shadow and tint to the iOS captures. A separate grader scores scenes the working agents never see.",
     "Not done: the docs pages, and frame time on a real phone.",
+    "Being fixed, found by an independent review: in Safari and Firefox, content switched in by a style change (such as a screen switch) is not picked up behind the glass until a scroll, glass inside a form blocks its submission, and a canvas behind glass freezes; merged shapes of three or more views that are not in one line can leave a slot open; glass in a Modal inside a container throws.",
+    "Being fixed, reported by you: a visible jump when views join or leave a merged shape.",
     "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
   ],
   "measured": [
@@ -200,9 +202,9 @@
       "how": "Headless Firefox 162 at 120 Hz, against 8.4 ms with no glass. Glass cards that scroll with their content are slower: 15 to 19 ms."
     },
     {
-      "what": "Size of the package's web bundle",
-      "value": "26.6 KB",
-      "how": "Minified and gzipped, without React. It was 3.8 KB in 7.0.0. Roughly 4 KB is the lens, 9 KB is merging and 10 KB is the copy route for Safari and Firefox."
+      "what": "Web bundle of an app that renders glass",
+      "value": "16.8 KB",
+      "how": "Minified and gzipped, without React. An app that imports only BlurView now pays 1.7 KB, less than the 3.8 KB every app paid in 7.0.0, because the built modules are marked free of side effects. The whole web entry is 28.9 KB."
     },
     {
       "what": "Progressive blur, worst gap from the iOS curve",
