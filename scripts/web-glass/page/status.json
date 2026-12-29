@@ -170,9 +170,9 @@
       "how": "Chrome 159 before fitting. The 7.0.0 blur scores 9.2%. Mean CIEDE2000 over the glass and 24 pt around it, against the example app on an iOS 27.3 simulator. The capture method's own noise is 0."
     },
     {
-      "what": "The same, on held-out scenes (28)",
+      "what": "Held-out single glass views (28), per browser",
       "value": "6.7%",
-      "how": "Scored by a separate grader on scenes the working agents never see: 6.7% for the lens (95% interval 5.8 to 7.5) against 8.5% for the 7.0.0 blur, before fitting. The grader's method reproduces the dev figures exactly."
+      "how": "Scored by a separate grader on scenes the working agents never see, before fitting: Chrome 6.7% (95% interval 5.8 to 7.5), Safari on the simulator 6.8%, headless Firefox 6.7%. The 7.0.0 blur scores 8.5%. Held-out containers: 5.4%, 5.5% and 5.4%, against 7.5%."
     },
     {
       "what": "Difference from iOS, container scenes (8)",
@@ -207,7 +207,7 @@
     {
       "what": "Progressive blur, worst gap from the iOS curve",
       "value": "1.4 px",
-      "how": "Chrome 159 up to blurAmount 48, both fade curves, from the blur radius recovered off an edge target. Safari 1.1 px, Firefox 2.4 px. Above 48 the web now keeps growing as iOS does: within 3.2 px in Chrome and 2.7 px in Safari at 80 and 100. The iOS target above 110 pt of blur is not confirmed."
+      "how": "Chrome 159 up to blurAmount 48, both fade curves, from the blur radius recovered off an edge target. Safari 1.1 px, Firefox 2.4 px. Above 48 the web now keeps growing as iOS does: within 3.2 px in Chrome and 2.7 px in Safari at 80 and 100. The iOS target above 110 pt of blur is not confirmed. On held-out scenes the error in recovered blur strength fell from 0.47 to 0.065 in Chrome and to 0.060 in Safari (mean absolute log ratio to iOS)."
     }
   ],
   "images": [
