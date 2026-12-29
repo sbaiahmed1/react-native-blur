@@ -23,6 +23,7 @@ import { GlassGroup, paintImage } from './glassGroup.web';
 import type { LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
 import { useGlassRoute } from './glassSupport.web';
+import type { GlassRoute } from './glassSupport.web';
 import type { UnionBox } from './glassUnion';
 import { useMaterialScheme } from './useMaterialScheme.web';
 
@@ -31,12 +32,12 @@ export const GlassGroupContext = createContext<GlassGroup | null>(null);
 
 /**
  * The group a LiquidGlassContainer gives its glass views, once the container
- * is on the page. Null while `enabled` is false, during server-side rendering
- * and for the first client render.
+ * is on the page. Null on the `none` route, during server-side rendering and
+ * for the first client render.
  */
 export function useGlassGroup(
   ref: RefObject<unknown>,
-  enabled: boolean,
+  route: GlassRoute,
   spacing: number
 ): GlassGroup | null {
   const [group, setGroup] = useState<GlassGroup | null>(null);
@@ -45,19 +46,19 @@ export function useGlassGroup(
   useEffect(() => {
     const element = ref.current as DomElement | null;
     if (
-      !enabled ||
+      route === 'none' ||
       !element ||
       typeof element.addEventListener !== 'function'
     ) {
       setGroup(null);
       return undefined;
     }
-    const next = new GlassGroup();
+    const next = new GlassGroup(route);
     next.setSpacing(spacingRef.current);
     const detach = next.attach(element);
     setGroup(next);
     return detach;
-  }, [ref, enabled]);
+  }, [ref, route]);
   useEffect(() => {
     group?.setSpacing(spacing);
   }, [group, spacing]);
@@ -145,9 +146,10 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
   if (!cluster || !css) return null;
   return (
     <>
-      {createElement('canvas', { ref: shadowRef, style: css.shadow })}
-      {/* No filter, opacity, mask or clip on this wrapper: the backdrop
-          layer inside must read what is behind the container. */}
+      {/* The backdrop layer comes first: on the mirror route it copies what
+          is drawn before it, and the shadow is not behind the glass. No
+          filter, opacity, mask or clip on this wrapper either: the layer
+          inside must read what is behind the container. */}
       <View style={[styles.layer, css.backdrop]}>
         <GlassBackdrop
           route={route}
@@ -159,6 +161,7 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
           maskBox={css.maskBox}
         />
       </View>
+      {createElement('canvas', { ref: shadowRef, style: css.shadow })}
       {createElement('canvas', { ref: lightRef, style: css.light })}
     </>
   );

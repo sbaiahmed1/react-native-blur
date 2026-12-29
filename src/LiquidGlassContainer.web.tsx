@@ -12,8 +12,9 @@ export type LiquidGlassContainerRef = React.ComponentRef<typeof View>;
 /**
  * Web implementation of LiquidGlassContainer.
  *
- * Where LiquidGlassView draws a refracting lens (Chromium), the glass views
- * inside that come close flow into one shape, as iOS 26's
+ * Where LiquidGlassView draws a refracting lens (Chromium, Safari and
+ * Firefox), the glass views inside that come close flow into one shape, as
+ * iOS 26's
  * UIGlassContainerEffect joins them: one outline, one lens, one rim light and
  * one shadow, following the views when they move. Two views start to reach
  * for each other at about 0.7 of `spacing`, and with `spacing` 0 nothing
@@ -38,7 +39,7 @@ const LiquidGlassContainerComponent = forwardRef<
     },
     [forwardedRef]
   );
-  const group = useGlassGroup(hostRef, route === 'backdrop', spacing);
+  const group = useGlassGroup(hostRef, route, spacing);
 
   return (
     <View ref={setRef} style={style} {...rest}>

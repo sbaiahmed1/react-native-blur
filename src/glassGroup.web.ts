@@ -19,6 +19,7 @@ import type { LensFilterHandle } from './glassFilter.web';
 import { lensScale } from './glassLens';
 import type { LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
+import type { GlassRoute } from './glassSupport.web';
 import {
   MERGE_RADIUS,
   clusterPieces,
@@ -369,6 +370,12 @@ const EVENTS = ['transitionrun', 'animationstart'] as const;
 
 /** The glass views of one LiquidGlassContainer and the shapes they merge into. */
 export class GlassGroup {
+  /**
+   * How the page draws glass: on the `backdrop` route the merged layer needs
+   * room around the shape for its blur, on the `mirror` route it does not.
+   */
+  constructor(private readonly route: GlassRoute = 'backdrop') {}
+
   private readonly pieces = new Map<object, Piece>();
   private readonly listeners = new Set<() => void>();
   private clusters = new Map<object, Built>();
@@ -701,8 +708,11 @@ export class GlassGroup {
     const layer = growBox(extent, 0, cell);
     // Chromium blurs what the lens filter hands it with nothing around it, so
     // the blur thins out toward the edge of the layer. The layer is wider than
-    // the shape by what that takes.
-    const backdrop = growBox(layer, Math.ceil(BLUR_REACH * look.blur), cell);
+    // the shape by what that takes. The mirror keeps its own blur whole to the
+    // edge, and every px of it is a px to copy and filter.
+    const room =
+      this.route === 'backdrop' ? Math.ceil(BLUR_REACH * look.blur) : 0;
+    const backdrop = growBox(layer, room, cell);
     const far = Math.max(cell, SHADOW_CELL);
     const around = growBox(layer, shadowReach(shadow), far);
     // The lens, the outline and the rim light need every cell of the shape,

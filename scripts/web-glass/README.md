@@ -45,6 +45,19 @@ Measured on 29 December 2026 in Safari 27.3 on an iPhone 17e simulator and in he
 - In a filter chain, an SVG filter that follows a leading `blur()` is drawn a few px off in Safari. Keep a `url()` first.
 - During a momentum scroll the copy trailed the page by about two frames, since the scroll event reaches the page after the compositor has moved. The copy is scrolled ahead by as far as the last two events moved, which brought the median offset from 13 to 3 device px at 3 to 10 device px a frame. Measured from a recording: `xcrun simctl io <udid> recordVideo --codec=h264 out.mov`, then the offset between the grid lines inside the glass and outside it in every frame.
 - Firefox needs none of this. It draws a copy that scrolls and animates through the filter.
+- Safari draws no copy at all while its `filter` names an SVG filter that is not in the page, where other engines draw the copy unfiltered. A lens that changes takes a new filter id, so the old filter stays in the page until the mirror has rendered with the new one. Without that, merged glass was empty on every frame its views moved.
+
+Glass merged by a `LiquidGlassContainer` is one mirror for the whole shape, masked to its outline: the merged layer is drawn before the first view of the shape, so the mirror finds what is behind that view, and the shape's shadow and rim light come after it and are not copied. Measured on 29 December 2026 in Safari 27.3 on an iPhone 17e simulator, with other work running on the Mac, six 600 ms slides of three views together and apart:
+
+| Views | Frames over 20 ms | Median frame |
+| --- | --- | --- |
+| Three 52 pt circles that never merge (`spacing` 0) | 1 of 219 | 17 ms |
+| Three 52 pt circles, clear | 6 of 219 | 17 ms |
+| Three 52 pt circles, regular | 7 of 220 | 17 ms |
+| Three chips of 110 by 44 pt | 8 of 216 | 17 ms |
+| Two cards of 160 by 200 pt | 15 of 213 | 17 ms |
+
+When a shape forms or falls apart its mirror is new, and for about two frames the glass is blurred but not bent. In headless Firefox 162 the same slides ran at a median of 8.3 ms a frame.
 
 ## Running the browsers on this Mac
 
