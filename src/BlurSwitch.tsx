@@ -62,7 +62,7 @@ export interface BlurSwitchProps extends ViewProps {
    *
    * Note: On Android, you only need to set the `true` (base) color.
    * QmBlurView will automatically calculate the on/off state colors.
-   * The `false` color is only used on iOS.
+   * The `false` color is only used on iOS and web.
    *
    * @default { false: '#E5E5EA', true: '#34C759' }
    */
@@ -91,12 +91,12 @@ export interface BlurSwitchProps extends ViewProps {
  *
  * @deprecated 8.0 removes BlurSwitch. Use React Native's Switch, which iOS and web already render.
  *
- * On iOS, this uses the native Switch component.
+ * On iOS and web, this uses React Native's Switch component.
  * On Android, this uses QmBlurView's BlurSwitchButtonView for blur effects.
  *
  * Note: On Android, you only need to set the base color (`trackColor.true`),
  * and QmBlurView will automatically calculate the colors for on/off states.
- * The `thumbColor` and `trackColor.false` props are only supported on iOS.
+ * The `thumbColor` and `trackColor.false` props are only supported on iOS and web.
  *
  * @example
  * ```tsx
