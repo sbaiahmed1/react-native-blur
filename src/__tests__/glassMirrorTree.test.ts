@@ -22,6 +22,7 @@ import {
   reconcile,
   sanitize,
   syncAttribute,
+  syncControl,
 } from '../glassMirrorTree.web';
 import type { Box, CloneJob, MirrorWrite } from '../glassMirrorTree.web';
 
@@ -313,6 +314,26 @@ describe('form controls and secrets', () => {
     copy.setAttribute('value', 'hunter2');
     expect(syncAttribute(source, copy, 'value')).toBe(false);
     expect(copy.getAttribute('value')).toBeNull();
+  });
+
+  it('leaves the copy of a file input without the file that was chosen', () => {
+    const source = control('INPUT', { type: 'file' });
+    source.value = 'C:\\fakepath\\photo.png';
+    const copy = control('INPUT', { type: 'file' });
+    // A browser throws at a file name that script sets.
+    Object.defineProperty(copy, 'value', {
+      get: () => '',
+      set: () => {
+        throw new Error('InvalidStateError');
+      },
+    });
+    expect(() => syncControl(source, copy)).not.toThrow();
+    // Any other field still takes what was typed.
+    const typed = control('INPUT', { type: 'text' });
+    typed.value = 'hello';
+    const typedCopy = control('INPUT', { type: 'text' });
+    syncControl(typed, typedCopy);
+    expect(typedCopy.value).toBe('hello');
   });
 
   it('blanks the copy of a field that turns into a password field', () => {

@@ -564,7 +564,16 @@ function copyControlState(source: MirrorElement, copy: MirrorElement): void {
     to.value = '';
     return;
   }
-  if (typeof from.value === 'string' && to.value !== from.value) {
+  // A file input takes a value from the user alone: one set from script
+  // throws. Its copy shows no file name, and nothing is behind that.
+  const picksFiles =
+    tag === 'INPUT' &&
+    (source.getAttribute('type') ?? '').toLowerCase() === 'file';
+  if (
+    !picksFiles &&
+    typeof from.value === 'string' &&
+    to.value !== from.value
+  ) {
     to.value = from.value;
   }
   if (typeof from.checked === 'boolean' && to.checked !== from.checked) {
