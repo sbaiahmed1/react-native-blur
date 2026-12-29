@@ -2,7 +2,7 @@ import React, { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { ViewStyle } from 'react-native';
 import { FALLBACK_BLUR_AMOUNT } from './colorUtils';
-import { mirrorShrink, mountMirror } from './glassMirror.web';
+import { mirrorBlur, mirrorShrink, mountMirror } from './glassMirror.web';
 import type { MirrorHandle, MirrorState } from './glassMirror.web';
 import {
   MIRROR_SOLID_FILTER,
@@ -89,9 +89,22 @@ function useScaledFilter(
       setScaled(null);
       return undefined;
     }
-    const filter = acquireScaledFilter(filterId, shrink);
+    let filter = acquireScaledFilter(filterId, shrink);
     setScaled(filter ? filter.id : null);
-    return () => filter?.release();
+    // The filter may be put in the page by an effect that runs after this
+    // one, such as a parent's. Look again on the next frames.
+    let tries = filter ? 0 : 20;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const retry = () => {
+      filter = acquireScaledFilter(filterId, shrink);
+      if (filter) setScaled(filter.id);
+      else if (--tries > 0) timer = setTimeout(retry, 50);
+    };
+    if (tries) timer = setTimeout(retry, 0);
+    return () => {
+      clearTimeout(timer);
+      filter?.release();
+    };
   }, [filterId, shrink]);
   return shrink === 1 ? filterId : scaled;
 }
@@ -175,11 +188,13 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
 
   const hostStyle = useMemo(() => {
     const lens = lensId ? `url(#${lensId}) ` : '';
-    const sigma = Number((look.blur / shrink).toFixed(3));
+    const sigma = Number(mirrorBlur(look.blur, shrink).toFixed(3));
     // The blur fades the edge of the copy, and the next filter makes it solid
-    // again. The parent's outline then clips what the two grew past it.
-    const soft =
-      sigma > 0 ? `blur(${sigma}px) url(#${MIRROR_SOLID_FILTER}) ` : '';
+    // again. The parent's outline then clips what the two grew past it. With
+    // no lens before it the edge stays soft: Safari draws an SVG filter that
+    // follows a leading blur a few pixels off.
+    const solid = lensId ? ` url(#${MIRROR_SOLID_FILTER})` : '';
+    const soft = sigma > 0 ? `blur(${sigma}px)${solid} ` : '';
     const layer: MirrorStyle = {
       filter: `${lens}${soft}saturate(${look.saturation})`,
       visibility: live ? 'visible' : 'hidden',
