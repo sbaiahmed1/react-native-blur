@@ -1,4 +1,5 @@
 import { Stack, useIsFocused, useLocalSearchParams } from 'expo-router';
+import { useSyncExternalStore } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -36,6 +37,20 @@ function readScene(
   }
 }
 
+const subscribeToNothing = () => () => {};
+
+/**
+ * False in the web export's HTML and while it hydrates, true from then on and
+ * always on iOS and Android. The export is written without a query, so a
+ * scene read from the query must not be in the first render.
+ */
+const useHydrated = (): boolean =>
+  useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false
+  );
+
 /**
  * One calibration scene for the web glass harness in scripts/web-glass:
  * `exampleapp://calibrate?scene=<id>` draws a scene of scenes.dev.json and
@@ -53,12 +68,13 @@ export default function CalibrateScreen() {
   const scene = first(params.scene);
   const encoded = first(params.spec);
   const code = parseCode(first(params.code));
+  const hydrated = useHydrated();
   const spec = readScene(scene, encoded);
   const insets = useSafeAreaInsets();
   // A link to another scene may push a second screen. Only the one in front
   // draws, so glass never piles up under it.
   const focused = useIsFocused();
-  const scheme = typeof spec === 'string' ? 'light' : spec.scheme;
+  const scheme = hydrated && typeof spec !== 'string' ? spec.scheme : 'light';
   useNativeColorScheme(scheme);
 
   return (
@@ -74,7 +90,7 @@ export default function CalibrateScreen() {
           }}
         />
         <View style={[styles.place, { top: Math.ceil(insets.top) }]}>
-          {!focused ? null : typeof spec === 'string' ? (
+          {!focused || !hydrated ? null : typeof spec === 'string' ? (
             <Text style={styles.problem}>{spec}</Text>
           ) : (
             <CalibrateFrame
