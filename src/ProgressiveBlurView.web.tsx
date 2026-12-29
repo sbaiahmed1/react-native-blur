@@ -18,6 +18,11 @@ import type { WebBlurStyle } from './webBlurUtils';
 
 export type { ProgressiveBlurViewProps } from './ProgressiveBlurView';
 
+/** The step in px by which the view follows its own size: far less than a change of size changes its layers. */
+const SIZE_STEP = 8;
+
+const NO_SIZE = { width: 0, height: 0 };
+
 /** Ref to the root view of the web progressive blur view. */
 export type ProgressiveBlurViewRef = React.ComponentRef<typeof View>;
 
@@ -66,17 +71,26 @@ const ProgressiveBlurViewComponent = forwardRef<
     const canUseBackdropFilter = useBackdropFilterSupport();
     const radii = useCornerRadii(style);
 
-    // The length of the view along the fade in px, 0 until it is laid out.
-    const [length, setLength] = useState(0);
-    const horizontal = isHorizontalDirection(direction);
+    // The size of the view in px, 0 until it is laid out. It moves in steps of
+    // SIZE_STEP, so a view that is being resized works its layers out again
+    // every few px and not on every frame.
+    const [size, setSize] = useState(NO_SIZE);
     const handleLayout = useCallback(
       (event: LayoutChangeEvent) => {
-        const { width, height } = event.nativeEvent.layout;
-        setLength(Math.round(horizontal ? width : height));
+        const { layout } = event.nativeEvent;
+        const width = Math.round(layout.width / SIZE_STEP) * SIZE_STEP;
+        const height = Math.round(layout.height / SIZE_STEP) * SIZE_STEP;
+        setSize((before) =>
+          before.width === width && before.height === height
+            ? before
+            : { width, height }
+        );
         onLayout?.(event);
       },
-      [horizontal, onLayout]
+      [onLayout]
     );
+    // The fade runs along the width for the left and right directions.
+    const length = isHorizontalDirection(direction) ? size.width : size.height;
 
     const blurLayerStyles = useMemo(() => {
       if (!canUseBackdropFilter) return [];
