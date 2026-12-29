@@ -82,6 +82,9 @@ export function useGlassShape(
   return shape;
 }
 
+/** How long a filter outlives the render that stopped using it. */
+const FILTER_RELEASE_DELAY_MS = 250;
+
 /**
  * The id of the lens filter for `shape`, once it is in the page. Null while
  * there is no shape and where the page cannot draw one.
@@ -99,7 +102,11 @@ export function useLensFilter(
     }
     const handle = acquireLensFilter({ shape, optics, dispersion });
     setId(handle ? handle.id : null);
-    return () => handle?.release();
+    // The old filter stays in the page until the style that names the new one
+    // has been painted, so a resizing glass never shows a frame without a lens.
+    return () => {
+      if (handle) setTimeout(handle.release, FILTER_RELEASE_DELAY_MS);
+    };
   }, [shape, optics, dispersion]);
   return id;
 }
