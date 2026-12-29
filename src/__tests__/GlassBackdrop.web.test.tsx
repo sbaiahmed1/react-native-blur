@@ -72,22 +72,48 @@ describe('GlassBackdrop on the backdrop route', () => {
     expect(style.backdropFilter).toBe(`blur(10.6px) ${toneCss(REGULAR.tone)}`);
   });
 
-  it('reaches past the glass for the frost, and leaves the corners to what holds it', () => {
+  it('reaches past the glass for the frost, cut to the outline by its mask', () => {
     const pad = frostReach(REGULAR.frost);
-    const style = layer({ look: REGULAR, blur: 0.6, pad });
+    const style = layer({
+      look: REGULAR,
+      blur: 0.6,
+      pad,
+      mask: 'url("data:image/svg+xml,outline")',
+      maskBox: { left: pad, top: pad, width: 120, height: 44 },
+    });
     expect(style).toMatchObject({
       position: 'absolute',
       left: -pad,
       top: -pad,
       right: -pad,
       bottom: -pad,
+      backdropFilter: 'blur(0.6px) url(#rnblur-lens-a)',
+      maskImage: 'url("data:image/svg+xml,outline")',
+      maskSize: '120px 44px',
+      maskPosition: `${pad}px ${pad}px`,
+      maskRepeat: 'no-repeat',
     });
+    // A corner radius on the larger layer would be the wrong outline.
     expect(style.borderRadius).toBeUndefined();
   });
 
-  it('stays inside the glass while it has no filter for the reach', () => {
-    const style = layer({ look: REGULAR, blur: 0.6, pad: 33, filterId: null });
+  it('stays inside the glass without a mask for the reach', () => {
+    const style = layer({ look: REGULAR, blur: 0.6, pad: 33 });
     expect(style).toMatchObject({ left: 0, top: 0, right: 0, bottom: 0 });
     expect(style.borderRadius).toBe(24);
+  });
+
+  it('stays inside the glass while it has no filter for the reach', () => {
+    const style = layer({
+      look: REGULAR,
+      blur: 0.6,
+      pad: 33,
+      mask: 'url("data:image/svg+xml,outline")',
+      maskBox: { left: 33, top: 33, width: 120, height: 44 },
+      filterId: null,
+    });
+    expect(style).toMatchObject({ left: 0, top: 0, right: 0, bottom: 0 });
+    expect(style.borderRadius).toBe(24);
+    expect(style.maskImage).toBeUndefined();
   });
 });
