@@ -22,6 +22,7 @@ import type { DomCanvas, DomElement } from './glassDom.web';
 import { GlassGroup, paintImage } from './glassGroup.web';
 import type { LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
+import { standInBlur } from './glassTone';
 import { useGlassRoute } from './glassSupport.web';
 import type { GlassRoute } from './glassSupport.web';
 import type { GlassTint } from './glassTint.web';
@@ -143,6 +144,7 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
           route={route}
           look={cluster.look}
           blur={cluster.blur}
+          flatBlur={standInBlur(cluster.blur, cluster.look.frost)}
           scheme={scheme}
           filterId={cluster.filterId}
           radii={NO_RADII}

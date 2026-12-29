@@ -24,6 +24,12 @@ export interface GlassBackdropProps {
   /** The blur of this piece of glass, a Gaussian sigma in px (`blurFor`). */
   blur: number;
   /**
+   * The one blur that stands in for `blur` and the frost together, where the
+   * lens filter does not draw the frost: on the `mirror` route, and on the
+   * `backdrop` route until the filter is in the page (`standInBlur`).
+   */
+  flatBlur: number;
+  /**
    * On the `backdrop` route, how far in px the layer reaches past the glass
    * on every side, so that the frost takes in what lies around the glass. The
    * lens filter is made for the same reach, and what holds the layer clips it
@@ -80,7 +86,7 @@ const maskStyle = (mask: string, box: GlassMaskBox | undefined): MaskStyle => {
   };
 };
 
-type LayerProps = Omit<GlassBackdropProps, 'route'>;
+type LayerProps = Omit<GlassBackdropProps, 'route' | 'blur' | 'pad'>;
 
 /** The web-only CSS of the mirror's layers. */
 type MirrorStyle = WebBlurStyle & { visibility?: string };
@@ -152,7 +158,9 @@ function useScaledFilter(
  */
 const MirrorBackdrop = memo(function MirrorBackdrop({
   look,
-  blur,
+  // The copy is blurred once: the frost would be a second, larger blur that
+  // WebKit draws on the CPU at the full size of the glass.
+  flatBlur: blur,
   scheme,
   filterId,
   radii,
@@ -273,6 +281,7 @@ export const GlassBackdrop = memo(function GlassBackdrop({
   route,
   look,
   blur,
+  flatBlur,
   pad = 0,
   scheme,
   filterId,
@@ -288,10 +297,9 @@ export const GlassBackdrop = memo(function GlassBackdrop({
       // bent, and Chromium blurs it evenly up to the outline. A blur after
       // the lens would thin out there. Before the filter is in the page the
       // glass is flat, never unblurred, with its colour from CSS.
-      const soft = `blur(${blur}px)`;
       const filter = filterId
-        ? `${soft} url(#${filterId})`
-        : `${soft} ${toneCss(look.tone)}`;
+        ? `blur(${blur}px) url(#${filterId})`
+        : `blur(${flatBlur}px) ${toneCss(look.tone)}`;
       layer = { backdropFilter: filter, WebkitBackdropFilter: filter };
     } else {
       layer = blurLayerStyle(
@@ -316,6 +324,7 @@ export const GlassBackdrop = memo(function GlassBackdrop({
     route,
     look,
     blur,
+    flatBlur,
     pad,
     scheme,
     filterId,
@@ -328,7 +337,7 @@ export const GlassBackdrop = memo(function GlassBackdrop({
     return (
       <MirrorBackdrop
         look={look}
-        blur={blur}
+        flatBlur={flatBlur}
         scheme={scheme}
         filterId={filterId}
         radii={radii}

@@ -5,7 +5,7 @@ import { getFallbackOverlayColor } from './colorUtils';
 import { GlassBackdrop } from './GlassBackdrop.web';
 import { useGlassGroupPiece } from './glassGroupLayers.web';
 import { GLASS_LOOKS } from './glassLook';
-import { blurFor, frostReach } from './glassTone';
+import { blurFor, frostReach, standInBlur } from './glassTone';
 import { useGlassRoute } from './glassSupport.web';
 import { readTint } from './glassTint.web';
 import { useGlassPress, useGlassShape, useLensFilter } from './glassView.web';
@@ -85,14 +85,21 @@ const LiquidGlassViewComponent = forwardRef<
       () => (lens ? readTint(glassTintColor, glassOpacity, tintRule) : null),
       [lens, glassTintColor, glassOpacity, tintRule]
     );
-    // Where the lens filters the real backdrop, the layer reaches past the
-    // glass for the frost. A copy of the backdrop ends at the outline.
-    const pad = route === 'backdrop' ? frostReach(look.frost) : 0;
+    // Where the lens filters the real backdrop, it also draws the frost, on
+    // a layer that reaches past the glass for it. A copy of the backdrop ends
+    // at the outline and is blurred once.
+    const frosted = route === 'backdrop';
+    const pad = frosted ? frostReach(look.frost) : 0;
     const filterId = useLensFilter(
       lens ? shape : null,
       look,
       tint ? tint.affine : null,
-      pad
+      pad,
+      frosted
+    );
+    const blur = blurFor(
+      look.blur,
+      shape ? Math.min(shape.width, shape.height) : 0
     );
     const pressed = useGlassPress(hostRef, lens && isInteractive);
     // Inside a LiquidGlassContainer, glass that merges with its neighbours is
@@ -161,10 +168,8 @@ const LiquidGlassViewComponent = forwardRef<
           <GlassBackdrop
             route={route}
             look={look}
-            blur={blurFor(
-              look.blur,
-              shape ? Math.min(shape.width, shape.height) : 0
-            )}
+            blur={blur}
+            flatBlur={standInBlur(blur, look.frost)}
             pad={pad}
             scheme={scheme}
             filterId={filterId}
