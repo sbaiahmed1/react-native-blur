@@ -12,7 +12,7 @@ import {
   LiquidGlassView,
 } from '@sbaiahmed1/react-native-blur';
 
-import { NATIVE_GLASS_CONTAINER } from '@/ui/glass-support';
+import { mergingBadge, mergingNote, useGlassAnswer } from '@/ui/glass-support';
 import { cell, Group } from '@/ui/group';
 import { Section } from '@/ui/screen';
 import { Segmented } from '@/ui/segmented';
@@ -99,6 +99,7 @@ type Layout = 'apart' | 'together';
 /** LiquidGlassContainer in the Glass tab: map buttons that merge when they meet. */
 export function MergingSection() {
   const t = useTheme();
+  const glass = useGlassAnswer();
   const progress = useSharedValue(0);
   const [layout, setLayout] = useState<Layout>('apart');
   const choose = (next: Layout) => {
@@ -106,7 +107,7 @@ export function MergingSection() {
     progress.set(withTiming(next === 'together' ? 1 : 0, { duration: 600 }));
   };
   return (
-    <Section title="LiquidGlassContainer" badge="iOS 26">
+    <Section title="LiquidGlassContainer" badge={mergingBadge()}>
       <View style={styles.stage}>
         <MapLayer zoom={1.25} />
         <View style={styles.dock}>
@@ -122,9 +123,7 @@ export function MergingSection() {
         />
         <View style={cell.column}>
           <Text style={[t.font.footnote, { color: t.colors.textMuted }]}>
-            {NATIVE_GLASS_CONTAINER
-              ? `Glass views closer than ${MERGE_SPACING} points blend into one shape.`
-              : 'Merging needs iOS 26. Here each button draws its own glass.'}
+            {mergingNote(glass, MERGE_SPACING)}
           </Text>
         </View>
       </Group>

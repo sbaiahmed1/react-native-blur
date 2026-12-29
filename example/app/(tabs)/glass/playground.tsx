@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import { LiquidGlassView, type GlassType } from '@sbaiahmed1/react-native-blur';
 
-import { glassNotice, NATIVE_GLASS } from '@/ui/glass-support';
+import { glassNotice, useGlassAnswer } from '@/ui/glass-support';
 import { Toggle } from '@/ui/group';
 import { Playground } from '@/ui/playground';
 import { Segmented } from '@/ui/segmented';
@@ -38,7 +38,7 @@ export default function GlassPlayground() {
       ? tag.replace(/ \/>$/, ` style={{ borderRadius: ${radius} }} />`)
       : tag;
 
-  const notice = glassNotice(NATIVE_GLASS, reduced);
+  const notice = glassNotice(useGlassAnswer(), reduced);
 
   return (
     <Playground

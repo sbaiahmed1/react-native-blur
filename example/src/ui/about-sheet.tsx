@@ -12,6 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SymbolView } from 'expo-symbols';
 
 import { version } from '../../../package.json';
+import { mergingBadge } from './glass-support';
 import { Group, cell } from './group';
 import { PlatformBadge } from './platform-badge';
 import { useTheme } from './theme';
@@ -34,13 +35,19 @@ const COMPONENTS = [
   },
   {
     name: 'LiquidGlassView',
-    text: 'Liquid glass, with a blur fallback on older systems.',
-    badge: 'iOS 26 and Android 13',
+    text:
+      Platform.OS === 'web'
+        ? 'Liquid glass, with a blur fallback on older systems and browsers.'
+        : 'Liquid glass, with a blur fallback on older systems.',
+    badge:
+      Platform.OS === 'web'
+        ? 'iOS 26, Android 13 and web'
+        : 'iOS 26 and Android 13',
   },
   {
     name: 'LiquidGlassContainer',
     text: 'Glass shapes that merge when close.',
-    badge: 'iOS 26',
+    badge: mergingBadge(),
   },
 ] as const;
 
