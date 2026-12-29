@@ -541,13 +541,78 @@ describe('GlassGroup', () => {
     b.element.rect = { ...b.element.rect, left: 306 };
     frame();
     const moving = group.clusterOf(a.token)!;
-    expect(moving.light.width).toBe(moving.lit.width);
+    // Softer while it changes: three image pixels for 4 px.
+    expect(moving.light.width).toBe(Math.round(moving.lit.width * 0.75));
 
     frame(3);
     const stopped = group.clusterOf(a.token)!;
     expect(stopped).not.toBe(moving);
     expect(stopped.layer).toEqual(moving.layer);
     expect(stopped.light.width).toBe(stopped.lit.width * 2);
+  });
+
+  it('keeps a changing shape of any size within its budget', async () => {
+    container.rect = { left: 0, top: 0, width: 2000, height: 900 };
+    const { group } = mount(24);
+    const a = piece(0, 900);
+    const b = piece(912, 900);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    // At rest an image has at least one pixel per px.
+    const rest = group.clusterOf(a.token)!;
+    expect(rest.light.width).toBe(rest.lit.width);
+
+    b.element.rect = { ...b.element.rect, left: 908 };
+    frame();
+    const moving = group.clusterOf(a.token)!;
+    expect(moving).not.toBe(rest);
+    // 1.6 million px of glass, drawn with about a tenth of that.
+    expect(moving.light.width * moving.light.height).toBeLessThan(160_000);
+    expect(moving.shadow.width * moving.shadow.height).toBeLessThan(70_000);
+    // Its boxes are still whole px.
+    for (const box of [moving.layer, moving.lit, moving.around]) {
+      expect(Number.isInteger(box.x) && Number.isInteger(box.width)).toBe(true);
+    }
+    expect(moving.light.width).toBe(Math.round(moving.lit.width * 0.25));
+
+    frame(3);
+    const stopped = group.clusterOf(a.token)!;
+    expect(stopped.light.width).toBe(stopped.lit.width);
+  });
+
+  it('draws less often when drawing in a hurry keeps taking too long', async () => {
+    let clock = 1000;
+    const time = jest.spyOn(performance, 'now').mockImplementation(() => clock);
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    // From now on every look at the first piece takes 20 ms.
+    const rect = a.element.rect;
+    a.element.getBoundingClientRect = () => {
+      clock += 20;
+      return rect;
+    };
+    const widthAfterMoveTo = (left: number) => {
+      b.element.rect = { ...b.element.rect, left };
+      clock += 1;
+      frame();
+      return group.clusterOf(a.token)!.layer.width;
+    };
+    // A slow drawing or two is let pass: the glass stays with its views.
+    expect(widthAfterMoveTo(59)).toBe(111);
+    expect(widthAfterMoveTo(58)).toBe(110);
+    expect(widthAfterMoveTo(57)).toBe(109);
+    // After three in a row the group waits, and stays awake.
+    expect(widthAfterMoveTo(56)).toBe(109);
+    expect(frames).toHaveLength(1);
+    // As long again as the drawing took, and it draws where they are now.
+    clock += 60;
+    expect(widthAfterMoveTo(55)).toBe(107);
+    time.mockRestore();
   });
 
   it('drops every shape and filter when the container goes', async () => {

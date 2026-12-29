@@ -57,9 +57,9 @@ Glass merged by a `LiquidGlassContainer` is one mirror for the whole shape, mask
 | Three chips of 110 by 44 pt | 8 of 216 | 17 ms |
 | Two cards of 160 by 200 pt | 15 of 213 | 17 ms |
 
-The shape's shadow is cut out along the glass in pixels, on the canvas that holds the rim light, and the coarser shadow canvas around it is clipped to outside the box of the glass with a `clip-path`. A mask with the outline taken out of it (`mask-composite: exclude` over a full layer) would be simpler, but Safari drew the full layer at the size of the outline's box on a canvas added after the page had loaded, which left the shadow as a dark rectangle.
+The shape's shadow is cut out along the glass in pixels, on the canvas that holds the rim light. The rest of it is a coarser canvas under that one, empty where the first one draws. A mask with the outline taken out of it (`mask-composite: exclude` over a full layer) would be simpler, but Safari drew the full layer at the size of the outline's box on a canvas added after the page had loaded, which left the shadow as a dark rectangle.
 
-When a shape forms or falls apart its mirror is new, and for about two frames the glass is blurred but not bent. In headless Firefox 162 the same slides ran at a median of 8.3 ms a frame.
+A container with a `spacing` draws every view through its group, so a shape that forms keeps the mirror of its first view. When a shape falls apart, each view that leaves it gets layers of its own with a new mirror, and for one frame its glass is not bent. Four slides in Safari 27.3 and in Firefox 162 showed that frame twice, once at each parting, in 317 and 632 painted frames. To remove it, the mirror would have to tell the group when it is live, and the group would keep the old shape drawn until then. In headless Firefox 162 the same slides ran at a median of 8.3 ms a frame.
 
 ## Running the browsers on this Mac
 
@@ -244,9 +244,54 @@ What iOS does and the rule reproduces:
 - Two views closer than about 0.7 of `spacing` are pulled to a point toward each other before they join.
 - The bridge between them has the height a round fillet leaves, not the wider one of a smooth minimum.
 
-Only circles of one size were measured. Other shapes, and more than two views meeting at one place, follow the same rule unchecked.
+Only circles of one size were measured against iOS. For other shapes, and for three views or more that close in a gap, the tests check the outline against a search for discs that fit (`wrongCells` in `src/__tests__/glassUnion.test.ts`), which says the rule is applied right and not that iOS applies the same rule.
+
+### What draws a view in a container
+
+While a container has a `spacing`, its group draws the glass of every view in it, alone or merged (`src/glassGroup.web.ts`). The views draw only their content. A view that drew itself until it came within reach of another, and was drawn by the group from then on, changed its look at that moment: the two ways of drawing differ by more than the eye forgives on text, mostly because of the blur described below. With `spacing` 0 nothing can merge, the views draw themselves and the group does nothing.
+
+Measured in Chrome 159 at 2 device px per px on 29 December 2026, three 52 px views over text, as the mean absolute change of red, green and blue summed, in a box of 260 by 80 px around them:
+
+| | Before | Now |
+| --- | --- | --- |
+| The same views at the same place, as three shapes and as one (`clear`) | 3.7 | 0.8 |
+| The same (`regular`) | 8.2 | 0.7 |
+| The same on a plain backdrop (`clear`) | 2.2 | 0.3 |
+| A frame of a slide against the picture at rest at the same place, with the group's frame loop ahead of the page's | 5 to 14 | 0 |
+| Frames painted in 3 s at rest | 0 | 0 |
+| Frame callbacks and boxes measured in 3 s at rest | 12 and 48 | 0 and 0 |
+
+For scale, one step of a 600 ms slide changes the same box by 5 to 9. What is left at the switch is the lens map of a view that sits half a px off the 1 px grid of the shape it joins.
+
+The glass of a view inside a container with a `spacing` is not the picture the same view draws outside one: 3.9 (`clear`), 8.8 (`regular`) and 2.6 (plain backdrop) on the same measure. That shows when `spacing` goes from 0 to more.
+
+A view is put on whole device pixels of the space its layers are laid out in, as the browser puts a box. So is a view that draws itself: stepped by a tenth of a px, both stay put and then jump by one device pixel.
+
+### What wakes a group
+
+A group measures its views on every frame while something moves, and stops after 30 frames without a change. It is woken by a write to the page under the container (which it follows in the same frame), a change of size of the container, a view or what a view is in, a CSS transition or animation, an image that loads, a scroll and a resize of the window. While an animation runs on a view or on what holds one, it stays awake. Nothing runs on a timer.
+
+What moves the views without any of these is seen at the next one: a style rule that starts to match above the container and shifts the views against each other without resizing anything.
+
+Views that are `position: fixed` get fixed layers, so the page scrolls under glass and views alike. A scroll of 720 px by wheel moved the glass 420 px away from two fixed views before, and 0 px now.
+
+### A shape that keeps changing
+
+A shape that only moves is not drawn again: its images and its filter are kept and put somewhere else. A shape whose views move against each other is drawn anew on every frame, within limits: 80,000 cells for the lens and 128,000 image pixels for the outline and the light, whatever its size. Up to those it is drawn as at rest. Past them the lens is coarser and the edge softer until the views rest for three frames, and then it is drawn once in full. If three drawings in a row take more than 12 ms each, the group waits as long as the last one took before the next, and the glass follows its views that much late.
+
+The maths of one drawing, in Node 26 on an Apple M6, without the PNG of the mask and without the page:
+
+| Layout | Before | Now |
+| --- | --- | --- |
+| Three 52 px buttons | 3.7 ms | about 4 ms |
+| Two panels of 714 by 900 px | 51 ms | 5 ms |
+| 30 chips in 5 rows | 56 ms | 18 ms |
+| 50 list rows | 107 ms | 8 ms |
+| 100 chips in 10 rows | 162 ms | 32 ms |
+
+So two screen-sized panels that slide against each other have an edge about 4 px soft while they do, and a grid of dozens of chips that keeps changing is drawn on every second or third frame.
 
 ## A blur after the lens filter thins out at the edge
 
-In Chromium, `backdrop-filter: url(#lens) blur(10px)` blurs the lens filter's result with nothing around it, so the blur fades to the sharp backdrop over about 2.5 standard deviations from the edge of the element. `blur(10px)` alone, and `blur(10px) url(#lens)`, blur evenly up to the edge. A 52 px view of `regular` glass (10 px) shows the lines behind it almost sharp for that reason. The merged layer of a container is wider than its outline by that distance and masked, so merged glass is blurred evenly, and looks more frosted than the same views do apart.
+In Chromium, `backdrop-filter: url(#lens) blur(10px)` blurs the lens filter's result with nothing around it, so the blur fades to the sharp backdrop over about 2.5 standard deviations from the edge of the element. `blur(10px)` alone, and `blur(10px) url(#lens)`, blur evenly up to the edge. A 52 px view of `regular` glass (10 px) shows the lines behind it almost sharp for that reason. The layer a container's group draws is wider than its outline by that distance and masked, so glass in a container with a `spacing` is blurred evenly, alone or merged, and looks more frosted than the same view does on its own.
 
