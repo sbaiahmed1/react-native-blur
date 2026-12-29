@@ -297,13 +297,61 @@ export interface LensFilterHandle {
   release(): void;
 }
 
+/** A transparent PNG of one pixel. */
+const PIXEL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4AWMAAQAABQABNtCI3QAAAABJRU5ErkJggg==';
+
+let dataImages: boolean | null = null;
+let askedForDataImages = false;
+const dataImageAnswers = new Set<(allowed: boolean) => void>();
+
+/**
+ * Asks the page, once, whether it lets a `data:` image load. The lens map and
+ * the outline of merged glass are such images, and a Content-Security-Policy
+ * whose `img-src` leaves `data:` out refuses them, which would leave the
+ * glass unbent or masked away. `answer` is called when the page has answered,
+ * and at once if it already has. Until then the glass goes ahead as if the
+ * answer were yes. Returns what withdraws the question.
+ */
+export function askForDataImages(
+  answer: (allowed: boolean) => void
+): () => void {
+  if (dataImages !== null) {
+    answer(dataImages);
+    return () => {};
+  }
+  dataImageAnswers.add(answer);
+  const document = dom.document;
+  if (!askedForDataImages && document) {
+    askedForDataImages = true;
+    const settle = (allowed: boolean) => {
+      dataImages = allowed;
+      const answers = [...dataImageAnswers];
+      dataImageAnswers.clear();
+      for (const each of answers) each(allowed);
+    };
+    const probe = document.createElement('img');
+    probe.onload = () => settle(true);
+    probe.onerror = () => settle(false);
+    probe.src = PIXEL;
+  }
+  return () => {
+    dataImageAnswers.delete(answer);
+  };
+}
+
+/** What the page answered about `data:` images, null until it has. */
+export function dataImagesAllowed(): boolean | null {
+  return dataImages;
+}
+
 /**
  * Adds a lens filter that reads the displacement map `draw` returns, or reuses
  * the one already in the page under `key`. `scale` is the map's
  * feDisplacementMap scale (`LensMap.scale`). Any outline can be a lens this
  * way, such as several pieces of glass merged into one. `color` is what the
  * filter does to the colours after the lens. Returns null where the page
- * cannot hold the filter (no document, no canvas).
+ * cannot hold the filter (no document, no canvas) or refuses `data:` images.
  *
  * A filter is never changed once it is in the page: other values make another
  * filter with another id, which is what the copies of the mirror route rely on.
@@ -317,6 +365,8 @@ export function acquireMapFilter(
 ): LensFilterHandle | null {
   const filterKey = `${key}_${dispersion}_${colorKey(color)}`;
   const id = `rnblur-lens-${filterKey.replace(/[^\w-]/g, 'p')}`;
+  // A map the page refuses to load would bend nothing and shift everything.
+  if (dataImages === false) return null;
   let entry = filters.get(filterKey);
   if (!entry || !entry.element.parentNode) {
     const parent = filterHost();

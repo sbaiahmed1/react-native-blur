@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
 import { dom } from './glassDom.web';
 import type { DomElement, DomPointerEvent } from './glassDom.web';
-import { acquireLensFilter } from './glassFilter.web';
+import { acquireLensFilter, askForDataImages } from './glassFilter.web';
 import type { LensRadii, LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
 import { toneFor } from './glassTone';
@@ -146,6 +146,16 @@ export function useLensFilter(
 ): string | null {
   const [id, setId] = useState<string | null>(null);
   const [rested, setRested] = useState(shape);
+  // A page that refuses `data:` images cannot load the lens map, so its glass
+  // stays flat: blurred and toned, not bent.
+  const [refused, setRefused] = useState(false);
+  useEffect(
+    () =>
+      askForDataImages((allowed) => {
+        if (!allowed) setRefused(true);
+      }),
+    []
+  );
   useEffect(() => {
     if (shape === rested) return undefined;
     const held =
@@ -177,7 +187,7 @@ export function useLensFilter(
     [look.tone, look.thinTone, side]
   );
   useEffect(() => {
-    if (!made) {
+    if (!made || refused) {
       setId(null);
       return undefined;
     }
@@ -196,7 +206,7 @@ export function useLensFilter(
     return () => {
       if (handle) setTimeout(handle.release, FILTER_RELEASE_DELAY_MS);
     };
-  }, [made, optics, dispersion, pad, frost, tone, tint]);
+  }, [made, refused, optics, dispersion, pad, frost, tone, tint]);
   return id;
 }
 

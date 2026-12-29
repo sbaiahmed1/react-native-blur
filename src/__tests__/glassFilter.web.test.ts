@@ -102,6 +102,78 @@ describe('lens filters', () => {
     expect(filter.acquireLensFilter(spec)).toBeNull();
   });
 
+  describe('where the page may refuse data images', () => {
+    /** The one-pixel image the registry asks the page to load. */
+    const probes = (): Array<
+      FakeElement & { onload?: () => void; onerror?: () => void; src?: string }
+    > => made.filter((element) => element.tagName === 'img');
+    let made: FakeElement[];
+
+    beforeEach(() => {
+      made = [];
+      const document = globals.document as {
+        createElement: (name: string) => FakeElement;
+      };
+      const create = document.createElement;
+      document.createElement = (name: string) => {
+        const element = create(name);
+        made.push(element);
+        return element;
+      };
+    });
+
+    it('asks once, with a data image, and tells everyone who asked', () => {
+      const first = jest.fn();
+      const second = jest.fn();
+      filter.askForDataImages(first);
+      filter.askForDataImages(second);
+      expect(probes()).toHaveLength(1);
+      expect(probes()[0]!.src).toMatch(/^data:image\/png;base64,/);
+      expect(filter.dataImagesAllowed()).toBeNull();
+      probes()[0]!.onload!();
+      expect(first).toHaveBeenCalledWith(true);
+      expect(second).toHaveBeenCalledWith(true);
+      expect(filter.dataImagesAllowed()).toBe(true);
+      // The answer is kept: a later question gets it at once, with no image.
+      const late = jest.fn();
+      filter.askForDataImages(late);
+      expect(late).toHaveBeenCalledWith(true);
+      expect(probes()).toHaveLength(1);
+    });
+
+    it('holds no filter once the page has refused', () => {
+      const before = filter.acquireLensFilter(spec);
+      expect(before).not.toBeNull();
+      const answer = jest.fn();
+      filter.askForDataImages(answer);
+      probes()[0]!.onerror!();
+      expect(answer).toHaveBeenCalledWith(false);
+      expect(filter.dataImagesAllowed()).toBe(false);
+      expect(
+        filter.acquireLensFilter({
+          ...spec,
+          shape: { ...spec.shape, width: 77 },
+        })
+      ).toBeNull();
+    });
+
+    it('does not tell someone who withdrew the question', () => {
+      const answer = jest.fn();
+      const withdraw = filter.askForDataImages(answer);
+      withdraw();
+      probes()[0]!.onload!();
+      expect(answer).not.toHaveBeenCalled();
+    });
+
+    it('waits for a page before it asks', () => {
+      delete globals.document;
+      const answer = jest.fn();
+      filter.askForDataImages(answer);
+      expect(probes()).toHaveLength(0);
+      expect(answer).not.toHaveBeenCalled();
+    });
+  });
+
   it('puts one hidden svg in the page and the filter in it', () => {
     const handle = filter.acquireLensFilter(spec)!;
     expect(body.children).toHaveLength(1);

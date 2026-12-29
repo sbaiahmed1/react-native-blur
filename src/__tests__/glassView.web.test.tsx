@@ -6,8 +6,14 @@ import { useGlassShape, useLensFilter } from '../glassView.web';
 import type { GlassShape } from '../glassView.web';
 import type { LensShape } from '../glassLens';
 
+const mockDataImageAnswers: Array<(allowed: boolean) => void> = [];
+
 jest.mock('../glassFilter.web', () => ({
   acquireLensFilter: jest.fn(),
+  askForDataImages: jest.fn((answer: (allowed: boolean) => void) => {
+    mockDataImageAnswers.push(answer);
+    return () => {};
+  }),
 }));
 
 const acquire = acquireLensFilter as jest.MockedFunction<
@@ -123,6 +129,40 @@ describe('useLensFilter', () => {
 
   afterEach(() => {
     jest.useRealTimers();
+  });
+
+  it('draws no lens once the page refuses data images', () => {
+    const release = jest.fn();
+    acquire.mockImplementation(() => ({ id: 'lens', release }));
+    mockDataImageAnswers.length = 0;
+    act(() => {
+      TestRenderer.create(<Probe shape={sheet(300, 180)} />);
+    });
+    // Until the page has answered, the glass goes ahead with its lens.
+    expect(id).toBe('lens');
+    act(() => {
+      for (const answer of mockDataImageAnswers) answer(false);
+    });
+    expect(id).toBeNull();
+    // The filter it had is let go a moment later, as on any change.
+    act(() => {
+      jest.advanceTimersByTime(1000);
+    });
+    expect(release).toHaveBeenCalledTimes(1);
+    expect(acquire).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps its lens when the page allows data images', () => {
+    mockDataImageAnswers.length = 0;
+    act(() => {
+      TestRenderer.create(<Probe shape={sheet(300, 180)} />);
+    });
+    act(() => {
+      for (const answer of mockDataImageAnswers) answer(true);
+      jest.advanceTimersByTime(1000);
+    });
+    expect(id).toBe('lens-300x180-34');
+    expect(acquire).toHaveBeenCalledTimes(1);
   });
 
   it('makes the filter of a first shape at once', () => {
