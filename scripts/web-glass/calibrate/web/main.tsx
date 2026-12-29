@@ -59,7 +59,17 @@ if (lookParam) {
     const patch = JSON.parse(decodeBase64Url(lookParam)) as unknown;
     if (!isPlain(patch)) throw new Error('?look= is not an object');
     if (!looks) throw new Error('this source tree exports no GLASS_LOOKS from src/glassLook.ts');
-    for (const [type, value] of Object.entries(patch)) looks[type] = merged(looks[type], value);
+    for (const [type, value] of Object.entries(patch)) {
+      // A patch must have the shape of the looks it is laid over: one that
+      // names a value at the wrong depth would be taken and change nothing.
+      const known = looks[type];
+      if (!isPlain(known)) throw new Error(`GLASS_LOOKS has no glass type ${type}`);
+      if (!isPlain(value)) throw new Error(`?look=: ${type} is not an object`);
+      for (const key of Object.keys(value)) {
+        if (!(key in known)) throw new Error(`?look=: GLASS_LOOKS.${type} has no ${key} (it has ${Object.keys(known).join(', ')})`);
+      }
+      looks[type] = merged(known, value);
+    }
     appliedLook = patch;
   } catch (error) {
     problem = `look: ${error instanceof Error ? error.message : String(error)}`;
