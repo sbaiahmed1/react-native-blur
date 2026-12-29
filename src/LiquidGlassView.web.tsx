@@ -185,6 +185,7 @@ const LiquidGlassViewComponent = forwardRef<
             maskBox={outline?.box}
             scheme={scheme}
             filterId={filterId}
+            tint={tint}
             radii={radii}
           />
         )}

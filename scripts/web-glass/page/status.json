@@ -1,6 +1,6 @@
 {
   "updated": "29 December 2026, evening",
-  "stage": "fitted to iOS and holding on held-out scenes; docs are written; the frost of regular glass in Safari and Firefox is in progress",
+  "stage": "fitted to iOS and holding on held-out scenes in Chrome, Safari and Firefox; regular glass is frosted in all three; docs are written",
   "browsers": [
     "Chrome 159",
     "Safari 27.3 (iPhone simulator)",
@@ -67,7 +67,7 @@
         ],
         [
           "yes",
-          "The merged shape is drawn on the copy route. Checked on the simulator against Chrome. One frame at each parting is blurred but not bent."
+          "The merged shape is drawn on the copy route. Checked on the simulator against Chrome. A new glass copies its backdrop before its first paint; the parting itself was not counted again."
         ],
         [
           "yes",
@@ -84,11 +84,11 @@
         ],
         [
           "part",
-          "Same look, but regular glass has no frost on this route: it scores 2.6% where Chrome scores 1.6%."
+          "Same look as Chrome, now with the frost of regular glass: regular glass scores 1.30% here against 1.26% in Chrome. The press response is not fitted."
         ],
         [
           "part",
-          "Same as Safari."
+          "Same as Safari: regular glass 1.31%."
         ]
       ]
     },
@@ -136,7 +136,7 @@
     {
       "title": "Is the copy route acceptable in Safari and Firefox",
       "ask": "Say whether you accept its limits, or want a prop to turn it off per view.",
-      "why": "The glass keeps a hidden, inert copy of the content behind it. End-to-end tests that search by text will find that text twice. A blur view behind glass is not copied in Safari. Glass over 260,000 square px keeps its rim light and shadow but draws the 7.0.0 blur, and today loses its tint there, which is being fixed."
+      "why": "The glass keeps a hidden, inert copy of the content behind it. End-to-end tests that search by text will find that text twice. A blur view behind glass is not copied in Safari. Glass over 260,000 square px keeps its tint, rim light and shadow but draws the 7.0.0 blur with no bent rim."
     },
     {
       "title": "Two changes outside the glass itself",
@@ -162,7 +162,8 @@
   "notes": [
     "Done: LiquidGlassView is a lens in Chromium, Safari and Firefox. isLiquidGlassAvailable() returns true in all three, and false during server rendering.",
     "Done: the look is fitted to iOS. Every value of the lens, the blur, the tone, the frost, the rim light, the shadow and the tint comes from measurements of the iOS example app.",
-    "Checked on held-out scenes: the fit generalises. None of the four groups (clear or regular, light or dark) is clearly worse than on the dev scenes. Regular glass in the dark scheme is the highest, at 1.5% in Chrome and 2.2% in Safari.",
+    "Checked on held-out scenes: the fit generalises in all three browsers, and Chrome's captures are identical to the pixel from one scored commit to the next.",
+    "Done: regular glass is frosted in Safari and Firefox with the same filter and values as Chrome. Glass too large to copy keeps its tint. A new glass copies its backdrop before its first paint.",
     "Fixed, reported by you: the Drag me card in regular mode is now evenly frosted to its edge. Dragging it shows no lag, seam or flash in Chrome.",
     "Done: LiquidGlassContainer merges nearby glass in all three engines, with spacing fitted to iOS captures.",
     "Done: ProgressiveBlurView follows the iOS curve and no longer stops growing at blurAmount 48. It uses 3 to 7 layers by strength, where it always used 5.",
@@ -174,7 +175,6 @@
     "Fixed from the same review: merged shapes of three or more views no longer leave a slot open, glass in a Modal inside a container no longer throws, merged glass follows views that are fixed while the page scrolls, and a container at rest does no work at all.",
     "Known cost: a tint is part of the filter, so animating glassOpacity or the tint colour makes a new filter for each value.",
     "Not drawn: iOS lifts light regular glass by 3 to 5 levels as it grows, and lightens tints on dark regular glass.",
-    "In progress: the frost of regular glass in Safari and Firefox, the unbent frame at a parting there, and the tint lost on glass too large to copy.",
     "Not done: frame time on a real phone.",
     "Not measured: desktop Safari, older Safari and older Firefox. They are admitted by feature detection only."
   ],
@@ -190,19 +190,14 @@
       "how": "Chrome 159 after fitting. It was 4.9%, and the 7.0.0 blur scores 5.3%."
     },
     {
-      "what": "Fitted glass in Firefox and WebKit, dev scenes",
-      "value": "2.0%",
-      "how": "Playwright Firefox 162; Playwright WebKit reads 2.2%. Both were 7.2 to 7.4% before. Regular glass is 2.6 to 2.7% there because that route draws no frost. Playwright WebKit is not Safari."
-    },
-    {
       "what": "Held-out single glass views (28), per browser",
       "value": "1.2%",
-      "how": "Scored by a separate grader on scenes the working agents never see. Chrome 1.2% (95% interval 1.0 to 1.4), Safari on the simulator 1.7% (1.4 to 2.1), headless Firefox 1.6% (1.3 to 2.0). Before fitting they were 6.7%, 6.8% and 6.7%, and the 7.0.0 blur scores 8.5%."
+      "how": "Scored by a separate grader on scenes the working agents never see. Chrome 1.2% (95% interval 1.0 to 1.4), Safari on the simulator 1.5% (1.2 to 1.7), headless Firefox 1.3% (1.1 to 1.6). Before fitting they were 6.7%, 6.8% and 6.7%, and the 7.0.0 blur scores 8.5%. Regular glass is within 0.05 of Chrome in both; clear glass is 0.5 behind in Safari and 0.2 in Firefox."
     },
     {
       "what": "Held-out containers (7), per browser",
       "value": "1.3%",
-      "how": "Chrome 1.3%, Safari 1.8%, Firefox 1.7%; before fitting 5.4 to 5.5%, and 7.5% for the 7.0.0 blur. Clear glass merged in containers is furthest from iOS, and is 0.5 to 0.7 points worse here than on the dev scenes."
+      "how": "Chrome 1.3%, Safari 1.7%, Firefox 1.6%; before fitting 5.4 to 5.5%, and 7.5% for the 7.0.0 blur. Clear glass merged in containers is furthest from iOS: Safari is 0.7 and Firefox 0.6 behind Chrome there."
     },
     {
       "what": "Scroll frame time, three glass views",
@@ -232,7 +227,7 @@
     {
       "what": "Web bundle of an app that renders glass",
       "value": "21.3 KB",
-      "how": "Minified and gzipped, without React. An app that imports only BlurView pays 1.7 KB, less than the 3.8 KB every app paid in 7.0.0. The whole web entry is 35.9 KB."
+      "how": "Minified and gzipped, without React. With LiquidGlassContainer it is 31.9 KB. An app that imports only BlurView pays 1.7 KB, less than the 3.8 KB every app paid in 7.0.0. Every export together is 35.5 KB."
     }
   ],
   "images": [

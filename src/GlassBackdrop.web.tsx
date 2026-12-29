@@ -18,6 +18,7 @@ import {
 import type { ScaledFilter } from './glassMirrorFilter.web';
 import type { GlassRoute } from './glassSupport.web';
 import type { GlassLook } from './glassLook';
+import type { GlassTint } from './glassTint.web';
 import { toneCss } from './glassTone';
 import { materialFor } from './materials';
 import type { MaterialScheme } from './materials';
@@ -47,6 +48,12 @@ export interface GlassBackdropProps {
   scheme: MaterialScheme;
   /** The id of the lens filter in the page, or null while there is none. */
   filterId: string | null;
+  /**
+   * The tint that `filterId` draws. On the `mirror` route the filter runs
+   * over the copy, so while the copy is not shown, and for a backdrop too
+   * large to copy, the layer draws the tint flat over what stands in.
+   */
+  tint?: GlassTint | null;
   /** The corner radii of the glass, so the layer clips to the same outline. */
   radii: ViewStyle;
   /**
@@ -185,6 +192,7 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
   pad = 0,
   scheme,
   filterId,
+  tint,
   radii,
   mask,
   maskBox,
@@ -301,11 +309,26 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
     return [StyleSheet.absoluteFill, styles.clip, layer];
   }, [look, blur, flatBlur, frosted, lensId, shrink, live]);
 
+  // The lens filter carries the tint, and the filter is on the copy. Without
+  // the copy the glass would lose its tint: draw it flat, as the view does
+  // before the filter is in the page.
+  const tintStyle = useMemo(() => {
+    if (live || !filterId || !tint || !(tint.strength > 0)) return null;
+    return [
+      StyleSheet.absoluteFill,
+      {
+        backgroundColor: `rgb(${tint.flat.slice(0, 3).join(', ')})`,
+        opacity: tint.strength,
+      },
+    ];
+  }, [live, filterId, tint]);
+
   return (
     <View ref={anchorRef} style={anchorStyle}>
       <View style={scaleStyle}>
         <View ref={hostRef} style={hostStyle} />
       </View>
+      {tintStyle ? <View style={tintStyle} /> : null}
     </View>
   );
 });
@@ -329,6 +352,7 @@ export const GlassBackdrop = memo(function GlassBackdrop({
   pad = 0,
   scheme,
   filterId,
+  tint,
   radii,
   mask,
   maskBox,
@@ -387,6 +411,7 @@ export const GlassBackdrop = memo(function GlassBackdrop({
         pad={pad}
         scheme={scheme}
         filterId={filterId}
+        tint={tint}
         radii={radii}
         mask={mask}
         maskBox={maskBox}

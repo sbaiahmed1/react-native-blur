@@ -120,6 +120,11 @@ export interface GlassCluster {
   /** The id of the lens filter of the whole shape, made for `backdrop`. */
   filterId: string;
   /**
+   * The tint that filter draws: the one every piece has, or null. The
+   * backdrop layer draws it flat where it cannot show the filtered backdrop.
+   */
+  tint: GlassTint | null;
+  /**
    * Where the backdrop layer is: `layer` and enough room around it for the
    * blur of the glass, so the blur is whole everywhere inside the outline.
    */
@@ -1335,6 +1340,7 @@ export class GlassGroup {
       blur,
       fixed: first.fixed,
       filterId: filter.id,
+      tint: uniform && shared ? shared : null,
       shiftX,
       shiftY,
       local: { backdrop, layer, lit, around },

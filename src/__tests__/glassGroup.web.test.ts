@@ -621,6 +621,8 @@ describe('GlassGroup', () => {
     group.add(a.token, a.info);
     group.add(b.token, b.info);
     await settle();
+    // The layer can draw the shared tint flat where it shows no filtered copy.
+    expect(group.clusterOf(a.token)!.tint).toBe(blue);
     const [tinted] = filters();
     const values = tinted!.children.at(-1)!.attributes.values!;
     // A tint at full strength leaves nothing of the red behind the glass.
