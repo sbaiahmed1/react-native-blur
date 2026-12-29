@@ -65,7 +65,7 @@ export function lensProfile(t: number): number {
 }
 
 /** Signed distance to a rounded rectangle centred on the origin, negative inside, and the outward normal. */
-function roundedBox(
+export function roundedBox(
   px: number,
   py: number,
   halfWidth: number,
