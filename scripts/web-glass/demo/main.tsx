@@ -25,6 +25,10 @@ interface DemoState {
   draw: Draw;
   lensX: number;
   lensY: number;
+  /** The gap between the three round buttons, in px. Negative overlaps them. */
+  mergeGap: number;
+  /** The `spacing` of the LiquidGlassContainer around them. */
+  mergeSpacing: number;
 }
 
 const START: DemoState = {
@@ -37,7 +41,12 @@ const START: DemoState = {
   draw: 'lens',
   lensX: 0.5,
   lensY: 0.34,
+  mergeGap: 10,
+  mergeSpacing: 24,
 };
+
+const ACTIONS = ['+', '♥', '↗'];
+const MERGE_APART = 40;
 
 const TINTS: Array<[string, string]> = [
   ['clear', 'None'],
@@ -246,6 +255,38 @@ function Demo({ start }: { start: Partial<DemoState> }) {
     },
   };
 
+  // The round buttons move by a transform set on the element, with no render,
+  // as an animation library moves them.
+  const actionRefs = useRef<Array<{ style: { transform: string } } | null>>([]);
+  const gapRef = useRef(state.mergeGap);
+  const playing = useRef(0);
+  const placeActions = (gap: number) => {
+    gapRef.current = gap;
+    actionRefs.current.forEach((element, index) => {
+      if (element) {
+        element.style.transform = `translateX(${(index - 1) * gap}px)`;
+      }
+    });
+  };
+  useEffect(() => {
+    cancelAnimationFrame(playing.current);
+    placeActions(state.mergeGap);
+  }, [state.mergeGap]);
+  const playActions = () => {
+    cancelAnimationFrame(playing.current);
+    const from = gapRef.current;
+    const to = from > MERGE_APART / 2 ? 0 : MERGE_APART;
+    const started = performance.now();
+    const step = (now: number) => {
+      const t = Math.min((now - started) / 600, 1);
+      const eased = t * t * (3 - 2 * t);
+      placeActions(from + (to - from) * eased);
+      if (t < 1) playing.current = requestAnimationFrame(step);
+      else set({ mergeGap: to });
+    };
+    playing.current = requestAnimationFrame(step);
+  };
+
   const real = isLiquidGlassAvailable();
   const lensStyle = {
     position: 'absolute' as const,
@@ -306,11 +347,21 @@ function Demo({ start }: { start: Partial<DemoState> }) {
             </Glass>
           </View>
 
-          <LiquidGlassContainer spacing={12} style={styles.actions}>
-            {['+', '♥', '↗'].map((glyph) => (
-              <Glass key={glyph} state={state} style={styles.action}>
-                <Text style={styles.actionText}>{glyph}</Text>
-              </Glass>
+          <LiquidGlassContainer
+            spacing={state.mergeSpacing}
+            style={styles.actions}
+          >
+            {ACTIONS.map((glyph, index) => (
+              <View
+                key={glyph}
+                ref={(element) => {
+                  actionRefs.current[index] = element as never;
+                }}
+              >
+                <Glass state={state} style={styles.action}>
+                  <Text style={styles.actionText}>{glyph}</Text>
+                </Glass>
+              </View>
             ))}
           </LiquidGlassContainer>
 
@@ -435,6 +486,47 @@ function Demo({ start }: { start: Partial<DemoState> }) {
         </label>
 
         <fieldset>
+          <legend>LiquidGlassContainer (the three round buttons)</legend>
+          <label className="field" htmlFor="merge-gap">
+            <span>
+              gap between the buttons <output>{state.mergeGap}</output>
+            </span>
+            <input
+              id="merge-gap"
+              type="range"
+              min="-20"
+              max="48"
+              step="1"
+              value={state.mergeGap}
+              onChange={(event) => set({ mergeGap: Number(event.target.value) })}
+            />
+          </label>
+          <label className="field" htmlFor="merge-spacing">
+            <span>
+              spacing <output>{state.mergeSpacing}</output>
+            </span>
+            <input
+              id="merge-spacing"
+              type="range"
+              min="0"
+              max="40"
+              step="1"
+              value={state.mergeSpacing}
+              onChange={(event) =>
+                set({ mergeSpacing: Number(event.target.value) })
+              }
+            />
+          </label>
+          <div className="seg">
+            <button type="button" id="merge-play" onClick={playActions}>
+              {state.mergeGap > MERGE_APART / 2
+                ? 'Slide together'
+                : 'Slide apart'}
+            </button>
+          </div>
+        </fieldset>
+
+        <fieldset>
           <legend>Behind the glass</legend>
           <div className="seg">
             {(
@@ -491,10 +583,9 @@ const styles = StyleSheet.create({
   lensText: { color: '#fff', fontWeight: '700', fontSize: 15, opacity: 0.9 },
   actions: {
     position: 'absolute',
-    right: 16,
+    right: 64,
     bottom: 104,
     flexDirection: 'row',
-    gap: 10,
   },
   action: {
     width: 52,

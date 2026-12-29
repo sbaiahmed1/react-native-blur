@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import type { LiquidGlassViewProps } from './LiquidGlassView';
 import { getFallbackOverlayColor } from './colorUtils';
 import { GlassBackdrop } from './GlassBackdrop.web';
+import { useGlassGroupPiece } from './glassGroup.web';
 import { GLASS_LOOKS } from './glassLook';
 import { useGlassRoute } from './glassSupport.web';
 import { useGlassPress, useGlassShape, useLensFilter } from './glassView.web';
@@ -83,6 +84,16 @@ const LiquidGlassViewComponent = forwardRef<
     const shape = useGlassShape(hostRef, lens, radiiKey);
     const filterId = useLensFilter(lens ? shape : null, look);
     const pressed = useGlassPress(hostRef, lens && isInteractive);
+    // Inside a LiquidGlassContainer, glass that merges with its neighbours is
+    // drawn once for the whole shape, by `group.layers`.
+    const group = useGlassGroupPiece(
+      hostRef,
+      shape,
+      look,
+      glassTintColor,
+      glassOpacity
+    );
+    const merged = group.merged;
 
     const tintStyle = useMemo(() => {
       if (!lens) {
@@ -95,7 +106,7 @@ const LiquidGlassViewComponent = forwardRef<
           radii,
         ];
       }
-      if (isClearTint(glassTintColor)) return null;
+      if (merged || isClearTint(glassTintColor)) return null;
       const opacity =
         Math.min(Math.max(glassOpacity, 0), 1) * look.tintStrength;
       if (!(opacity > 0)) return null;
@@ -105,21 +116,21 @@ const LiquidGlassViewComponent = forwardRef<
         { backgroundColor: glassTintColor, opacity },
         radii,
       ];
-    }, [lens, look, glassTintColor, glassOpacity, radii]);
+    }, [lens, merged, look, glassTintColor, glassOpacity, radii]);
 
     const rimStyle = useMemo(() => {
       if (!lens) return null;
       const light: GlassStyle = {
-        boxShadow: look.rim,
+        boxShadow: merged ? undefined : look.rim,
         backgroundImage: pressed ? look.pressLight : undefined,
       };
       return [StyleSheet.absoluteFill, styles.layer, light, radii];
-    }, [lens, look, pressed, radii]);
+    }, [lens, merged, look, pressed, radii]);
 
     const hostStyle = useMemo((): GlassStyle | null => {
       if (!lens) return null;
       return {
-        boxShadow: look.shadow,
+        boxShadow: merged ? undefined : look.shadow,
         // The CSS `scale` property, so a `transform` in `style` still applies.
         scale: pressed ? String(look.pressScale) : undefined,
         transitionProperty: isInteractive ? 'scale' : undefined,
@@ -128,29 +139,34 @@ const LiquidGlassViewComponent = forwardRef<
           ? 'cubic-bezier(0.2, 0.8, 0.2, 1)'
           : undefined,
       };
-    }, [lens, look, pressed, isInteractive]);
+    }, [lens, merged, look, pressed, isInteractive]);
 
     return (
-      <View
-        ref={setRef}
-        style={[styles.container, hostStyle, style]}
-        {...props}
-      >
-        {/* The backdrop behind the content, then the tint and the rim light,
-            and children on top: sibling paint order handles the stacking. The
-            three layers keep their places so children never remount when the
-            lens takes over from the fallback. */}
-        <GlassBackdrop
-          route={route}
-          look={look}
-          scheme={scheme}
-          filterId={filterId}
-          radii={radii}
-        />
-        {tintStyle ? <View style={tintStyle} /> : null}
-        {rimStyle ? <View style={rimStyle} /> : null}
-        {children}
-      </View>
+      <>
+        {group.layers}
+        <View
+          ref={setRef}
+          style={[styles.container, hostStyle, style]}
+          {...props}
+        >
+          {/* The backdrop behind the content, then the tint and the rim light,
+              and children on top: sibling paint order handles the stacking. The
+              three layers keep their places so children never remount when the
+              lens takes over from the fallback. */}
+          {merged ? null : (
+            <GlassBackdrop
+              route={route}
+              look={look}
+              scheme={scheme}
+              filterId={filterId}
+              radii={radii}
+            />
+          )}
+          {tintStyle ? <View style={tintStyle} /> : null}
+          {rimStyle ? <View style={rimStyle} /> : null}
+          {children}
+        </View>
+      </>
     );
   }
 );
