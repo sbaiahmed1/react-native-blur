@@ -19,7 +19,7 @@ import type { ScaledFilter } from './glassMirrorFilter.web';
 import type { GlassRoute } from './glassSupport.web';
 import type { GlassLook } from './glassLook';
 import type { GlassTint } from './glassTint.web';
-import { toneCss } from './glassTone';
+import { flatTint, toneColor, toneCss } from './glassTone';
 import { materialFor } from './materials';
 import type { MaterialScheme } from './materials';
 import { blurLayerStyle, useBackdropFilterSupport } from './webBlurUtils';
@@ -126,7 +126,50 @@ const useBeforePaint =
     : useLayoutEffect;
 
 /** The web-only CSS of the mirror's layers. */
-type MirrorStyle = WebBlurStyle & { visibility?: string };
+type MirrorStyle = WebBlurStyle & {
+  visibility?: string;
+  transition?: string;
+  willChange?: string;
+};
+
+/** The inline style of an element in the page. */
+interface CSSStyle {
+  setProperty(name: string, value: string): void;
+}
+
+/** How long the copy takes to come back after a scroll, in ms. */
+const RETURN_MS = 160;
+
+const styleOfNode = (node: unknown): CSSStyle | undefined =>
+  (node as { style?: CSSStyle } | null)?.style;
+
+/** The colour of a tint over glass on a page of `scheme`, for a layer that cannot follow the glass. */
+export function pageTint(
+  tint: GlassTint,
+  look: GlassLook,
+  scheme: MaterialScheme
+): number[] {
+  const page = scheme === 'dark' ? 0.1 : 0.9;
+  const [glass] = toneColor(look.tone, [page, page, page]);
+  return flatTint(tint.rgb, look.tint, Math.min(Math.max(glass, 0), 1)).map(
+    (channel) => Math.round(channel * 255)
+  );
+}
+
+/** Hides the copy and blurs the page in its place, with the styles the next render gives them. */
+function showPage(anchor: unknown, copy: unknown, blur: string): void {
+  const under = styleOfNode(anchor);
+  under?.setProperty('-webkit-backdrop-filter', blur);
+  under?.setProperty('backdrop-filter', blur);
+  const over = styleOfNode(copy);
+  over?.setProperty('transition', 'none');
+  over?.setProperty('opacity', '0');
+}
+
+/** Shows the copy again, for a pause that ended before it was rendered. */
+function showCopy(copy: unknown): void {
+  styleOfNode(copy)?.setProperty('opacity', '1');
+}
 
 /**
  * The lens filter for a copy drawn `shrink` times smaller than the glass:
@@ -215,8 +258,11 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
 }: LayerProps) {
   const anchorRef = useRef<React.ComponentRef<typeof View>>(null);
   const hostRef = useRef<React.ComponentRef<typeof View>>(null);
+  const scaleRef = useRef<React.ComponentRef<typeof View>>(null);
   const mirrorRef = useRef<MirrorHandle | null>(null);
   const [state, setState] = useState<MirrorState>('pending');
+  // Whether the copy comes back after a scroll, over the blur it takes over from.
+  const [returns, setReturns] = useState(false);
   // Glass with a frost has it drawn by the lens filter, which then wants its
   // picture blurred first. Glass without one is bent and then blurred.
   const frosted = look.frost.share > 0 && look.frost.sigma > 0;
@@ -228,11 +274,28 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
   // What of the layer is not glass, whoever made the layer larger.
   const spare = reach || Math.max(room, 0);
 
+  const flat = `blur(${flatBlur}px) ${toneCss(look.tone)}`;
+  const tintRef = useRef<React.ComponentRef<typeof View>>(null);
+  const pageRef = useRef({ blur: flat, tint: 0 });
+  useBeforePaint(() => {
+    pageRef.current = { blur: flat, tint: tint?.strength ?? 0 };
+  }, [flat, tint]);
+
   useBeforePaint(() => {
     const anchor = anchorRef.current;
     const host = hostRef.current;
     if (!anchor || !host) return undefined;
-    const mirror = mountMirror(anchor, host, setState);
+    const mirror = mountMirror(anchor, host, (next) => {
+      // A render can come some frames later, and the old copy would trail the scroll until then.
+      if (next === 'paused') {
+        const under = pageRef.current;
+        showPage(anchor, scaleRef.current, under.blur);
+        styleOfNode(tintRef.current)?.setProperty('opacity', `${under.tint}`);
+      } else if (next === 'live') showCopy(scaleRef.current);
+      if (next === 'paused') setReturns(true);
+      else if (next !== 'live') setReturns(false);
+      setState(next);
+    });
     mirrorRef.current = mirror;
     mirror?.setRoom(spare);
     // Copied before the first paint: glass that takes over from a merged
@@ -260,8 +323,7 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
         FALLBACK_BLUR_AMOUNT,
         hasBackdropFilter
       );
-    } else if (!live) {
-      const flat = `blur(${flatBlur}px) ${toneCss(look.tone)}`;
+    } else if (!live || returns) {
       layer = { backdropFilter: flat, WebkitBackdropFilter: flat };
     }
     return [
@@ -277,11 +339,11 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
       opacity < 1 ? { opacity } : null,
     ];
   }, [
-    look,
-    flatBlur,
+    flat,
     scheme,
     state,
     live,
+    returns,
     hasBackdropFilter,
     radii,
     reach,
@@ -293,8 +355,18 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
 
   // The copy is drawn `shrink` times smaller and scaled back up here.
   const scaleStyle = useMemo(() => {
-    if (shrink === 1) return StyleSheet.absoluteFill;
+    const fade: MirrorStyle | null = returns
+      ? {
+          opacity: live ? 1 : 0,
+          // It leaves at once: a copy that fades out would trail the scroll.
+          transition: live ? `opacity ${RETURN_MS}ms ease-out` : 'none',
+        }
+      : null;
+    // Without a layer of its own WebKit can leave the filter out.
+    const own: MirrorStyle = { willChange: 'transform' };
+    if (shrink === 1) return [StyleSheet.absoluteFill, own, fade];
     const layer: MirrorStyle = {
+      ...own,
       position: 'absolute',
       left: 0,
       top: 0,
@@ -303,8 +375,8 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
       transform: [{ scale: shrink }],
       transformOrigin: 'left top',
     };
-    return layer;
-  }, [shrink]);
+    return [layer, fade];
+  }, [shrink, live, returns]);
 
   const hostStyle = useMemo(() => {
     let filter: string;
@@ -337,22 +409,23 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
   // the copy the glass would lose its tint: draw it flat, as the view does
   // before the filter is in the page.
   const tintStyle = useMemo(() => {
-    if (live || !filterId || !tint || !(tint.strength > 0)) return null;
+    if (!filterId || !tint || !(tint.strength > 0)) return null;
+    const colour = pageTint(tint, look, scheme);
     return [
       StyleSheet.absoluteFill,
       {
-        backgroundColor: `rgb(${tint.flat.slice(0, 3).join(', ')})`,
-        opacity: tint.strength,
+        backgroundColor: `rgb(${colour.join(', ')})`,
+        opacity: live && !returns ? 0 : tint.strength,
       },
     ];
-  }, [live, filterId, tint]);
+  }, [live, returns, filterId, tint, look, scheme]);
 
   return (
     <View ref={anchorRef} style={anchorStyle}>
-      <View style={scaleStyle}>
+      {tintStyle ? <View ref={tintRef} style={tintStyle} /> : null}
+      <View ref={scaleRef} style={scaleStyle}>
         <View ref={hostRef} style={hostStyle} />
       </View>
-      {tintStyle ? <View style={tintStyle} /> : null}
     </View>
   );
 });
