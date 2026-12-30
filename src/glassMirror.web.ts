@@ -45,10 +45,12 @@ import {
   fitPicture,
   flatTransform,
   flatten,
+  flattening,
   grown,
   holdSize,
   layoutSize,
   matrixValues,
+  overlaps,
   reconcile,
   recount,
   syncAttribute,
@@ -66,8 +68,8 @@ import type {
 /** How many times in a row a mirror that gave up looks again by itself. */
 const RETRIES_ALONE = 6;
 
-/** What a mirror is doing. Only `live` shows the copy. */
-export type MirrorState = 'pending' | 'live' | 'failed';
+/** What a mirror is doing. Only `live` shows the copy. `paused` waits for a scroll to end. */
+export type MirrorState = 'pending' | 'live' | 'paused' | 'failed';
 
 /** Limits and distances of a mirror, in CSS px. A test can change them. */
 export const MIRROR_LIMITS = {
@@ -99,13 +101,12 @@ export const MIRROR_LIMITS = {
   /** Draw the mirror smaller in Firefox too. 0 for no: see `mirrorShrink`. */
   shrinkGecko: 0,
   /**
-   * How many scroll events ahead a copy is scrolled where copies stay in one
-   * layer (WebKit), while a touch or the wheel scrolls. The page there
-   * scrolls on another thread, and by the time the mirror has drawn what a
-   * scroll event told it, the page has moved on: in Safari on an iPhone
-   * simulator the copy trailed by about two frames. Tuned on that simulator.
+   * How long after the last scroll event a copy comes back, in ms. WebKit
+   * scrolls on another thread, so a copy shown during a scroll trails it.
    */
-  lead: 2,
+  rest: 120,
+  /** A box that scrolls further than this from the glass does not show in it. */
+  around: 96,
   /** How long the measuring pass keeps running after the last change, in ms. */
   burst: 320,
   /** How long a mirror that failed waits before it tries again, in ms. */
@@ -491,18 +492,24 @@ class Mirror {
   /** A style or class changed since the page last went quiet, and when the copies were last pruned for it. */
   private restyled = false;
   private restyledAt = 0;
-  /** Where each original that scrolls was at its last scroll event. */
-  private scrolls = new WeakMap<
-    object,
-    { top: number; left: number; time: number }
-  >();
-  /** The originals whose copies are scrolled ahead of them. */
-  private leading = new Set<MirrorElement>();
+  /** The originals that scrolled while the mirror was paused. */
+  private scrolls = new Set<MirrorElement>();
+  /** The attributes to copy in the next pass. */
+  private attributes = new Map<MirrorElement, Set<string>>();
+  /** The timer that ends a pause. */
+  private pauseTimer: unknown = null;
   /** The copies that hold sampled values of an animation, with the properties sampled. */
   private sampled = new Map<MirrorElement, Sample>();
   /** Whether the copies were all counted in this pass. */
   private counted = false;
   private watchedTargets: MirrorElement[] = [];
+  private isFlowRoot = false;
+  /** Whether a copy changed outside a pass, which the stage has not been painted anew for. */
+  private changed = false;
+  /** Whether the glass and all that shows behind it sit in one solid box, and move with it. */
+  private rigid = false;
+  /** Where each scroller was at its last scroll event. */
+  private places = new WeakMap<object, [top: number, left: number]>();
 
   constructor(
     readonly anchor: MirrorElement,
@@ -530,8 +537,11 @@ class Mirror {
           const last = entries[entries.length - 1];
           if (!last || last.isIntersecting === this.inSight) return;
           this.inSight = last.isIntersecting;
-          if (this.inSight) this.stale = true;
-          else this.clear('pending');
+          if (!this.inSight) this.clear('pending');
+          else {
+            this.stale = true;
+            this.waitForScroll();
+          }
           wake();
         },
         { rootMargin: '96px' }
@@ -551,6 +561,17 @@ class Mirror {
 
   setRoom(room: number): void {
     this.room = room > 0 ? room : 0;
+  }
+
+  /**
+   * Switches the stage between two display types that lay it out the same.
+   * Where only its copies change, WebKit leaves parts of a filtered stage as
+   * they were painted before.
+   */
+  private renewBoxes(): void {
+    this.isFlowRoot = !this.isFlowRoot;
+    const display = this.isFlowRoot ? 'flow-root' : 'block';
+    this.stage?.style.setProperty('display', display);
   }
 
   private fit(stage: MirrorElement): void {
@@ -584,7 +605,9 @@ class Mirror {
     this.dirtyParents.clear();
     this.dirtyWholes.clear();
     this.dirtyDecor.clear();
-    this.leading.clear();
+    this.attributes.clear();
+    this.scrolls.clear();
+    this.endPause();
     this.scanBox = null;
     this.drift = 0;
     this.stale = true;
@@ -667,8 +690,53 @@ class Mirror {
     };
   }
 
+  /** Shows the page itself until it has stopped scrolling. */
+  private pause(): void {
+    this.endPause();
+    this.pauseTimer = page.setTimeout(() => {
+      this.pauseTimer = null;
+      this.stale = true;
+      this.rescan = true;
+      wake();
+    }, MIRROR_LIMITS.rest);
+    this.setState('paused');
+  }
+
+  private endPause(): void {
+    if (this.pauseTimer === null) return;
+    page.clearTimeout(this.pauseTimer as never);
+    this.pauseTimer = null;
+  }
+
+  /** Leaves the first copy of a glass that comes into a scrolling page for later. */
+  waitForScroll(): void {
+    if (!this.job.flat) return;
+    const now = clock();
+    for (const [target, until] of scrolling) {
+      if (now < until && this.minds(target)) return this.pause();
+    }
+  }
+
+  /** Whether a scroll of `target` moves the glass against what is behind it. */
+  private minds(target: MirrorNode): boolean {
+    const top = this.layers[this.layers.length - 1]?.source;
+    if (target.nodeType !== ELEMENT_NODE) return !this.rigid;
+    const source = target as MirrorElement;
+    if (source.contains(this.anchor)) {
+      return !(this.rigid && top && source !== top && source.contains(top));
+    }
+    // Its content shows only behind a glass that has a copy of it.
+    if (this.stage && !this.job.copies.has(source)) return false;
+    const glass = boxOf(this.anchor.getBoundingClientRect());
+    return overlaps(
+      boxOf(source.getBoundingClientRect()),
+      grown(glass, MIRROR_LIMITS.around)
+    );
+  }
+
   /** Whether anything is still due after the page went quiet. */
   unsettled(): boolean {
+    if (this.pauseTimer !== null) return false;
     if (!this.inSight || !this.stage || !this.scanBox) return false;
     if (this.restyled) {
       this.restyled = false;
@@ -689,74 +757,58 @@ class Mirror {
   /** A scroll event from anywhere in the page. */
   scrolled(target: MirrorNode): boolean {
     // A mirror that gave up tries again once the page moves.
-    if (!this.stage) return this.state === 'failed';
-    let pass = false;
-    if (target.nodeType === ELEMENT_NODE) {
-      const source = target as MirrorElement;
-      const copy = this.job.copies.get(source) as MirrorElement | undefined;
-      if (copy) {
-        const top = source.scrollTop;
-        const left = source.scrollLeft;
-        const now = clock();
-        const before = this.scrolls.get(source);
-        this.scrolls.set(source, { top, left, time: now });
-        this.drift += Math.abs(top - (before ? before.top : copy.scrollTop));
-        this.drift += Math.abs(left - (before ? before.left : copy.scrollLeft));
-        // Scroll the copy to where the page will be when this is drawn: as
-        // far again as it came since the last event, times the lead.
-        const lead =
-          this.job.flat && before && now - before.time < 50 && now < handsUntil
-            ? MIRROR_LIMITS.lead
-            : 0;
-        copy.scrollTop = top + (lead ? (top - before!.top) * lead : 0);
-        copy.scrollLeft = left + (lead ? (left - before!.left) * lead : 0);
-        if (lead) {
-          // The scroll may stop here, with no event to say so.
-          this.leading.add(source);
-          pass = true;
-        }
-        if (this.drift >= MIRROR_LIMITS.zone / 2) {
-          this.rescan = true;
-          pass = true;
-        }
+    if (this.state === 'failed') return true;
+    if (this.job.flat) {
+      if (this.job.copies.has(target)) {
+        this.scrolls.add(target as MirrorElement);
       }
-      // The glass itself moved with what scrolled.
-      if (source.contains(this.anchor)) pass = true;
-    } else {
-      pass = true;
+      if ((this.stage || this.pauseTimer !== null) && this.minds(target)) {
+        this.pause();
+      }
+      return false;
     }
-    return pass;
+    if (!this.stage) return false;
+    if (target.nodeType !== ELEMENT_NODE) return true;
+    const source = target as MirrorElement;
+    const copy = this.job.copies.get(source) as MirrorElement | undefined;
+    // The glass itself moved with what scrolled.
+    const carried = source.contains(this.anchor);
+    if (!copy) return carried;
+    const [top, left] = this.places.get(source) ?? [
+      copy.scrollTop,
+      copy.scrollLeft,
+    ];
+    this.places.set(source, [source.scrollTop, source.scrollLeft]);
+    this.drift += Math.abs(source.scrollTop - top);
+    this.drift += Math.abs(source.scrollLeft - left);
+    copy.scrollTop = source.scrollTop;
+    copy.scrollLeft = source.scrollLeft;
+    if (this.drift < MIRROR_LIMITS.zone / 2) return carried;
+    this.rescan = true;
+    return true;
   }
 
-  /** Puts the copies that were scrolled ahead back on their originals, once those rest. */
+  /** Scrolls the copies to where their originals came to rest. */
   private settle(writes: MirrorWrite[]): void {
-    if (!this.leading.size) return;
-    const now = clock();
-    for (const source of this.leading) {
-      const last = this.scrolls.get(source);
-      if (last && now - last.time < 50) {
-        // Still scrolling: look again on the next frame.
-        wake();
-        continue;
-      }
-      this.leading.delete(source);
+    for (const source of this.scrolls) {
       const copy = this.job.copies.get(source) as MirrorElement | undefined;
       if (!copy) continue;
-      const top = source.scrollTop;
-      const left = source.scrollLeft;
+      const { scrollTop, scrollLeft } = source;
       writes.push(() => {
-        copy.scrollTop = top;
-        copy.scrollLeft = left;
+        copy.scrollTop = scrollTop;
+        copy.scrollLeft = scrollLeft;
       });
     }
+    this.scrolls.clear();
   }
 
   /** A form control changed under the user's hands. */
-  typed(target: MirrorNode): void {
+  typed(target: MirrorNode): boolean {
     const copy = this.job.copies.get(target);
-    if (copy && target.nodeType === ELEMENT_NODE) {
-      syncControl(target as MirrorElement, copy as MirrorElement);
-    }
+    if (!copy || target.nodeType !== ELEMENT_NODE) return false;
+    syncControl(target as MirrorElement, copy as MirrorElement);
+    this.changed = true;
+    return true;
   }
 
   /** The layout of the page may have changed without a mutation. */
@@ -789,8 +841,10 @@ class Mirror {
       if (this.host.contains(target)) continue;
       if (record.type === 'characterData') {
         const copy = copies.get(target);
-        if (copy) copy.data = target.data;
-        else this.touchWhole(target);
+        if (copy) {
+          copy.data = target.data;
+          this.changed = true;
+        } else this.touchWhole(target);
         continue;
       }
       const element = target as MirrorElement;
@@ -816,15 +870,13 @@ class Mirror {
           if (restyled && parent && this.layerOf.has(parent)) {
             this.restyle();
           } else this.touchWhole(element);
-        } else if (name && syncAttribute(element, copy, name)) {
-          if (restyled) {
-            // The copied style replaced what the mirror keeps in it, and a
-            // new class may ask for something else. Either may also show,
-            // hide, move or resize the original, which no measurement of the
-            // copies has seen yet.
-            this.hold(element, copy);
-            this.restyle();
-          }
+        } else if (name) {
+          const names = this.attributes.get(element);
+          if (names) names.add(name);
+          else this.attributes.set(element, new Set([name]));
+          // A new style or class may show, hide, move or resize the original.
+          // What a mirror writes to its own layer does none of that.
+          if (restyled && !ownLayers.has(element)) this.restyle();
         }
         continue;
       }
@@ -938,7 +990,7 @@ class Mirror {
    * before it changes any of them.
    */
   measure(now: number, moving: Moving[] = []): MirrorWrite[] | null {
-    if (!this.inSight) return null;
+    if (!this.inSight || this.pauseTimer !== null) return null;
     if (this.state === 'failed' && now < this.retryAt) return null;
     const rect = this.anchor.getBoundingClientRect();
     if (rect.width < 1 || rect.height < 1) {
@@ -1006,6 +1058,9 @@ class Mirror {
             // A root is a copy like any other: a full pass counts it too,
             // or a mirror could keep any number of them.
             recount(root.source, root.node, job);
+            const { source, node } = root;
+            const flat = flattening(source, job);
+            if (flat) writes.push(() => flat(node));
             if (cloneKind(root.source) !== 'element') continue;
             reconcile(root.source, root.node, job, writes, true);
           }
@@ -1015,6 +1070,8 @@ class Mirror {
       }
       this.dirtyParents.clear();
       this.dirtyWholes.clear();
+      // First, as the other changes are made on top of a copied style.
+      writes.unshift(...this.syncAttributes());
       this.stale = false;
       this.rescan = false;
       this.sample(moving, writes);
@@ -1041,6 +1098,11 @@ class Mirror {
       ([source, copy]) => [copy, source.scrollTop, source.scrollLeft] as const
     );
     if (job.pictures.length) this.pictures.push(...job.pictures);
+    const changed = this.changed || writes.length > 0 || scrolls.length > 0;
+    this.changed = false;
+    if (this.job.flat && changed) {
+      writes.push(() => this.renewBoxes());
+    }
     if (!writes.length && !scrolls.length && !this.pictures.length) {
       if (this.state !== 'live') return [() => this.setState('live')];
       return null;
@@ -1135,7 +1197,7 @@ class Mirror {
    * a canvas, which script may draw on at any time, or a video that plays.
    */
   painting(): boolean {
-    if (!this.inSight || !this.stage) return false;
+    if (!this.inSight || !this.stage || this.pauseTimer !== null) return false;
     return this.pictures.some(
       ([source]) =>
         source.tagName.toUpperCase() !== 'VIDEO' ||
@@ -1145,12 +1207,40 @@ class Mirror {
 
   /** Whether any copy is following an animation. */
   following(): boolean {
-    return this.sampled.size > 0;
+    return this.pauseTimer === null && this.sampled.size > 0;
+  }
+
+  /**
+   * Copies the attributes that changed. Every original is read before any
+   * copy is written, as one read after each write has the browser compute
+   * the styles of the page again each time.
+   */
+  private syncAttributes(): MirrorWrite[] {
+    const writes: MirrorWrite[] = [];
+    const { copies, fresh, stubs } = this.job;
+    for (const [source, names] of this.attributes) {
+      const copy = copies.get(source) as MirrorElement | undefined;
+      if (!copy || fresh.has(copy)) continue;
+      const restyled = names.has('style') || names.has('class');
+      const flat = restyled ? flattening(source, this.job) : null;
+      writes.push(() => {
+        for (const name of names) syncAttribute(source, copy, name);
+        if (!restyled) return;
+        // The copied style replaced what the mirror keeps in it.
+        flat?.(copy);
+        const size = stubs.get(copy);
+        if (size) holdSize(copy, size);
+        const root = this.rootOf.get(source);
+        if (root?.pin && root.node === copy) placeRoot(copy, root.pin);
+      });
+    }
+    this.attributes.clear();
+    return writes;
   }
 
   /** Puts back what the mirror keeps in the inline style of a copy. */
   private hold(source: MirrorElement, copy: MirrorElement): void {
-    if (cloneKind(source) === 'element') flatten(source, copy, this.job);
+    flatten(source, copy, this.job);
     const size = this.job.stubs.get(copy);
     if (size) holdSize(copy, size);
     const root = this.rootOf.get(source);
@@ -1262,7 +1352,15 @@ class Mirror {
     const top = this.layers[this.layers.length - 1];
     const tag = top?.source.tagName.toUpperCase();
     let color = '';
-    if (tag === 'BODY' || tag === 'HTML') {
+    const onPage = tag === 'BODY' || tag === 'HTML';
+    this.rigid =
+      !!top &&
+      !onPage &&
+      alphaOf(styleOf(top.source).backgroundColor) >= 0.999 &&
+      !chain.some(({ child }) =>
+        /sticky|fixed/.test(styleOf(child).position ?? '')
+      );
+    if (onPage) {
       const rootColor = document.documentElement
         ? styleOf(document.documentElement).backgroundColor
         : undefined;
@@ -1519,23 +1617,24 @@ function wake(): void {
   schedule();
 }
 
-/**
- * Until when a scroll counts as the user's own: a touch or the wheel started
- * it, and scroll events have kept coming since. Only such a scroll runs ahead
- * of its events. One a script drives reaches the screen with its event, and a
- * copy scrolled ahead of that one would lead it.
- */
-let handsUntil = 0;
+/** The elements of the mirrors' own layers, whose styles change with their state. */
+const ownLayers = new WeakSet<object>();
 
-const onHands = (): void => {
-  handsUntil = clock() + 300;
-};
+/** What scrolls in the page now, and until when it counts as scrolling. */
+const scrolling = new Map<MirrorNode, number>();
 
 const onScroll = (event: MirrorEvent): void => {
   const target = event.target as MirrorNode | null;
   if (!target) return;
   const now = clock();
-  if (now < handsUntil) handsUntil = now + 300;
+  for (const [source, until] of scrolling) {
+    if (until <= now) scrolling.delete(source);
+  }
+  // WebKit also tells of the scroll a mirror gives its own copy.
+  if (!isGecko()) {
+    for (const mirror of mirrors) if (mirror.host.contains(target)) return;
+  }
+  scrolling.set(target, now + MIRROR_LIMITS.rest);
   let pass = false;
   for (const mirror of mirrors) pass = mirror.scrolled(target) || pass;
   if (pass) wake();
@@ -1544,7 +1643,9 @@ const onScroll = (event: MirrorEvent): void => {
 const onInput = (event: MirrorEvent): void => {
   const target = event.target as MirrorNode | null;
   if (!target) return;
-  for (const mirror of mirrors) mirror.typed(target);
+  let pass = false;
+  for (const mirror of mirrors) pass = mirror.typed(target) || pass;
+  if (pass) wake();
 };
 
 const onLayout = (): void => {
@@ -1552,15 +1653,17 @@ const onLayout = (): void => {
   wake();
 };
 
-const onSettle = (): void => {
+const onSettle = (event: MirrorEvent): void => {
+  const target = event.target as MirrorNode | null;
+  // The fade of a copy that comes back changes nothing behind a glass.
+  for (const mirror of mirrors) {
+    if (target && mirror.anchor.contains(target)) return;
+  }
   for (const mirror of mirrors) mirror.touch(false);
   wake();
 };
 
 const CAPTURE = { capture: true, passive: true };
-
-// What a user scrolls with.
-const HANDS = ['touchstart', 'touchmove', 'wheel'];
 
 // What tends to start an animation. An animation started from script alone
 // sends no event, so it is picked up with the next of these.
@@ -1583,7 +1686,6 @@ function listen(): void {
   document.addEventListener('transitionend', onSettle, CAPTURE);
   document.addEventListener('animationend', onSettle, CAPTURE);
   for (const type of WAKING) document.addEventListener(type, wake, CAPTURE);
-  for (const type of HANDS) document.addEventListener(type, onHands, CAPTURE);
   page.addEventListener?.('resize', onLayout, { passive: true });
 }
 
@@ -1591,6 +1693,7 @@ function unlisten(): void {
   const document = page.document;
   if (!listening || !document) return;
   listening = false;
+  scrolling.clear();
   document.removeEventListener('scroll', onScroll, CAPTURE);
   document.removeEventListener('input', onInput, CAPTURE);
   document.removeEventListener('change', onInput, CAPTURE);
@@ -1598,9 +1701,6 @@ function unlisten(): void {
   document.removeEventListener('transitionend', onSettle, CAPTURE);
   document.removeEventListener('animationend', onSettle, CAPTURE);
   for (const type of WAKING) document.removeEventListener(type, wake, CAPTURE);
-  for (const type of HANDS) {
-    document.removeEventListener(type, onHands, CAPTURE);
-  }
   page.removeEventListener?.('resize', onLayout);
   if (frame) {
     if (typeof page.cancelAnimationFrame === 'function') {
@@ -1658,6 +1758,9 @@ export function mountMirror(
     onState
   );
   mirrors.add(mirror);
+  for (const layer of [mirror.anchor, mirror.host, mirror.host.parentNode]) {
+    if (layer) ownLayers.add(layer);
+  }
   retainMirrorFilters();
   addSheet();
   listen();
@@ -1665,6 +1768,7 @@ export function mountMirror(
   return {
     prime() {
       if (!mirrors.has(mirror)) return;
+      mirror.waitForScroll();
       // Only this mirror: many glass views that come to the page together
       // would otherwise each measure all the others again. The pass that
       // waits for the next frame looks after the rest.

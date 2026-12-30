@@ -89,6 +89,8 @@ function install() {
     'MutationObserver',
     'requestAnimationFrame',
     'cancelAnimationFrame',
+    'setTimeout',
+    'clearTimeout',
   ];
   const before = names.map((name) => globals[name]);
   globals.document = document;
@@ -100,6 +102,14 @@ function install() {
 
   // The engine tells a burst from quiet by the clock: the tests move it.
   let time = 1000000;
+  const timers = new Map<number, { at: number; run: () => void }>();
+  let lastTimer = 0;
+  globals.setTimeout = (run: () => void, ms = 0) => {
+    lastTimer += 1;
+    timers.set(lastTimer, { at: time + ms, run });
+    return lastTimer;
+  };
+  globals.clearTimeout = (id: number) => timers.delete(id);
   const now = jest.spyOn(Date, 'now').mockImplementation(() => time);
   const precise = jest
     .spyOn(globalThis.performance, 'now')
@@ -112,10 +122,15 @@ function install() {
     draws,
     /** How many frames are waiting to run. */
     waiting: () => frames.length,
-    /** Lets `ms` pass, running the frames that fall due, one every 16 ms. */
+    /** Lets `ms` pass, running the timers and frames that fall due, a frame every 16 ms. */
     wait(ms: number) {
       for (let passed = 0; passed < ms; passed += 16) {
         time += 16;
+        for (const [id, timer] of [...timers]) {
+          if (timer.at > time) continue;
+          timers.delete(id);
+          timer.run();
+        }
         for (const frame of frames.splice(0)) frame();
       }
     },
@@ -260,16 +275,229 @@ describe('mountMirror', () => {
     expect(rows[0]!.getAttribute('data-testid')).toBeNull();
   });
 
+  it('gives the stage new boxes when a copy changes, for WebKit', () => {
+    const { anchor, scroller, stage } = mount();
+    page.wait(1000);
+    const display = () => stage.style.get('display');
+    const seen = [display()];
+    const isNew = () => {
+      seen.push(display());
+      return seen[seen.length - 1] !== seen[seen.length - 2];
+    };
+    page.wait(1000);
+    expect(isNew()).toBe(false);
+
+    // The page scrolls behind a glass that stays.
+    scroller.scrollTop = 30;
+    page.send('scroll', scroller);
+    page.wait(300);
+    expect(isNew()).toBe(true);
+    page.wait(1000);
+    seen.push(display());
+
+    // The glass moves.
+    anchor.box = { left: 50, top: 90, width: 200, height: 60 };
+    page.send('pointerdown', anchor);
+    page.wait(300);
+    expect(isNew()).toBe(true);
+  });
+
+  it('hides its copy while the page scrolls in WebKit, and catches up after', () => {
+    const { copy, scroller, states } = mount();
+    page.wait(1000);
+    states.length = 0;
+    for (const top of [10, 20, 30]) {
+      scroller.scrollTop = top;
+      page.send('scroll', scroller);
+      page.wait(50);
+    }
+    // Still scrolling: hidden once, and not brought back between two events.
+    expect(states).toEqual(['paused']);
+    page.wait(300);
+    expect(states).toEqual(['paused', 'live']);
+    expect(copy!.scrollTop).toBe(30);
+  });
+
+  it('keeps its copy while a box scrolls far from the glass in WebKit', () => {
+    const { app, scroller, states } = mount();
+    const ticker = div(
+      { left: 0, top: 500, width: 400, height: 40 },
+      {},
+      { overflowX: 'auto' }
+    );
+    app.add(ticker);
+    page.wait(1000);
+    states.length = 0;
+    page.send('scroll', ticker);
+    page.wait(50);
+    expect(states).toEqual([]);
+    // Nor does it hold back the copy after a scroll that does count.
+    page.send('scroll', scroller);
+    for (let turn = 0; turn < 20; turn++) {
+      ticker.scrollLeft += 5;
+      page.send('scroll', ticker);
+      page.wait(32);
+    }
+    expect(states).toEqual(['paused', 'live']);
+    const tree = scene(page.body);
+    const seen: MirrorState[] = [];
+    const late = mountMirror(tree.anchor, tree.host, (state) =>
+      seen.push(state)
+    )!;
+    mounted.push(late);
+    late.prime();
+    expect(seen).toEqual(['live']);
+  });
+
+  it('keeps its copy when the glass scrolls together with all that is behind it', () => {
+    const { app, states } = mount();
+    page.wait(1000);
+    states.length = 0;
+    // The app is solid and covers the glass, and the document moves both.
+    page.send('scroll', { nodeType: 9 });
+    page.send('scroll', page.body);
+    page.wait(300);
+    expect(states).toEqual([]);
+    app.computed.backgroundColor = 'rgba(0, 0, 0, 0)';
+    page.mutate([{ type: 'attributes', target: app, attributeName: 'style' }]);
+    page.wait(1000);
+    page.send('scroll', { nodeType: 9 });
+    page.wait(16);
+    expect(states).toEqual(['paused']);
+  });
+
+  it('does not take the scroll of its own copy for one of the page in WebKit', () => {
+    const { copy, states } = mount();
+    page.wait(1000);
+    states.length = 0;
+    page.send('scroll', copy);
+    page.wait(300);
+    expect(states).toEqual([]);
+  });
+
+  it('gives the stage new boxes for a text and an attribute, for WebKit', () => {
+    const { rows, stage } = mount();
+    page.wait(1000);
+    let before = stage.style.get('display');
+    const text = rows[1]!.elements[0]!.children[0] as FakeText;
+    text.data = 'Changed';
+    page.mutate([{ type: 'characterData', target: text }]);
+    page.wait(16);
+    expect(stage.style.get('display')).not.toBe(before);
+    page.wait(1000);
+    before = stage.style.get('display');
+    rows[1]!.setAttribute('title', 'Changed');
+    page.mutate([
+      { type: 'attributes', target: rows[1]!, attributeName: 'title' },
+    ]);
+    page.wait(16);
+    expect(stage.style.get('display')).not.toBe(before);
+  });
+
+  it('keeps the held layout of a root in line with its original', () => {
+    const { app, copy, scroller } = mount();
+    scroller.computed.flexDirection = 'column';
+    const turn = () => {
+      page.mutate([
+        { type: 'attributes', target: app, attributeName: 'class' },
+      ]);
+      page.wait(1000);
+    };
+    turn();
+    expect(copy!.style.get('flex-direction')).toBe('column');
+    scroller.computed.flexDirection = 'row';
+    turn();
+    expect(copy!.style.get('flex-direction')).toBe('row');
+  });
+
+  it('leaves no pause behind when the glass goes', () => {
+    const { mirror, scroller, states } = mount();
+    page.send('scroll', scroller);
+    expect(states).toEqual(['live', 'paused']);
+    mirror.destroy();
+    page.wait(1000);
+    expect(states).toEqual(['live', 'paused']);
+  });
+
+  it('waits for the end of a scroll to show a glass that mounts during it', () => {
+    const { scroller } = mount();
+    page.wait(1000);
+    scroller.scrollTop = 30;
+    page.send('scroll', scroller);
+    const tree = scene(page.body);
+    const states: MirrorState[] = [];
+    const mirror = mountMirror(tree.anchor, tree.host, (state) =>
+      states.push(state)
+    )!;
+    mounted.push(mirror);
+    mirror.prime();
+    expect(states).not.toContain('live');
+    page.wait(300);
+    expect(states[states.length - 1]).toBe('live');
+  });
+
+  it('keeps an empty box out of a layer of its own', () => {
+    const tree = scene(page.body);
+    // Row 4 is far from the glass, and a ScrollView has translateZ(0).
+    const far = tree.rows[4]!;
+    far.computed.transform = 'matrix(1, 0, 0, 1, 0, 0)';
+    far.computed.overflowX = 'auto';
+    const mirror = mountMirror(tree.anchor, tree.host, () => {})!;
+    mounted.push(mirror);
+    mirror.prime();
+    const all: FakeElement[] = [];
+    const walk = (element: FakeElement) => {
+      all.push(element);
+      element.elements.forEach(walk);
+    };
+    walk(tree.host);
+    const box = all.find(
+      (element) =>
+        element.getAttribute('class') === 'row' &&
+        element.getAttribute(SCROLL_ATTRIBUTE) !== null
+    );
+    expect(box?.elements).toHaveLength(0);
+    expect(box?.style.get('transform')).toBe('matrix(1, 0, 0, 1, 0, 0)');
+  });
+
+  it('holds the layout of an original with an id, which its copy does not have', () => {
+    const tree = scene(page.body);
+    tree.scroller.setAttribute('id', 'root');
+    tree.scroller.computed.display = 'flex';
+    tree.scroller.computed.flexDirection = 'column';
+    const mirror = mountMirror(tree.anchor, tree.host, () => {})!;
+    mounted.push(mirror);
+    mirror.prime();
+    const html: FakeElement[] = [];
+    const walk = (element: FakeElement) => {
+      html.push(element);
+      element.elements.forEach(walk);
+    };
+    walk(tree.host);
+    expect(html.some((element) => element.getAttribute('id') === 'root')).toBe(
+      false
+    );
+    expect(
+      html.some(
+        (element) =>
+          element.style.get('display') === 'flex' &&
+          element.style.get('flex-direction') === 'column'
+      )
+    ).toBe(true);
+  });
+
   it('follows a scroll, an attribute, text and a new child', () => {
     const { copy, scroller, content, rows } = mount();
     scroller.scrollTop = 30;
     page.send('scroll', scroller);
+    page.wait(300);
     expect(copy!.scrollTop).toBe(30);
 
     rows[0]!.setAttribute('class', 'row picked');
     page.mutate([
       { type: 'attributes', target: rows[0]!, attributeName: 'class' },
     ]);
+    page.flush();
     const copies = copy!.elements[0]!;
     expect(copies.elements[0]!.getAttribute('class')).toBe('row picked');
 
@@ -472,8 +700,6 @@ describe('mountMirror', () => {
       MIRROR_LIMITS.copies = copies;
     }
     page.wait(4000);
-    page.send('scroll', page.body);
-    page.flush();
     expect(states).toEqual(['live', 'failed', 'live']);
     expect(host.elements).toHaveLength(1);
   });
@@ -502,8 +728,6 @@ describe('mountMirror', () => {
     }
     // With room for it again, the glass shows the new backdrop.
     page.wait(4000);
-    page.send('scroll', page.body);
-    page.flush();
     expect(states).toEqual(['live', 'failed', 'live']);
     expect(mirrorReports()[0]!.layers).toBe(3);
     expect(host.elements).toHaveLength(1);

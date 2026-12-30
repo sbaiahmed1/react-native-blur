@@ -6,7 +6,7 @@ import type { ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 
-import { GlassBackdrop } from '../GlassBackdrop.web';
+import { GlassBackdrop, pageTint } from '../GlassBackdrop.web';
 import { GLASS_LOOKS } from '../glassLook';
 import type { MirrorState } from '../glassMirror.web';
 import { readTint } from '../glassTint.web';
@@ -69,14 +69,16 @@ const render = (filterId: string | null, withTint = true) =>
     />
   );
 
-/** The flat tint layers the backdrop draws: views of the tint's colour. */
+/** The flat tint layers that show: views of the tint's colour. */
 const tintLayers = (renderer: TestRenderer.ReactTestRenderer) =>
   renderer.root
     .findAllByType(View)
     .map((view) => StyleSheet.flatten(view.props.style) ?? {})
     .filter(
       (style) =>
-        style.backgroundColor === `rgb(${tint.flat.slice(0, 3).join(', ')})`
+        style.backgroundColor ===
+          `rgb(${pageTint(tint, look, 'light').join(', ')})` &&
+        style.opacity !== 0
     );
 
 const report = (state: MirrorState) => act(() => mockReport!(state));
@@ -190,4 +192,36 @@ it('mounts its mirror on the layer and takes it away when the layer goes', () =>
   act(() => renderer.unmount());
   expect(mockDestroy).toHaveBeenCalledTimes(1);
   mounted = mounted.filter((other) => other !== renderer);
+});
+
+it('blurs the page while a scroll lasts and fades the copy back over it', () => {
+  const renderer = render('lens-1');
+  const styles = () =>
+    renderer.root
+      .findAllByType(View)
+      .map(
+        (view) =>
+          (StyleSheet.flatten(view.props.style) ?? {}) as Record<
+            string,
+            unknown
+          >
+      );
+  const anchor = () => styles()[0]!;
+  const copy = () => styles().find((style) => style.willChange)!;
+  report('live');
+  expect(anchor().backdropFilter).toBeUndefined();
+  expect(tintLayers(renderer)).toHaveLength(0);
+
+  report('paused');
+  expect(anchor().backdropFilter).toContain('blur(12px)');
+  expect(copy().opacity).toBe(0);
+  expect(copy().transition).toBe('none');
+  expect(tintLayers(renderer)).toHaveLength(1);
+
+  // The blur and the tint stay below while the copy fades in.
+  report('live');
+  expect(anchor().backdropFilter).toContain('blur(12px)');
+  expect(copy().opacity).toBe(1);
+  expect(copy().transition).toContain('opacity');
+  expect(tintLayers(renderer)).toHaveLength(1);
 });

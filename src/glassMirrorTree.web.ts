@@ -472,6 +472,7 @@ export function stubFor(source: MirrorElement, job: CloneJob): MirrorElement {
   spend(job);
   const stub = source.cloneNode(false) as MirrorElement;
   sanitize(stub);
+  flatten(source, stub, job);
   const size = layoutSize(source);
   holdSize(stub, size);
   job.copies.set(source, stub);
@@ -488,6 +489,7 @@ function boxFor(source: MirrorElement, job: CloneJob): MirrorElement {
     const value = source.getAttribute(name);
     if (value !== null) box.setAttribute(name, value);
   }
+  flatten(source, box, job);
   holdSize(box, layoutSize(source));
   job.copies.set(source, box);
   job.fresh.add(box);
@@ -520,6 +522,7 @@ function pictureFor(source: MirrorElement, job: CloneJob): MirrorElement {
     if (value !== null) copy.setAttribute(name, value);
   }
   fitPicture(original, copy);
+  flatten(source, copy, job);
   holdSize(copy, layoutSize(source));
   if (video) {
     // A video fits its frame into the box, a canvas stretches it.
@@ -560,6 +563,45 @@ export function flatTransform(transform: string | undefined): string | null {
   return m.length === 6 ? `matrix(${m.join(', ')})` : null;
 }
 
+// What decides where the content of a box goes.
+const LAYOUT: ReadonlyArray<readonly [css: string, computed: string]> = [
+  ['display', 'display'],
+  ['flex-direction', 'flexDirection'],
+  ['flex-wrap', 'flexWrap'],
+  ['align-items', 'alignItems'],
+  ['align-content', 'alignContent'],
+  ['justify-content', 'justifyContent'],
+  ['row-gap', 'rowGap'],
+  ['column-gap', 'columnGap'],
+  ['padding-top', 'paddingTop'],
+  ['padding-right', 'paddingRight'],
+  ['padding-bottom', 'paddingBottom'],
+  ['padding-left', 'paddingLeft'],
+];
+
+/**
+ * The layout of an original with an id, for its copy. A copy has no id, so a
+ * rule such as Expo's `#root { display: flex }` does not reach it.
+ */
+function layoutOfId(
+  source: MirrorElement,
+  job: CloneJob
+): ((copy: MirrorElement) => void) | null {
+  if (!source.getAttribute('id')) return null;
+  const style = job.styleOf(source);
+  // The copy of an iframe is a <div>, which takes no size as an inline box.
+  const boxed = cloneKind(source) === 'box' && style.display === 'inline';
+  const held = LAYOUT.map(
+    ([css, name]) =>
+      [css, boxed && name === 'display' ? 'inline-block' : style[name]] as const
+  );
+  return (copy) => {
+    for (const [css, value] of held) {
+      if (value) copy.style.setProperty(css, value);
+    }
+  };
+}
+
 /**
  * What keeps a copy in the same paint layer as the rest of the mirror, where
  * the engine needs that (`CloneJob.flat`): the copy of a box that scrolls is
@@ -572,9 +614,10 @@ export function flattening(
   source: MirrorElement,
   job: CloneJob
 ): ((copy: MirrorElement) => void) | null {
-  if (!job.flat) return null;
+  const layout = layoutOfId(source, job);
+  if (!job.flat) return layout;
   // A copy of a copy: the original is flat already, and its mark came along.
-  if (source.getAttribute(SCROLL_ATTRIBUTE) !== null) return null;
+  if (source.getAttribute(SCROLL_ATTRIBUTE) !== null) return layout;
   const style = job.styleOf(source);
   const transform = flatTransform(style.transform);
   const scrolls =
@@ -591,6 +634,7 @@ export function flattening(
     mark = gutter ? 'gutter' : '';
   }
   return (copy) => {
+    layout?.(copy);
     if (transform) copy.style.setProperty('transform', transform, 'important');
     else {
       // The original has no transform now. One written here for an earlier
@@ -686,6 +730,7 @@ export function cloneTree(
     sanitize(copy, true);
     copyControlState(source, copy);
     forgetSecrets(copy);
+    flatten(source, copy, job);
     job.copies.set(source, copy);
     job.fresh.add(copy);
     return copy;
@@ -843,6 +888,8 @@ export function reconcile(
         }
       } else if (cloneKind(element) !== 'element') {
         recount(element, held, job);
+        const flat = flattening(element, job);
+        if (flat) writes.push(() => flat(held));
       } else if (wantsStub(element, job)) {
         node = stubFor(element, job);
       } else {
