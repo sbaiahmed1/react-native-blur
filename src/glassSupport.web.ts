@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { dom } from './glassDom.web';
-import type { DomElement, DomResizeObserver } from './glassDom.web';
+import type { DomCanvas, DomElement, DomResizeObserver } from './glassDom.web';
 import { page } from './glassMirrorDom.web';
 
 /**
@@ -70,8 +70,41 @@ function laysOut(): boolean | null {
   return width > 0;
 }
 
+/**
+ * Whether a canvas gives a 2D context to draw the lens maps on. Some
+ * browsers have the canvas and refuse the context, to resist fingerprinting
+ * or for want of memory: there the glass could not be bent, and says so.
+ */
+function hasContext(canvas: DomCanvas): boolean {
+  try {
+    return !!canvas.getContext('2d');
+  } catch {
+    return false;
+  }
+}
+
 /** Who hears when the route changes. */
 const listeners = new Set<() => void>();
+let awaitsBody = false;
+
+/**
+ * A page asked before it has a body is asked again when the document has
+ * been read, and the glass views on it are told. They would otherwise keep
+ * the blur until something else made them render.
+ */
+function watchForBody(): void {
+  if (awaitsBody || typeof dom.addEventListener !== 'function') return;
+  awaitsBody = true;
+  const ready = (): void => {
+    dom.removeEventListener?.('DOMContentLoaded', ready);
+    awaitsBody = false;
+    if (route === undefined && glassRoute() !== 'none') {
+      for (const listener of [...listeners]) listener();
+    }
+  };
+  // Called on the window, not as a function on its own.
+  dom.addEventListener('DOMContentLoaded', ready);
+}
 let shown: DomResizeObserver | null = null;
 
 /**
@@ -116,7 +149,8 @@ export function glassRoute(): GlassRoute {
   const drawsMaps =
     !!canvas &&
     typeof canvas.getContext === 'function' &&
-    typeof canvas.toDataURL === 'function';
+    typeof canvas.toDataURL === 'function' &&
+    hasContext(canvas);
   const supports = (property: string, value: string): boolean =>
     css.supports!(property, value);
   if (!drawsMaps || typeof dom.ResizeObserver !== 'function') route = 'none';
@@ -126,7 +160,10 @@ export function glassRoute(): GlassRoute {
   else {
     const drawn = laysOut();
     // Before there is a body to measure in, say no and ask again later.
-    if (drawn === null) return 'none';
+    if (drawn === null) {
+      watchForBody();
+      return 'none';
+    }
     route = drawn ? 'mirror' : 'none';
     if (!drawn) watchForLayout();
   }
@@ -153,4 +190,5 @@ export function resetGlassRouteForTests(): void {
   route = undefined;
   shown?.disconnect?.();
   shown = null;
+  awaitsBody = false;
 }

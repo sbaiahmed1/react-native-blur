@@ -32,7 +32,7 @@ export interface LiquidGlassViewProps extends ViewProps {
   /**
    * @description How strongly the tint colors the glass (0-1): the tint's own
    * alpha is multiplied by it. Where the view draws its blur fallback, it
-   * scales the tint of the fallback
+   * scales a tint given as a hex color. Any other color is drawn as it is
    *
    * @default 1.0
    *

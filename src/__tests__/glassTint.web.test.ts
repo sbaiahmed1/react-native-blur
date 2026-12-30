@@ -87,3 +87,23 @@ describe('sameTint', () => {
     expect(sameTint(null, null)).toBe(true);
   });
 });
+
+describe('cssOnlyTint', () => {
+  const { cssOnlyTint } = require('../glassTint.web');
+
+  it('is a colour that only CSS can read where it is used', () => {
+    expect(cssOnlyTint('var(--brand)')).toBe('var(--brand)');
+    expect(cssOnlyTint('color-mix(in srgb, var(--a), white)')).toBe(
+      'color-mix(in srgb, var(--a), white)'
+    );
+  });
+
+  it('is nothing for no tint and for a tint the lens filter takes', () => {
+    expect(cssOnlyTint(undefined)).toBeNull();
+    expect(cssOnlyTint('clear')).toBeNull();
+    expect(cssOnlyTint(' Transparent ')).toBeNull();
+    expect(cssOnlyTint('#0A84FF')).toBeNull();
+    expect(cssOnlyTint('rgba(10, 132, 255, 0.5)')).toBeNull();
+    expect(cssOnlyTint(0xff0000ff)).toBeNull();
+  });
+});

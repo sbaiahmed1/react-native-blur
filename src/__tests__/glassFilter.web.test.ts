@@ -335,6 +335,64 @@ describe('lens filters', () => {
       expect(tint!.attributes.in).toBe('toned');
       // How much comes through: the gain over black.
       expect(values(1)[4]).toBe(0.95);
+      // Both pictures are opaque, and the alpha comes back at the end.
+      expect(values(0).slice(15)).toEqual([0, 0, 0, 0, 1]);
+      expect(values(1).slice(15)).toEqual([0, 0, 0, 0, 1]);
+    });
+
+    it('keeps the alpha of a backdrop that is partly see-through under a tone that dims', () => {
+      filter.acquireLensFilter({ ...spec, dispersion: 0, tone: DARK_TONE });
+      const product = body.find('feComposite')[0]!.attributes;
+      const k = [product.k1, product.k2, product.k3, product.k4].map(Number);
+      // The filter as a browser runs it on one pixel: a colour matrix reads
+      // and writes colours that are not multiplied by their alpha, the
+      // arithmetic works on colours that are, and `in` multiplies by the
+      // alpha of the backdrop.
+      const through = (colour: number[], alpha: number): number[] => {
+        const apply = (cells: number[]): number[] =>
+          [0, 1, 2, 3].map((row) => {
+            const at = row * 5;
+            const value =
+              cells[at]! * colour[0]! +
+              cells[at + 1]! * colour[1]! +
+              cells[at + 2]! * colour[2]! +
+              cells[at + 3]! * alpha +
+              cells[at + 4]!;
+            return Math.min(Math.max(value, 0), 1);
+          });
+        const premultiplied = (pixel: number[]): number[] => [
+          pixel[0]! * pixel[3]!,
+          pixel[1]! * pixel[3]!,
+          pixel[2]! * pixel[3]!,
+          pixel[3]!,
+        ];
+        const a = premultiplied(apply(values(0)));
+        const b = premultiplied(apply(values(1)));
+        const toned = a.map((value, index) =>
+          Math.min(
+            Math.max(
+              k[0]! * value * b[index]! +
+                k[1]! * value +
+                k[2]! * b[index]! +
+                k[3]!,
+              0
+            ),
+            1
+          )
+        );
+        // Kept where the backdrop is: times its alpha, still premultiplied.
+        return toned.map((value) => value * alpha);
+      };
+      const colour = [0.8, 0.3, 0.1];
+      const solid = through(colour, 1);
+      const half = through(colour, 0.5);
+      // Half as much of the same colour, and as see-through as the backdrop.
+      expect(half[3]).toBeCloseTo(0.5, 6);
+      for (let channel = 0; channel < 3; channel++) {
+        expect(half[channel]! / half[3]!).toBeCloseTo(solid[channel]!, 6);
+      }
+      // Nothing behind the glass stays nothing.
+      expect(through([0, 0, 0], 0)).toEqual([0, 0, 0, 0]);
     });
 
     it('mixes in the frost before the tone', () => {
@@ -463,6 +521,23 @@ describe('lens filters', () => {
     const [image] = body.find('feImage');
     expect(image!.attributes.href).toBe('data:image/png;base64,MAP4x2');
     lens.release();
+  });
+
+  it('gives two keys two ids, whatever is in them', () => {
+    const draw = () => ({
+      width: 4,
+      height: 2,
+      data: new Uint8ClampedArray(32),
+      scale: 10,
+    });
+    // These differ only in characters an id cannot hold as they are.
+    const keys = ['a.b', 'apb', 'a,b', 'a_b', 'a b', 'a_2eb'];
+    const ids = keys.map(
+      (key) => filter.acquireMapFilter(key, draw, 10, 0)!.id
+    );
+    expect(new Set(ids).size).toBe(keys.length);
+    for (const id of ids) expect(id).toMatch(/^rnblur-lens-[\w-]+$/);
+    expect(body.find('filter')).toHaveLength(keys.length);
   });
 
   it('holds nothing for a shape with no area', () => {

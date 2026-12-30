@@ -169,6 +169,9 @@ let observed: FakeElement[] = [];
 /** What the group asked to hear of changes of size with. */
 let resizers: Array<() => void> = [];
 
+/** What the group watches for a change of size. */
+let sizedTargets: FakeElement[] = [];
+
 /** Tells the group something changed size, as a ResizeObserver would. */
 const resize = () => {
   for (const callback of [...resizers]) callback();
@@ -277,9 +280,11 @@ beforeEach(() => {
     }
   };
   resizers = [];
+  sizedTargets = [];
   page.ResizeObserver = class {
     constructor(private readonly callback: () => void) {}
-    observe() {
+    observe(target: FakeElement) {
+      sizedTargets.push(target);
       if (!resizers.includes(this.callback)) resizers.push(this.callback);
     }
     disconnect() {
@@ -604,6 +609,35 @@ describe('GlassGroup', () => {
     zIndex.clear();
     mutate();
     expect(group.clusterOf(a.token)!.zIndex).toBeNull();
+  });
+
+  it('keeps the glass of two portals apart, and watches the size of each', async () => {
+    const { group } = mount(24);
+    // Two pieces drawn outside the container, each through a portal of its
+    // own, and close enough on the page to merge.
+    const portals = [new FakeElement(), new FakeElement()];
+    const pieces = portals.map((portal, index) => {
+      body.appendChild(portal);
+      const made = piece(index * 60);
+      container.removeChild(made.element);
+      portal.appendChild(made.element);
+      return made;
+    });
+    for (const made of pieces) group.add(made.token, made.info);
+    await settle();
+    // Each is a shape of its own, drawn next to its own piece.
+    for (const made of pieces) {
+      expect(group.clusterOf(made.token)!.layer.width).toBe(52);
+    }
+    expect(sizedTargets).toEqual(expect.arrayContaining(portals));
+
+    // In one portal they merge as they do in the container.
+    const second = pieces[1]!;
+    portals[1]!.removeChild(second.element);
+    portals[0]!.appendChild(second.element);
+    mutate();
+    expect(group.clusterOf(pieces[0]!.token)!.layer.width).toBe(112);
+    expect(group.clusterOf(second.token)).toBeNull();
   });
 
   it('hands the layers to the next piece when the first one leaves', async () => {
@@ -1313,5 +1347,38 @@ describe('GlassGroup', () => {
       .getBoundingClientRect;
     mutate();
     expect(broken.clusterOf(a.token)!.layer.width).toBe(108);
+  });
+});
+
+describe('detail', () => {
+  const CELLS = 160_000;
+  const PIXELS = 1_500_000;
+  const of = (side: number) =>
+    require('../glassGroup.web').detail(
+      { x: 0, y: 0, width: side, height: side },
+      3,
+      CELLS,
+      PIXELS,
+      4,
+      1
+    ) as [number, number];
+
+  it('keeps its floors for any shape a screen shows', () => {
+    // Fine cells and sharp images while they fit the budget.
+    expect(of(300)).toEqual([1, 3]);
+    expect(of(1000)).toEqual([3, 1]);
+    // Past the budget, the floors: cells of 4 px, one image pixel per px.
+    expect(of(2000)).toEqual([4, 1]);
+  });
+
+  it('draws a shape far past the budget coarser, not at any cost', () => {
+    const [cell, sharp] = of(4000);
+    expect([cell, sharp]).toEqual([5, 0.5]);
+    const area = 4000 * 4000;
+    // No more than four times either budget.
+    expect(area / (cell * cell)).toBeLessThanOrEqual(4 * CELLS);
+    expect(area * sharp * sharp).toBeLessThanOrEqual(4 * PIXELS);
+    // An image never has less than one pixel for 4 px.
+    expect(of(20000)[1]).toBe(0.25);
   });
 });

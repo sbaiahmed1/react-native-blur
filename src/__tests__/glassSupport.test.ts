@@ -159,6 +159,65 @@ describe('glassRoute', () => {
     expect(stopped).toBe(1);
   });
 
+  it('is none where a canvas gives no context to draw the lens maps on', () => {
+    browser(CHROME);
+    const page = globals.document as { createElement: () => object };
+    const create = page.createElement;
+    page.createElement = () => ({ ...create(), getContext: () => null });
+    expect(glassRoute()).toBe('none');
+    expect(isLiquidGlassAvailable()).toBe(false);
+    // One that throws at the request counts the same.
+    resetGlassRouteForTests();
+    page.createElement = () => ({
+      ...create(),
+      getContext: () => {
+        throw new Error('SecurityError');
+      },
+    });
+    expect(glassRoute()).toBe('none');
+  });
+
+  it('asks by itself once the document has a body', () => {
+    browser(SAFARI, ['body']);
+    const heard: Record<string, Array<() => void>> = {};
+    const page = globals as {
+      addEventListener?: unknown;
+      removeEventListener?: unknown;
+    };
+    page.addEventListener = function (
+      this: unknown,
+      type: string,
+      listener: () => void
+    ) {
+      // A browser refuses a listener that is not added on the window.
+      if (this !== globalThis) throw new TypeError('Illegal invocation');
+      (heard[type] ??= []).push(listener);
+    };
+    page.removeEventListener = (type: string, listener: () => void) => {
+      heard[type] = (heard[type] ?? []).filter((other) => other !== listener);
+    };
+    try {
+      expect(glassRoute()).toBe('none');
+      expect(glassRoute()).toBe('none');
+      // One listener, however often the page is asked.
+      expect(heard.DOMContentLoaded).toHaveLength(1);
+      Object.defineProperty(globals, 'document', {
+        value: {
+          ...(globals.document as object),
+          body: { appendChild() {}, removeChild() {} },
+        },
+        configurable: true,
+        writable: true,
+      });
+      heard.DOMContentLoaded![0]!();
+      expect(heard.DOMContentLoaded).toHaveLength(0);
+      expect(isLiquidGlassAvailable()).toBe(true);
+    } finally {
+      delete page.addEventListener;
+      delete page.removeEventListener;
+    }
+  });
+
   it('asks again once there is a body to measure in', () => {
     browser(SAFARI, ['body']);
     expect(glassRoute()).toBe('none');

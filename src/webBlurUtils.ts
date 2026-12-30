@@ -126,6 +126,46 @@ export function devicePixelRatio(): number {
   return typeof ratio === 'number' && ratio > 0 ? ratio : 1;
 }
 
+interface RatioMedia {
+  addEventListener?(type: 'change', listener: () => void): void;
+  removeEventListener?(type: 'change', listener: () => void): void;
+}
+
+/**
+ * Hears when the device px per CSS px change: by a zoom, or on a window that
+ * is moved to another screen. A media query on the ratio of now stops
+ * matching then, and the next change needs a query on the new ratio.
+ */
+function subscribeToPixelRatio(listener: () => void): () => void {
+  const page = globalThis as {
+    matchMedia?: (query: string) => RatioMedia;
+  };
+  if (typeof page.matchMedia !== 'function') return () => {};
+  let media: RatioMedia | null = null;
+  const changed = (): void => {
+    media?.removeEventListener?.('change', changed);
+    watch();
+    listener();
+  };
+  const watch = (): void => {
+    media = page.matchMedia!(`(resolution: ${devicePixelRatio()}dppx)`);
+    media.addEventListener?.('change', changed);
+  };
+  watch();
+  return () => media?.removeEventListener?.('change', changed);
+}
+
+const serverPixelRatio = (): number => 1;
+
+/** `devicePixelRatio()` that follows a zoom. It is 1 on the server and for the first client render. */
+export function useDevicePixelRatio(): number {
+  return useSyncExternalStore(
+    subscribeToPixelRatio,
+    devicePixelRatio,
+    serverPixelRatio
+  );
+}
+
 /** The fraction of the material a BlurView `blurAmount` draws, as iOS reads it: 0-100 maps to 0-1, NaN to 1. */
 export function materialFraction(amount: number): number {
   if (Number.isNaN(amount)) return 1;

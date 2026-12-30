@@ -109,13 +109,15 @@ function draw(
 ): Part[] {
   const traits = ENGINES[engine];
   let parts: Part[] = [{ sigma: 0, weights: new Array<number>(rows).fill(1) }];
-  // What one blur() of `radius` draws over a backdrop already blurred by `under`.
-  const blurOver = (under: number, radius: number) =>
-    Math.sqrt(
-      (1 + traits.carry) * under ** 2 +
-        radius ** 2 +
-        traits.compound * under * radius
+  // What one blur() of `radius` draws over a backdrop already blurred by
+  // `under`. A blur much weaker than what is under it carries less of it.
+  const blurOver = (under: number, radius: number) => {
+    const carry =
+      under > 0 ? traits.carry * Math.min(1, (4 * radius) / under) : 0;
+    return Math.sqrt(
+      (1 + carry) * under ** 2 + radius ** 2 + traits.compound * under * radius
     );
+  };
   for (const layer of layers) {
     // The blur() functions of a layer run one after the other, each over what the one before drew.
     const each = layer.radius * traits.drawn;

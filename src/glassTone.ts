@@ -230,8 +230,13 @@ export function toneColor(tone: GlassTone, colour: Rgb): Rgb {
  * alone. Where nothing is behind the glass, as inside an ancestor that is
  * fading in, the glass stays clear: a matrix that set alpha would draw its
  * lift there as an opaque dark slab.
+ *
+ * With `opaque` the result has no alpha at all. That is for two pictures a
+ * filter multiplies: a filter works on colours already multiplied by their
+ * alpha, so pictures that are partly see-through would be multiplied by it
+ * twice and come out too clear. The filter puts the alpha back afterwards.
  */
-export function matrixValues(affine: ColorAffine): string {
+export function matrixValues(affine: ColorAffine, opaque = false): string {
   const cell = (value: number): string => String(Number(value.toFixed(4)));
   const rows: string[] = [];
   for (let row = 0; row < 3; row++) {
@@ -240,7 +245,7 @@ export function matrixValues(affine: ColorAffine): string {
       `${cell(affine[at]!)} ${cell(affine[at + 1]!)} ${cell(affine[at + 2]!)} 0 ${cell(affine[at + 3]!)}`
     );
   }
-  rows.push('0 0 0 1 0');
+  rows.push(opaque ? '0 0 0 0 1' : '0 0 0 1 0');
   return rows.join(' ');
 }
 
