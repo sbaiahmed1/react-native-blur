@@ -14,3 +14,7 @@ test('shrinks size, distance and merge spacing together on a narrow screen', () 
   expect(fitted.spacing).toBeCloseTo(36 * k);
   expect(3 * fitted.size + 2 * fitted.apart + 32).toBeCloseTo(310);
 });
+
+test('keeps the buttons as they are in a pre-rendered page, where the width is 0', () => {
+  expect(fitScale(film, 0)).toEqual(film);
+});

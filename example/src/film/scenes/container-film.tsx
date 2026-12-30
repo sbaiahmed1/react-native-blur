@@ -1,17 +1,18 @@
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useDerivedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { fitScale } from '@/screens/glass/fit-scale';
 import { MapLayer } from '@/screens/glass/map-hero';
 import { MergingControls, SCALES } from '@/screens/glass/merging-controls';
+import { useWindowWidth } from '@/ui/use-window-width';
 
 import type { FilmSceneProps } from '../scenes';
 
 /** LiquidGlassContainer: map buttons sliding together and merging, then apart, once per loop. */
 export function ContainerFilm({ phase }: FilmSceneProps) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const width = useWindowWidth();
   const progress = useDerivedValue(
     () => (1 - Math.cos(phase.get() * 2 * Math.PI)) / 2
   );
