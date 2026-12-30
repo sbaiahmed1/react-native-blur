@@ -1,10 +1,6 @@
 import { FakeElement, FakeText, div, styleOf } from '../__fixtures__/fakeDom';
 import type { MirrorElement } from '../glassMirrorDom.web';
 import {
-  MIRROR_ATTRIBUTE,
-  MIRROR_NO_FORM,
-  MirrorTooLarge,
-  SCROLL_ATTRIBUTE,
   alphaOf,
   arrange,
   backdropChain,
@@ -12,17 +8,23 @@ import {
   boxOf,
   cloneKind,
   cloneTree,
-  flatTransform,
+  fitPicture,
   flatten,
+  flatTransform,
   grown,
   isSecret,
+  MIRROR_ATTRIBUTE,
+  MIRROR_NO_FORM,
+  MirrorTooLarge,
   paintRank,
   paintsBefore,
   reach,
   reconcile,
   sanitize,
+  SCROLL_ATTRIBUTE,
   syncAttribute,
   syncControl,
+  wholeSize,
 } from '../glassMirrorTree.web';
 import type { Box, CloneJob, MirrorWrite } from '../glassMirrorTree.web';
 
@@ -37,6 +39,7 @@ function job(overrides: Partial<CloneJob> = {}): CloneJob {
     copies: new WeakMap(),
     stubs: new WeakMap(),
     budget: { left: 100 },
+    fresh: new WeakSet(),
     scrolled: [],
     pictures: [],
     flat: false,
@@ -68,6 +71,22 @@ describe('paint order', () => {
   it('orders by z-index before the order in the document', () => {
     const higher = paintRank({ position: 'absolute', zIndex: '9' });
     expect(paintsBefore(above, 7, higher, 1)).toBe(true);
+  });
+
+  it('counts a z-index only where the browser does', () => {
+    // Not positioned, in a block: the browser ignores the z-index, and the
+    // computed style gives the number all the same.
+    expect(paintRank({ position: 'static', zIndex: '0' })).toEqual(flow);
+    expect(paintRank({ position: 'static', zIndex: '5' })).toEqual(flow);
+    expect(paintRank({ position: 'static', zIndex: '-1' })).toEqual(flow);
+    // An item of a flex or grid container takes one with no position.
+    expect(paintRank({ position: 'static', zIndex: '0' }, true)).toEqual(
+      positioned
+    );
+    expect(paintRank({ position: 'static', zIndex: '5' }, true)).toEqual(above);
+    expect(paintRank({ position: 'static', zIndex: '-1' }, true)).toEqual(
+      below
+    );
   });
 
   it('paints a box that makes a stacking context with the positioned ones', () => {
@@ -212,6 +231,20 @@ describe('backdropSources', () => {
       grown(GLASS, 50)
     );
     expect(sources).toEqual([under, earlier, later]);
+  });
+
+  it('takes an earlier sibling in the flow whose z-index does not count', () => {
+    const { glass, earlier, panel } = page();
+    // Neither is positioned and the panel is a block: both paint in the
+    // flow, in the order of the document, whatever z-index is written.
+    earlier.computed = { position: 'static', zIndex: '0' };
+    glass.computed = { position: 'static' };
+    panel.computed = { ...panel.computed, display: 'block' };
+    const link = { ancestor: panel, child: glass };
+    expect(backdropSources(link, styleOf, grown(GLASS, 50))).toEqual([earlier]);
+    // In a flex container the z-index counts: the sibling is over the glass.
+    panel.computed = { ...panel.computed, display: 'flex' };
+    expect(backdropSources(link, styleOf, grown(GLASS, 50))).toEqual([]);
   });
 
   it('never takes a script or a style sheet', () => {
@@ -476,6 +509,92 @@ describe('cloneTree', () => {
     expect(state.pictures[0]![0]).toBe(canvas);
   });
 
+  it('counts all that a copy made whole holds', () => {
+    const chart = (paths: number) => {
+      const svg = new FakeElement(
+        'SVG',
+        {},
+        { left: 100, top: 100, width: 100, height: 60 }
+      );
+      for (let index = 0; index < paths; index++) {
+        svg.add(new FakeElement('PATH', { d: `M${index} 0` }));
+      }
+      return svg;
+    };
+    expect(wholeSize(chart(10))).toBe(11);
+    // Ten paths and the SVG itself.
+    const state = job({ budget: { left: 20 } });
+    const copy = cloneTree(chart(10), state) as FakeElement;
+    expect(copy.elements).toHaveLength(10);
+    expect(state.budget.left).toBe(9);
+    // One too many is refused before any of it is copied.
+    const tight = job({ budget: { left: 10 } });
+    const large = chart(10);
+    expect(() => cloneTree(large, tight)).toThrow(MirrorTooLarge);
+    expect(tight.budget.left).toBe(10);
+    expect(tight.copies.has(large)).toBe(false);
+  });
+
+  it('empties the secret controls inside a copy made whole', () => {
+    const field = (attributes: Record<string, string>, typed: string) => {
+      const input = new FakeElement('INPUT', { ...attributes, value: typed });
+      input.type = attributes.type;
+      input.value = typed;
+      return input;
+    };
+    const password = field({ type: 'password' }, 'hunter2');
+    const code = field(
+      { type: 'text', autocomplete: 'one-time-code' },
+      '123456'
+    );
+    const plain = field({ type: 'text' }, 'hello');
+    const svg = new FakeElement(
+      'SVG',
+      {},
+      { left: 100, top: 100, width: 200, height: 80 }
+    ).add(new FakeElement('FOREIGNOBJECT').add(password, code, plain));
+    const copy = cloneTree(svg, job()) as FakeElement;
+    const [copiedPassword, copiedCode, copiedPlain] =
+      copy.elements[0]!.elements;
+    // What is typed into a secret field stays in that field, however deep.
+    for (const secret of [copiedPassword!, copiedCode!]) {
+      expect(secret.getAttribute('value')).toBeNull();
+      expect(secret.value).toBe('');
+    }
+    // Any other field is copied with what was typed.
+    expect(copiedPlain!.value).toBe('hello');
+    // The originals are left alone.
+    expect(password.value).toBe('hunter2');
+    expect(password.getAttribute('value')).toBe('hunter2');
+  });
+
+  it('gives a video its frame size once the video knows it', () => {
+    const video = new FakeElement(
+      'VIDEO',
+      {},
+      { left: 100, top: 100, width: 160, height: 90 }
+    );
+    const state = job({
+      createElement: (name) => {
+        const element = new FakeElement(name.toUpperCase());
+        // A canvas starts at 300 by 150, as in a browser.
+        if (name === 'canvas')
+          Object.assign(element, { width: 300, height: 150 });
+        return element;
+      },
+    });
+    // No metadata yet: no frame size.
+    Object.assign(video, { videoWidth: 0, videoHeight: 0 });
+    const copy = cloneTree(video, state) as FakeElement & {
+      width: number;
+      height: number;
+    };
+    expect([copy.width, copy.height]).toEqual([1, 1]);
+    Object.assign(video, { videoWidth: 640, videoHeight: 360 });
+    fitPicture(video as never, copy as never);
+    expect([copy.width, copy.height]).toEqual([640, 360]);
+  });
+
   it('remembers what was scrolled and carries what was typed', () => {
     const input = new FakeElement(
       'INPUT',
@@ -504,6 +623,23 @@ describe('cloneTree', () => {
     expect(copy.elements[1]!.getAttribute('value')).toBeNull();
   });
 
+  it('prunes a copy of a copy as it prunes the original', () => {
+    // The mirror of one glass holds copies, and a glass over it copies those.
+    // A copy is laid out like its original: the fake DOM gives it the same
+    // box and computed style, and the inline style written on it comes along.
+    const everything = job({ zone: grown(GLASS, 1000) });
+    const once = cloneTree(list(10), everything) as FakeElement;
+    expect(once.elements.every((row) => row.elements.length > 0)).toBe(true);
+    once.elements[1]!.style.setProperty('opacity', '0.5', 'important');
+    const twice = cloneTree(once, job()) as FakeElement;
+    // The zone runs from 50 to 250: rows 1 to 6 reach it, as in the original.
+    const full = twice.elements.filter((row) => row.elements.length > 0);
+    expect(full).toHaveLength(6);
+    expect(twice.elements[9]!.style.get('height')).toBe('40px');
+    expect(twice.elements[1]!.style.get('opacity')).toBe('0.5');
+    expect(twice.elements[1]!.style.important.has('opacity')).toBe(true);
+  });
+
   it('copies the mirror of another glass only when that glass overlaps', () => {
     const stageOf = (left: number) =>
       div({ left, top: 100, width: 50, height: 50 }).add(
@@ -522,6 +658,11 @@ describe('cloneTree', () => {
 });
 
 describe('reconcile', () => {
+  /** A later pass: what an earlier one copied is not new any more. */
+  const nextPass = (state: CloneJob) => {
+    state.fresh = new WeakSet();
+  };
+
   it('gives a new child a copy, in place', () => {
     const source = list(3);
     const state = job();
@@ -567,6 +708,7 @@ describe('reconcile', () => {
       row.box.top -= 240;
       for (const part of row.elements) part.box.top -= 240;
     }
+    nextPass(state);
     const writes: MirrorWrite[] = [];
     reconcile(source, copy, state, writes, true);
     run(writes);
@@ -579,11 +721,52 @@ describe('reconcile', () => {
     expect(copy.elements[5]!.elements).toHaveLength(1);
   });
 
+  it('counts every copy once in a full pass, also what the pass itself made', () => {
+    const source = list(4);
+    const state = job();
+    const copy = cloneTree(source, state) as FakeElement;
+    // The list, its four rows, and the part inside each of the three rows
+    // that reach the zone: eight copies.
+    const made = 100 - state.budget.left;
+    expect(made).toBe(8);
+    // The same pass goes over it in full: nothing is counted a second time.
+    const sameWrites: MirrorWrite[] = [];
+    reconcile(source, copy, state, sameWrites, true);
+    expect(state.budget.left).toBe(100 - made);
+    // A later full pass starts its count again, and counts what is inside
+    // the list: all but the list itself, which whoever holds it counts.
+    nextPass(state);
+    state.budget.left = 100;
+    reconcile(source, copy, state, [], true);
+    expect(state.budget.left).toBe(100 - (made - 1));
+  });
+
+  it('counts a copy made whole in full when a full pass keeps it', () => {
+    const svg = new FakeElement(
+      'SVG',
+      {},
+      { left: 100, top: 100, width: 100, height: 60 }
+    );
+    for (let index = 0; index < 5; index++) svg.add(new FakeElement('PATH'));
+    const source = div({ left: 100, top: 100, width: 200, height: 100 }).add(
+      svg
+    );
+    const state = job();
+    const copy = cloneTree(source, state) as FakeElement;
+    // The box, the SVG and its five paths.
+    expect(state.budget.left).toBe(100 - 7);
+    nextPass(state);
+    state.budget.left = 100;
+    reconcile(source, copy, state, [], true);
+    expect(state.budget.left).toBe(100 - 6);
+  });
+
   it('follows the size of an original that stays an empty box', () => {
     const source = list(10);
     const state = job();
     const copy = cloneTree(source, state) as FakeElement;
     source.elements[9]!.box.height = 64;
+    nextPass(state);
     const writes: MirrorWrite[] = [];
     reconcile(source, copy, state, writes, true);
     run(writes);
@@ -629,6 +812,31 @@ describe('flatten', () => {
     expect(copy.getAttribute(SCROLL_ATTRIBUTE)).toBe('');
     expect(copy.style.get('transform')).toBe('matrix(1, 0, 0, 1, 10, 20)');
     expect(copy.style.important.has('transform')).toBe(true);
+  });
+
+  it('takes back a transform once the original has none', () => {
+    const source = div({}, {}, { transform: 'matrix(1, 0, 0, 1, 10, 20)' });
+    const copy = div();
+    const state = job({ flat: true });
+    flatten(source, copy, state);
+    expect(copy.style.get('transform')).toBe('matrix(1, 0, 0, 1, 10, 20)');
+    // The class that moved the original goes. Nothing replaces the inline
+    // style of the copy then, so what was written there must go too.
+    source.computed = { transform: 'none' };
+    flatten(source, copy, state);
+    expect(copy.style.get('transform')).toBeUndefined();
+    // A `none` that came with the original's own inline style stays.
+    copy.style.setProperty('transform', 'none');
+    flatten(source, copy, state);
+    expect(copy.style.get('transform')).toBe('none');
+  });
+
+  it('does not mark a box that only hides its overflow', () => {
+    // The mark makes a copy `overflow: hidden`, which this one is already.
+    const source = div({}, {}, { overflowX: 'hidden', overflowY: 'hidden' });
+    const copy = div();
+    flatten(source, copy, job({ flat: true }));
+    expect(copy.getAttribute(SCROLL_ATTRIBUTE)).toBeNull();
   });
 
   it('clears the mark of a box that no longer scrolls', () => {

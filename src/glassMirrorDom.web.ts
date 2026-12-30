@@ -13,6 +13,7 @@ export interface MirrorRect {
 export interface MirrorStyle {
   setProperty(name: string, value: string, priority?: string): void;
   removeProperty(name: string): void;
+  getPropertyValue?(name: string): string;
 }
 
 /** What `getComputedStyle` returns, read by camelCase property name. */
