@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
-import { dom, turnedOnPage } from './glassDom.web';
-import type { DomElement, DomPointerEvent } from './glassDom.web';
+import { dom, turnedOnPage, turnsBox } from './glassDom.web';
+import type {
+  DomElement,
+  DomMutationObserver,
+  DomPointerEvent,
+} from './glassDom.web';
 import { acquireLensFilter, askForDataImages } from './glassFilter.web';
 import type { LensRadii, LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
@@ -55,6 +59,80 @@ const MOTION_EVENTS = [
   'animationend',
   'animationcancel',
 ] as const;
+
+/** What is known of something a glass view is in: whether its own transform turns it, and which views to tell. */
+interface Above {
+  turns: boolean;
+  views: Set<() => void>;
+}
+
+// One observer for every glass view on the page. A write to an element that
+// many views are in costs one look at that element, and the views are only
+// told when the write turned it or set it upright: a transform that moves or
+// scales, written on every frame, tells nobody.
+const aboves = new Map<DomElement, Above>();
+let aboveObserver: DomMutationObserver | null = null;
+
+const ABOVE_OPTIONS = {
+  attributes: true,
+  attributeFilter: ['style', 'class'],
+};
+
+const turnsNow = (element: DomElement): boolean =>
+  turnsBox(dom.getComputedStyle?.(element).transform);
+
+/**
+ * Calls `changed` when a style or a class written on anything `element` is
+ * in turns that thing or sets it upright. Returns what stops it.
+ */
+function watchAbove(element: DomElement, changed: () => void): () => void {
+  const Mutation = dom.MutationObserver;
+  if (!Mutation) return () => {};
+  aboveObserver ??= new Mutation((records) => {
+    const told = new Set<() => void>();
+    for (const record of records ?? []) {
+      const above = record.target ? aboves.get(record.target) : undefined;
+      if (!above) continue;
+      const turns = turnsNow(record.target!);
+      if (turns === above.turns) continue;
+      above.turns = turns;
+      for (const view of above.views) told.add(view);
+    }
+    for (const view of told) view();
+  });
+  const chain: DomElement[] = [];
+  for (
+    let node = element.parentNode;
+    node && (node.nodeType === undefined || node.nodeType === 1);
+    node = node.parentNode
+  ) {
+    chain.push(node);
+    let above = aboves.get(node);
+    if (!above) {
+      above = { turns: turnsNow(node), views: new Set() };
+      aboves.set(node, above);
+      aboveObserver.observe(node, ABOVE_OPTIONS);
+    }
+    above.views.add(changed);
+  }
+  return () => {
+    let dropped = false;
+    for (const node of chain) {
+      const above = aboves.get(node);
+      if (!above) continue;
+      above.views.delete(changed);
+      if (above.views.size === 0) dropped = aboves.delete(node) || dropped;
+    }
+    if (!dropped || !aboveObserver) return;
+    // An observer cannot stop watching one element: it starts again with
+    // those that still have a view in them.
+    aboveObserver.disconnect();
+    if (aboves.size === 0) aboveObserver = null;
+    else
+      for (const node of aboves.keys())
+        aboveObserver.observe(node, ABOVE_OPTIONS);
+  };
+}
 
 function measure(element: DomElement): GlassShape | null {
   const width = element.clientWidth;
@@ -147,31 +225,11 @@ export function useGlassShape(
     };
     for (const type of MOTION_EVENTS) dom.addEventListener?.(type, moved);
     // A style or a class written on anything the view is in can turn it or
-    // set it upright at once, with no transition and no change of size. Only
-    // whether the view is turned is asked then, which is all that such a
-    // write above the view can change of its shape.
-    const Mutation = dom.MutationObserver;
-    const above = Mutation
-      ? new Mutation(() => {
-          const turned = turnedOnPage(element);
-          setShape((current) =>
-            current && current.turned !== turned ? measure(element) : current
-          );
-        })
-      : null;
-    for (
-      let node = element.parentNode;
-      above && node && (node.nodeType === undefined || node.nodeType === 1);
-      node = node.parentNode
-    ) {
-      above.observe(node, {
-        attributes: true,
-        attributeFilter: ['style', 'class'],
-      });
-    }
+    // set it upright at once, with no transition and no change of size.
+    const unwatch = watchAbove(element, update);
     return () => {
       observer.disconnect();
-      above?.disconnect();
+      unwatch();
       for (const type of MOTION_EVENTS) dom.removeEventListener?.(type, moved);
     };
   }, [ref, enabled, radiiKey]);

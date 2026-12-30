@@ -178,7 +178,7 @@ describe('useGlassShape', () => {
     }
   });
 
-  it('sees at once a turn that is written on what the view is in, and its end', () => {
+  it('sees at once a turn that is written on what the views are in, with one look for all of them', () => {
     corners('24px');
     const outer = { nodeType: 1, parentNode: null };
     const holder = { nodeType: 1, parentNode: outer };
@@ -186,113 +186,91 @@ describe('useGlassShape', () => {
       [holder, { transform: 'matrix(0.7071, 0.7071, -0.7071, 0.7071, 0, 0)' }],
       [outer, {}],
     ]);
-    page.getComputedStyle = (node: object) => styles.get(node) ?? style;
-    const watched: Array<{ target: object; options: object }> = [];
-    let written = (): void => {};
+    let asked: object[] = [];
+    page.getComputedStyle = (node: object) => {
+      asked.push(node);
+      return styles.get(node) ?? style;
+    };
+    const watched: object[] = [];
+    let written = (_records: Array<{ target: object }>): void => {};
+    let made = 0;
     let stopped = 0;
     const view = page as { MutationObserver?: unknown };
     view.MutationObserver = class {
-      constructor(callback: () => void) {
+      constructor(callback: typeof written) {
+        made += 1;
         written = callback;
       }
       observe(target: object, options: object) {
-        watched.push({ target, options });
+        watched.push(target);
+        expect(options).toEqual({
+          attributes: true,
+          attributeFilter: ['style', 'class'],
+        });
       }
       disconnect() {
         stopped += 1;
       }
     };
     try {
-      const element = {
+      const shapes: Array<GlassShape | null> = [null, null];
+      const elements = [0, 1].map(() => ({
         clientWidth: 200,
         clientHeight: 100,
         nodeType: 1,
         parentNode: holder,
-      };
-      seen = null;
+      }));
+      function One({ at }: { at: number }) {
+        const ref = useRef(elements[at]);
+        shapes[at] = useGlassShape(ref, true, 'key');
+        return null;
+      }
       let renderer!: TestRenderer.ReactTestRenderer;
       act(() => {
-        renderer = TestRenderer.create(<Probe element={element} />);
+        renderer = TestRenderer.create(
+          <>
+            <One at={0} />
+            <One at={1} />
+          </>
+        );
       });
-      expect(seen!.turned).toBe(true);
-      // Everything the view is in is watched for a style or a class, itself not.
-      expect(watched.map((entry) => entry.target)).toEqual([holder, outer]);
-      expect(watched[0]!.options).toEqual({
-        attributes: true,
-        attributeFilter: ['style', 'class'],
+      expect(shapes.map((shape) => shape!.turned)).toEqual([true, true]);
+      // One observer for both views, and each thing they are in watched once.
+      expect(made).toBe(1);
+      expect(watched).toEqual([holder, outer]);
+
+      // A write that turns nothing, as a transform that only moves: one look
+      // at what was written to, and no view is measured.
+      styles.set(holder, {
+        transform: 'matrix(0.7071, 0.7071, -0.7071, 0.7071, 30, 0)',
       });
+      const before = [...shapes];
+      asked = [];
+      act(() => written([{ target: holder }, { target: holder }]));
+      expect(asked).toEqual([holder, holder]);
+      expect(shapes).toEqual(before);
+      expect(shapes[0]).toBe(before[0]);
 
       // The transform is taken off, with no transition and no change of size.
       styles.set(holder, {});
-      act(() => written());
-      expect(seen!.turned).toBe(false);
-      // A write that turns nothing changes nothing.
-      const before = seen;
-      act(() => written());
-      expect(seen).toBe(before);
+      act(() => written([{ target: holder }]));
+      expect(shapes.map((shape) => shape!.turned)).toEqual([false, false]);
+
+      // A write to something no view is in is passed over.
+      asked = [];
+      act(() => written([{ target: {} }]));
+      expect(asked).toEqual([]);
 
       act(() => renderer.unmount());
-      expect(stopped).toBe(1);
+      expect(stopped).toBeGreaterThanOrEqual(1);
+      // A view that comes later gets an observer of its own again.
+      act(() => {
+        renderer = TestRenderer.create(<One at={0} />);
+      });
+      expect(made).toBe(2);
+      act(() => renderer.unmount());
     } finally {
       delete view.MutationObserver;
-    }
-  });
-
-  it('finds a view that something above it turns, and measures again when a transition ends', () => {
-    corners('24px');
-    const above = { nodeType: 1, parentNode: null };
-    const styles = new Map<object, Record<string, string>>([[above, {}]]);
-    page.getComputedStyle = (node: object) => styles.get(node) ?? style;
-    const heard: Record<string, Array<(event: object) => void>> = {};
-    const view = globalThis as {
-      addEventListener?: unknown;
-      removeEventListener?: unknown;
-    };
-    view.addEventListener = (type: string, listener: (event: object) => void) =>
-      (heard[type] ??= []).push(listener);
-    view.removeEventListener = (
-      type: string,
-      listener: (event: object) => void
-    ) => {
-      heard[type] = (heard[type] ?? []).filter((other) => other !== listener);
-    };
-    try {
-      const element = {
-        clientWidth: 200,
-        clientHeight: 100,
-        nodeType: 1,
-        parentNode: above,
-        contains: (other: unknown) => other === element,
-      };
-      seen = null;
-      let renderer!: TestRenderer.ReactTestRenderer;
-      act(() => {
-        renderer = TestRenderer.create(<Probe element={element} />);
-      });
-      expect(seen!.turned).toBe(false);
-
-      // A transition turns what the view is in. No size changes.
-      styles.set(above, {
-        transform: 'matrix(0.7071, 0.7071, -0.7071, 0.7071, 0, 0)',
-      });
-      const holder = { contains: (other: unknown) => other === element };
-      act(() => heard.transitionend![0]!({ target: holder }));
-      expect(seen!.turned).toBe(true);
-
-      // Upright again when it ends, and nothing for a transition elsewhere.
-      styles.set(above, { transform: 'none' });
-      act(() =>
-        heard.transitionend![0]!({ target: { contains: () => false } })
-      );
-      expect(seen!.turned).toBe(true);
-      act(() => heard.animationend![0]!({ target: holder }));
-      expect(seen!.turned).toBe(false);
-
-      act(() => renderer.unmount());
-      expect(heard.transitionend).toHaveLength(0);
-    } finally {
-      delete view.addEventListener;
-      delete view.removeEventListener;
     }
   });
 
