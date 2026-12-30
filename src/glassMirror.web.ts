@@ -892,6 +892,10 @@ class Mirror {
     if (ownWidth * ownHeight > MIRROR_LIMITS.area) {
       return this.state === 'failed' ? null : [() => this.fail(now)];
     }
+    // A stage is put in the page by the writes of the pass that builds it.
+    // Where those were dropped, the stage is built again: nothing else would
+    // put it there, and the host would keep showing the stage before it.
+    if (this.stage && this.stage.parentNode !== this.host) this.stage = null;
     const glass = boxOf(rect);
     this.lastGlass = glass;
     const job = this.job;
@@ -1188,6 +1192,8 @@ class Mirror {
     this.dirtyWholes.clear();
     this.dirtyDecor.clear();
     this.stage = stage;
+    // Every copy of a new stage is counted against a full budget.
+    this.counted = true;
     this.backing = backing;
     this.backingColor = '\u0000';
     this.size = { width: 0, height: 0 };
