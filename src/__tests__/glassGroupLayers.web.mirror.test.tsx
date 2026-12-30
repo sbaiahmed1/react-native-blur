@@ -44,24 +44,32 @@ jest.mock('../glassMirrorFilter.web', () => ({
   },
 }));
 
-let frames: Array<() => void> = [];
+let frames = new Map<number, () => void>();
+let lastFrame = 0;
 const realFrame = globalThis.requestAnimationFrame;
+const realCancel = globalThis.cancelAnimationFrame;
 const frame = () =>
   act(() => {
     const due = frames;
-    frames = [];
-    for (const run of due) run();
+    frames = new Map();
+    for (const run of due.values()) run();
   });
 
 beforeEach(() => {
   mockRoute = 'mirror';
-  frames = [];
+  frames = new Map();
   mockHeld.clear();
-  globalThis.requestAnimationFrame = ((run: () => void) =>
-    frames.push(run)) as never;
+  globalThis.requestAnimationFrame = ((run: () => void) => {
+    lastFrame += 1;
+    frames.set(lastFrame, run);
+    return lastFrame;
+  }) as never;
+  globalThis.cancelAnimationFrame = ((id: number) =>
+    frames.delete(id)) as never;
 });
 afterEach(() => {
   globalThis.requestAnimationFrame = realFrame;
+  globalThis.cancelAnimationFrame = realCancel;
 });
 
 const look = GLASS_LOOKS.regular.light;

@@ -228,9 +228,19 @@ it('blurs the page while a scroll lasts and fades the copy back over it', () => 
   expect(tintLayers(renderer)).toHaveLength(1);
 
   // The blur and the tint stay below while the copy fades in.
+  jest.useFakeTimers();
   report('live');
   expect(anchor().backdropFilter).toContain('blur(12px)');
   expect(copy().opacity).toBe(1);
   expect(copy().transition).toContain('opacity');
   expect(tintLayers(renderer)).toHaveLength(1);
+
+  // Then they go, or they would show through a page that is not solid.
+  act(() => {
+    jest.advanceTimersByTime(1000);
+  });
+  jest.useRealTimers();
+  expect(anchor().backdropFilter).toBeUndefined();
+  expect(copy().opacity ?? 1).toBe(1);
+  expect(tintLayers(renderer)).toHaveLength(0);
 });

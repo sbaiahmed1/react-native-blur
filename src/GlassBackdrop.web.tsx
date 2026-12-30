@@ -274,6 +274,7 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
   const [state, setState] = useState<MirrorState>('pending');
   // Whether the copy comes back after a scroll, over the blur it takes over from.
   const [returns, setReturns] = useState(false);
+  const fadeRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Glass with a frost has it drawn by the lens filter, which then wants its
   // picture blurred first. Glass without one is bent and then blurred.
   const frosted = look.frost.share > 0 && look.frost.sigma > 0;
@@ -303,6 +304,11 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
         showPage(anchor, scaleRef.current, under.blur);
         styleOfNode(tintRef.current)?.setProperty('opacity', `${under.tint}`);
       } else if (next === 'live') showCopy(scaleRef.current);
+      clearTimeout(fadeRef.current);
+      if (next === 'live') {
+        // What is under the copy would show through a page that is not solid.
+        fadeRef.current = setTimeout(() => setReturns(false), 2 * RETURN_MS);
+      }
       if (next === 'paused') setReturns(true);
       else if (next !== 'live') setReturns(false);
       setState(next);
@@ -315,6 +321,7 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
     return () => {
       mirrorRef.current = null;
       mirror?.destroy();
+      clearTimeout(fadeRef.current);
       setState('pending');
     };
   }, []);
