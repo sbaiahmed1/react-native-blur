@@ -6,14 +6,14 @@ import type {
 /**
  * The web progressive blur as numbers: the blur iOS draws at each point of a
  * ProgressiveBlurView, and the stack of masked backdrop-filter layers that
- * draws the same on the web. Nothing here touches the DOM, so the lab in
- * scripts/web-glass/progressive runs it in Node against screenshots.
+ * draws the same on the web. Nothing here touches the DOM, so it runs in
+ * Node against screenshots.
  */
 
 /**
  * Gaussian sigma in px at the plateau per unit of `blurAmount`. Native
- * captures of iOS 27.3 read 1.91 pt at amounts 10 to 80, with the edge fit of
- * scripts/web-glass/progressive/sigma.mjs, in every row up to 110 pt of sigma.
+ * captures of iOS 27.3 read 1.91 pt at amounts 10 to 80, with an error
+ * function fitted to a blurred edge, in every row up to 110 pt of sigma.
  * The Swift source sets no cap on the radius, so the web has none either.
  */
 export const PROGRESSIVE_SIGMA_PER_AMOUNT = 1.91;
@@ -66,7 +66,8 @@ interface EngineTraits {
 }
 
 // Measured in Chrome 159, Safari 27.3 (iOS simulator) and Firefox 162, on its
-// GPU renderer, with scripts/web-glass/progressive (its README has each number).
+// GPU renderer. The tools and each number are in the history of pull
+// request #279.
 //  - Chrome and Firefox compound stacked blurs a little past the root of the
 //    sum of squares and mirror the backdrop at the border of the element.
 //  - Chrome draws 5 to 11% less blur than asked from a power of two of device
@@ -286,8 +287,8 @@ function fadeFraction(
  * How an edge fit reads a mix of two blurs, `under` and `over`, with the
  * share `share` of the stronger one: under + (over - under) * share^power.
  * The power is 1 for two equal blurs and grows with their ratio, because the
- * fit follows the sharper part of the edge. Fitted to the edge fit of the lab
- * for ratios up to 3.
+ * fit follows the sharper part of the edge. Fitted to edges measured on
+ * screenshots, for ratios up to 3.
  */
 function mixPower(ratio: number, share: number): number {
   return 1 + (ratio - 1) * (0.3 + 0.48 * share * (1 - share));
