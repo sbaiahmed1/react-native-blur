@@ -163,6 +163,46 @@ function watchAbove(element: DomElement, changed: () => void): () => void {
   };
 }
 
+/** The glass views that are measured again when something they are in moves. */
+const movers = new Set<{ element: DomElement; update: () => void }>();
+
+/**
+ * A transition or an animation started or stopped somewhere. One listener
+ * serves every glass view: what is remembered of the things under the element
+ * it came from is read again once, however many views are under it, and then
+ * each of those views is measured. These events reach the window from
+ * wherever they happen.
+ */
+function heardMotion(event?: { target?: unknown }): void {
+  const target = event?.target as DomElement | null | undefined;
+  if (!target || typeof target.contains !== 'function') return;
+  const under: Array<() => void> = [];
+  for (const mover of movers) {
+    if (target.contains(mover.element)) under.push(mover.update);
+  }
+  if (under.length === 0) return;
+  // What is remembered of the things the views are in is as old as their
+  // last written style: the motion may have turned one of them since.
+  rereadAbove(target);
+  for (const update of under) update();
+}
+
+/** Calls `update` when a transition or an animation of `element`, or of anything it is in, starts or stops. */
+function watchMotion(element: DomElement, update: () => void): () => void {
+  const mover = { element, update };
+  if (movers.size === 0) {
+    for (const type of MOTION_EVENTS) dom.addEventListener?.(type, heardMotion);
+  }
+  movers.add(mover);
+  return () => {
+    movers.delete(mover);
+    if (movers.size > 0) return;
+    for (const type of MOTION_EVENTS) {
+      dom.removeEventListener?.(type, heardMotion);
+    }
+  };
+}
+
 function measure(element: DomElement): GlassShape | null {
   const width = element.clientWidth;
   const height = element.clientHeight;
@@ -245,25 +285,15 @@ export function useGlassShape(
     observer.observe(element);
     // A transition or an animation of the view, or of anything it is in, can
     // turn it and set it upright again without a change of size. It is
-    // measured when one starts and when one ends. These events reach the
-    // window from wherever they happen.
-    const moved = (event?: { target?: unknown }) => {
-      const target = event?.target as DomElement | null | undefined;
-      if (!target || typeof target.contains !== 'function') return;
-      if (!target.contains(element)) return;
-      // What is remembered of the things the view is in is as old as their
-      // last written style: the motion may have turned one of them since.
-      rereadAbove(target);
-      update();
-    };
-    for (const type of MOTION_EVENTS) dom.addEventListener?.(type, moved);
+    // measured when one starts and when one ends.
+    const unmoved = watchMotion(element, update);
     // A style or a class written on anything the view is in can turn it or
     // set it upright at once, with no transition and no change of size.
     const unwatch = watchAbove(element, update);
     return () => {
       observer.disconnect();
       unwatch();
-      for (const type of MOTION_EVENTS) dom.removeEventListener?.(type, moved);
+      unmoved();
     };
   }, [ref, enabled, radiiKey]);
   return shape;
