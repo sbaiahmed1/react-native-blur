@@ -37,12 +37,16 @@ describe('useGlassShape', () => {
 
   const measure = (width: number, height: number): GlassShape | null => {
     seen = null;
+    let renderer!: TestRenderer.ReactTestRenderer;
     act(() => {
-      TestRenderer.create(
+      renderer = TestRenderer.create(
         <Probe element={{ clientWidth: width, clientHeight: height }} />
       );
     });
-    return seen;
+    const shape = seen;
+    // The views of a page share their listeners: none is left for the next test.
+    act(() => renderer.unmount());
+    return shape;
   };
 
   beforeEach(() => {
@@ -400,6 +404,32 @@ describe('useGlassShape', () => {
       for (const listeners of Object.values(heard)) {
         expect(listeners).toHaveLength(0);
       }
+    });
+
+    it('hears a motion once for all the views, and looks once at what they are in', () => {
+      const holder = node(null);
+      const elements = [
+        node(holder, true),
+        node(holder, true),
+        node(holder, true),
+      ];
+      const { shapes } = mount(elements);
+      // One listener for each kind of event, however many views there are.
+      for (const listeners of Object.values(heard)) {
+        expect(listeners).toHaveLength(1);
+      }
+      styles.set(holder, { transform: TURN });
+      const asked: object[] = [];
+      const answer = page.getComputedStyle as (at: object) => object;
+      page.getComputedStyle = (at: object) => {
+        asked.push(at);
+        return answer(at);
+      };
+      act(() => heard.transitionend![0]!({ target: holder }));
+      expect(shapes.map((shape) => shape!.turned)).toEqual([true, true, true]);
+      // What is remembered of the holder is read again once, not once a view.
+      // Each view then reads the holder as it measures itself.
+      expect(asked.filter((at) => at === holder)).toHaveLength(1 + 3);
     });
 
     it('sees a turn that a class written further up gives what the view is in', () => {
