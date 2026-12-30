@@ -49,6 +49,12 @@ export const covers = (outer: Box, inner: Box): boolean =>
  * Where an element can paint: its border box, grown by the content that
  * overflows it to the right and to the bottom. A box that only scrolls is
  * counted too large, which costs a copy and never loses one.
+ *
+ * What overflows to the left or the top is not counted: `scrollWidth` and
+ * `scrollHeight` leave it out, and nothing else tells of it short of a walk
+ * over every descendant, for every sibling this is asked of. So a child drawn
+ * above or left of a parent that is itself outside the zone, by a negative
+ * offset or a transform, is not copied.
  */
 export function reach(element: MirrorElement): Box {
   const box = boxOf(element.getBoundingClientRect());
@@ -81,10 +87,13 @@ export function alphaOf(color: string | undefined): number {
  */
 export type PaintRank = readonly [layer: number, z: number];
 
-export function paintRank(style: ComputedStyle): PaintRank {
-  const z = Number.parseInt(style.zIndex ?? '', 10);
-  if (Number.isFinite(z) && z !== 0) return z < 0 ? [0, z] : [3, z];
+export function paintRank(style: ComputedStyle, item = false): PaintRank {
   const positioned = (style.position ?? 'static') !== 'static';
+  // A z-index counts on a positioned box and on an item of a flex or grid
+  // container (`item`). On any other box the browser ignores it, and the
+  // computed style gives the number all the same.
+  const z = positioned || item ? Number.parseInt(style.zIndex ?? '', 10) : NaN;
+  if (Number.isFinite(z) && z !== 0) return z < 0 ? [0, z] : [3, z];
   // A box that makes a stacking context paints with the positioned ones.
   const stacks =
     Number.isFinite(z) ||
@@ -389,6 +398,13 @@ export interface CloneJob {
   stubs: WeakMap<object, BoxSize>;
   /** How many more copies this mirror may make. */
   budget: { left: number };
+  /**
+   * The copies made in the pass that is running. Each was counted and pruned
+   * as it was made, so a full pass, which counts every copy the mirror
+   * keeps, leaves these out: counted twice, a new part of the page would
+   * be too large at half the size.
+   */
+  fresh: WeakSet<object>;
   /** Scrolled originals and their copies, to scroll once the copies are in the page. */
   scrolled: Array<[source: MirrorElement, copy: MirrorElement]>;
   /** Canvases and videos with the canvas that shows them, to draw once the copies are in the page. */
@@ -402,9 +418,31 @@ export interface CloneJob {
   createElement(name: string): MirrorElement;
 }
 
-function spend(job: CloneJob): void {
-  if (job.budget.left <= 0) throw new MirrorTooLarge();
-  job.budget.left -= 1;
+function spend(job: CloneJob, count = 1): void {
+  if (job.budget.left < count) throw new MirrorTooLarge();
+  job.budget.left -= count;
+}
+
+/** How many elements a copy that is made whole holds: itself and all inside it. */
+export function wholeSize(element: MirrorElement): number {
+  let count = 0;
+  eachElement(element, () => {
+    count += 1;
+  });
+  return count;
+}
+
+/**
+ * Counts a copy the mirror keeps against its budget, as a full pass does for
+ * every one: one for the copy, and for a copy made whole, one for everything
+ * inside it. What is inside any other copy is counted where it is looked at.
+ */
+export function recount(
+  source: MirrorElement,
+  copy: MirrorElement,
+  job: CloneJob
+): void {
+  spend(job, cloneKind(source) === 'whole' ? wholeSize(copy) : 1);
 }
 
 const isStage = (element: MirrorElement): boolean =>
@@ -437,6 +475,7 @@ export function stubFor(source: MirrorElement, job: CloneJob): MirrorElement {
   const size = layoutSize(source);
   holdSize(stub, size);
   job.copies.set(source, stub);
+  job.fresh.add(stub);
   job.stubs.set(stub, size);
   return stub;
 }
@@ -451,7 +490,23 @@ function boxFor(source: MirrorElement, job: CloneJob): MirrorElement {
   }
   holdSize(box, layoutSize(source));
   job.copies.set(source, box);
+  job.fresh.add(box);
   return box;
+}
+
+/**
+ * Gives the canvas that shows a canvas or a video the pixels of its original:
+ * those of the canvas, or of the frame the video plays. A video knows the
+ * size of its frame only once its metadata has loaded, and is 1 by 1 until
+ * then, so this is asked again before every drawing. Setting the size of a
+ * canvas clears it, which is why it is only set when it changed.
+ */
+export function fitPicture(source: MirrorCanvas, copy: MirrorCanvas): void {
+  const video = source.tagName.toUpperCase() === 'VIDEO';
+  const width = (video ? source.videoWidth : source.width) || 1;
+  const height = (video ? source.videoHeight : source.height) || 1;
+  if (copy.width !== width) copy.width = width;
+  if (copy.height !== height) copy.height = height;
 }
 
 /** A canvas that will show the pixels of a canvas or the current frame of a video. */
@@ -464,8 +519,7 @@ function pictureFor(source: MirrorElement, job: CloneJob): MirrorElement {
     const value = source.getAttribute(name);
     if (value !== null) copy.setAttribute(name, value);
   }
-  copy.width = (video ? original.videoWidth : original.width) || 1;
-  copy.height = (video ? original.videoHeight : original.height) || 1;
+  fitPicture(original, copy);
   holdSize(copy, layoutSize(source));
   if (video) {
     // A video fits its frame into the box, a canvas stretches it.
@@ -473,10 +527,14 @@ function pictureFor(source: MirrorElement, job: CloneJob): MirrorElement {
     copy.style.setProperty('object-fit', fit || 'contain');
   }
   job.copies.set(source, copy);
+  job.fresh.add(copy);
   job.pictures.push([original, copy]);
   return copy;
 }
 
+// The overflows a user can scroll, which is what WebKit draws in a layer of
+// its own. `hidden` is not one of them, and the mark would change nothing for
+// it: all the mark does is make the copy `overflow: hidden`.
 const SCROLLS = new Set(['auto', 'scroll', 'overlay']);
 
 /** The numbers of a computed `matrix()` or `matrix3d()`: 6, 16, or none for anything else. */
@@ -534,6 +592,12 @@ export function flattening(
   }
   return (copy) => {
     if (transform) copy.style.setProperty('transform', transform, 'important');
+    else {
+      // The original has no transform now. One written here for an earlier
+      // class or animation would stay, and hold the copy out of place.
+      const held = copy.style.getPropertyValue?.('transform');
+      if (held && held !== 'none') copy.style.removeProperty('transform');
+    }
     if (mark !== null) {
       if (copy.getAttribute(SCROLL_ATTRIBUTE) !== mark) {
         copy.setAttribute(SCROLL_ATTRIBUTE, mark);
@@ -581,6 +645,20 @@ function copyControlState(source: MirrorElement, copy: MirrorElement): void {
   }
 }
 
+/**
+ * Empties, in a copy that was made whole, every control whose value stays
+ * with its original. A whole copy comes with all inside it, and cloning a
+ * control takes what was typed into it along: a password field inside an
+ * SVG's `foreignObject` would keep its password in the copy.
+ */
+function forgetSecrets(copy: MirrorElement): void {
+  eachElement(copy, (element) => {
+    if (!isSecret(element)) return;
+    element.removeAttribute('value');
+    (element as MirrorControl).value = '';
+  });
+}
+
 /** Copies what the user typed or chose in a form control to its copy. */
 export function syncControl(source: MirrorElement, copy: MirrorElement): void {
   copyControlState(source, copy);
@@ -599,19 +677,26 @@ export function cloneTree(
   if (kind === 'skip') return null;
   if (kind === 'box') return boxFor(source, job);
   if (kind === 'picture') return pictureFor(source, job);
-  spend(job);
   if (kind === 'whole') {
+    // All inside it comes with it and is counted with it, before any of it
+    // is copied: a chart of thousands of paths is as much to copy, and to
+    // copy again when it changes, as a list of thousands of rows.
+    spend(job, wholeSize(source));
     const copy = source.cloneNode(true) as MirrorElement;
     sanitize(copy, true);
     copyControlState(source, copy);
+    forgetSecrets(copy);
     job.copies.set(source, copy);
+    job.fresh.add(copy);
     return copy;
   }
+  spend(job);
   const copy = source.cloneNode(false) as MirrorElement;
   sanitize(copy);
   copyControlState(source, copy);
   flatten(source, copy, job);
   job.copies.set(source, copy);
+  job.fresh.add(copy);
   for (let child = source.firstChild; child; child = child.nextSibling) {
     const node = cloneChild(child, job);
     if (node) copy.appendChild(node);
@@ -670,19 +755,25 @@ export function backdropSources(
   let childIndex = -1;
   let index = 0;
   for (let node = link.ancestor.firstChild; node; node = node.nextSibling) {
+    // Text that lies loose in an ancestor of the glass is not copied. A copy
+    // is held in its layer by the place its original was measured at, and
+    // text has no box of its own: it would take the ancestor's whole line
+    // layout, with every sibling in it, to wrap it the same way. In
+    // react-native-web text is always inside an element of its own.
     if (node.nodeType !== ELEMENT_NODE) continue;
     if (node === link.child) childIndex = index;
     else siblings.push([node as MirrorElement, index]);
     index += 1;
   }
   if (childIndex < 0) return [];
-  const childRank = paintRank(styleOf(link.child));
+  const item = /flex|grid/.test(styleOf(link.ancestor).display ?? '');
+  const childRank = paintRank(styleOf(link.child), item);
   const found: Found[] = [];
   for (const [element, at] of siblings) {
     if (cloneKind(element) === 'skip') continue;
     // The cheap test first: most siblings are nowhere near the glass.
     if (!overlaps(reach(element), zone)) continue;
-    const rank = paintRank(styleOf(element));
+    const rank = paintRank(styleOf(element), item);
     if (paintsBefore(rank, at, childRank, childIndex)) {
       found.push({ element, rank, index: at });
     }
@@ -730,7 +821,12 @@ export function reconcile(
     let node = job.copies.get(child) ?? null;
     if (!node) {
       node = cloneChild(child, job);
-    } else if (deep && child.nodeType === ELEMENT_NODE) {
+    } else if (
+      deep &&
+      child.nodeType === ELEMENT_NODE &&
+      // One made in this pass was counted and pruned as it was made.
+      !job.fresh.has(node)
+    ) {
       const element = child as MirrorElement;
       const held = node as MirrorElement;
       const size = job.stubs.get(held);
@@ -746,7 +842,7 @@ export function reconcile(
           }
         }
       } else if (cloneKind(element) !== 'element') {
-        spend(job);
+        recount(element, held, job);
       } else if (wantsStub(element, job)) {
         node = stubFor(element, job);
       } else {

@@ -2,6 +2,7 @@
  * The backdrop layer on the mirror route, with the mirror itself replaced by
  * a handle the test drives.
  */
+import type { ReactElement } from 'react';
 import { StyleSheet, View } from 'react-native';
 import TestRenderer, { act } from 'react-test-renderer';
 
@@ -18,6 +19,7 @@ import { readTint } from '../glassTint.web';
 let mockReport: ((state: MirrorState) => void) | null = null;
 const mockPrime = jest.fn();
 const mockSetRoom = jest.fn();
+const mockDestroy = jest.fn();
 
 jest.mock('../glassMirror.web', () => ({
   ...jest.requireActual('../glassMirror.web'),
@@ -31,7 +33,7 @@ jest.mock('../glassMirror.web', () => ({
       prime: mockPrime,
       setShrink() {},
       setRoom: mockSetRoom,
-      destroy() {},
+      destroy: mockDestroy,
     };
   },
 }));
@@ -39,24 +41,33 @@ jest.mock('../glassMirror.web', () => ({
 const look = GLASS_LOOKS.regular.light;
 const tint = readTint('#0B0B0F', 1, look.tint)!;
 
-const render = (filterId: string | null, withTint = true) => {
+/** Every layer a test put up, taken down again after it. */
+let mounted: TestRenderer.ReactTestRenderer[] = [];
+
+// The preset mocks View as a class, so the layer's refs hold that class's
+// instance and the mirror is mounted with no `createNodeMock`.
+const create = (layer: ReactElement) => {
   let renderer!: TestRenderer.ReactTestRenderer;
   act(() => {
-    renderer = TestRenderer.create(
-      <GlassBackdrop
-        route="mirror"
-        look={look}
-        blur={0.6}
-        flatBlur={12}
-        scheme="light"
-        filterId={filterId}
-        tint={withTint ? tint : null}
-        radii={{}}
-      />
-    );
+    renderer = TestRenderer.create(layer);
   });
+  mounted.push(renderer);
   return renderer;
 };
+
+const render = (filterId: string | null, withTint = true) =>
+  create(
+    <GlassBackdrop
+      route="mirror"
+      look={look}
+      blur={0.6}
+      flatBlur={12}
+      scheme="light"
+      filterId={filterId}
+      tint={withTint ? tint : null}
+      radii={{}}
+    />
+  );
 
 /** The flat tint layers the backdrop draws: views of the tint's colour. */
 const tintLayers = (renderer: TestRenderer.ReactTestRenderer) =>
@@ -73,6 +84,13 @@ const report = (state: MirrorState) => act(() => mockReport!(state));
 beforeEach(() => {
   mockReport = null;
   mockPrime.mockClear();
+  mockDestroy.mockClear();
+});
+
+afterEach(() => {
+  // A layer left up keeps asking for its scaled filter, on a timer.
+  for (const renderer of mounted) act(() => renderer.unmount());
+  mounted = [];
 });
 
 it('draws the tint flat until the copy that carries it shows', () => {
@@ -104,21 +122,19 @@ it('leaves the tint to the view while there is no lens filter, and draws none wi
 it('tells the mirror the room of a frosted layer before the first copy', () => {
   mockPrime.mockClear();
   mockSetRoom.mockClear();
-  act(() => {
-    TestRenderer.create(
-      <GlassBackdrop
-        route="mirror"
-        look={look}
-        blur={0.6}
-        flatBlur={12}
-        scheme="light"
-        filterId="lens"
-        radii={{}}
-        mask="url(data:image/png;base64,AAAA)"
-        pad={34}
-      />
-    );
-  });
+  create(
+    <GlassBackdrop
+      route="mirror"
+      look={look}
+      blur={0.6}
+      flatBlur={12}
+      scheme="light"
+      filterId="lens"
+      radii={{}}
+      mask="url(data:image/png;base64,AAAA)"
+      pad={34}
+    />
+  );
   // The first copy is refused for a glass past the largest area, and that
   // area must not include the room, so the room comes first.
   expect(mockSetRoom).toHaveBeenCalledWith(34);
@@ -137,24 +153,21 @@ it('tells the mirror there is no room around a layer that keeps to the glass', (
 it('tells the mirror the room its caller made around a merged shape', () => {
   mockPrime.mockClear();
   mockSetRoom.mockClear();
-  let renderer!: TestRenderer.ReactTestRenderer;
-  act(() => {
-    renderer = TestRenderer.create(
-      <GlassBackdrop
-        route="mirror"
-        look={look}
-        blur={0.6}
-        flatBlur={12}
-        scheme="light"
-        filterId="lens"
-        radii={{}}
-        mask="url(data:image/png;base64,AAAA)"
-        maskBox={{ left: 34, top: 34, width: 200, height: 60 }}
-        room={34}
-        opacity={0.5}
-      />
-    );
-  });
+  const renderer = create(
+    <GlassBackdrop
+      route="mirror"
+      look={look}
+      blur={0.6}
+      flatBlur={12}
+      scheme="light"
+      filterId="lens"
+      radii={{}}
+      mask="url(data:image/png;base64,AAAA)"
+      maskBox={{ left: 34, top: 34, width: 200, height: 60 }}
+      room={34}
+      opacity={0.5}
+    />
+  );
   // The layer is not moved out: its caller made it larger already.
   expect(mockSetRoom).toHaveBeenCalledWith(34);
   expect(mockSetRoom.mock.invocationCallOrder[0]).toBeLessThan(
@@ -166,4 +179,15 @@ it('tells the mirror the room its caller made around a merged shape', () => {
   expect(anchor.left).toBe(0);
   // A view that fades takes its glass with it.
   expect(anchor.opacity).toBe(0.5);
+});
+
+it('mounts its mirror on the layer and takes it away when the layer goes', () => {
+  const renderer = render('lens-1');
+  // The mirror was given the two views of the layer: it reports to this one.
+  expect(mockReport).not.toBeNull();
+  expect(mockPrime).toHaveBeenCalledTimes(1);
+  expect(mockDestroy).not.toHaveBeenCalled();
+  act(() => renderer.unmount());
+  expect(mockDestroy).toHaveBeenCalledTimes(1);
+  mounted = mounted.filter((other) => other !== renderer);
 });

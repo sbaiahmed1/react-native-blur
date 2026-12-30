@@ -423,6 +423,39 @@ describe('mountMirror', () => {
     expect(mirrorReports()[0]!.layers).toBe(3);
   });
 
+  it('looks for its backdrop again when an ancestor is restyled', () => {
+    const tree = scene(page.body);
+    // A child of the app that is nowhere near the glass.
+    const banner = div(
+      { left: 0, top: 2000, width: 400, height: 80 },
+      { class: 'banner' },
+      { position: 'relative', zIndex: '0' }
+    );
+    tree.app.insertBefore(banner, tree.glass);
+    const mirror = mountMirror(tree.anchor, tree.host, () => {})!;
+    mounted.push(mirror);
+    page.flush();
+    expect(mirrorReports()[0]!.roots).toBe(1);
+    // A new class lays the app out anew, and the banner is behind the glass.
+    banner.box = { ...banner.box, top: 90 };
+    // What the glass writes on its own box, such as where it is pressed,
+    // sends the mirror looking for nothing.
+    page.mutate([
+      { type: 'attributes', target: tree.glass, attributeName: 'style' },
+    ]);
+    page.flush();
+    expect(mirrorReports()[0]!.roots).toBe(1);
+    page.mutate([
+      { type: 'attributes', target: tree.app, attributeName: 'class' },
+    ]);
+    page.flush();
+    expect(mirrorReports()[0]!.roots).toBe(2);
+    const appLayer = tree.host.elements[0]!.elements[1]!;
+    expect(
+      appLayer.elements.map((element) => element.getAttribute('class'))
+    ).toContain('banner');
+  });
+
   it('leaves no stage behind when a rebuild runs out of budget', () => {
     const { app, host, states } = mount();
     const copies = MIRROR_LIMITS.copies;
@@ -445,33 +478,67 @@ describe('mountMirror', () => {
     expect(host.elements).toHaveLength(1);
   });
 
-  it('builds a stage again when the pass that built it was dropped', () => {
+  it('gives up at once when the pass that builds a new stage runs out of budget', () => {
     const { app, host, states, stage } = mount();
     expect(host.elements).toEqual([stage]);
     const copies = MIRROR_LIMITS.copies;
     MIRROR_LIMITS.copies = 4;
     try {
       // The backdrop now reaches past the app: a new stage, and too much for
-      // the budget in the pass that builds it.
+      // the budget in the pass that builds it. The pass is told of it as of
+      // a change of children, which makes it look for its backdrop again and
+      // no more. A restyle would have it count every copy anyway, and this
+      // is about the pass that would not.
       app.computed = { backgroundColor: 'rgba(0, 0, 0, 0)' };
-      page.mutate([
-        { type: 'attributes', target: app, attributeName: 'style' },
-      ]);
+      page.mutate([{ type: 'childList', target: app }]);
       page.flush(1);
+      // A new stage counts every copy it gets, so there is nothing to count
+      // again: the mirror gives up in that pass, and leaves no stage that is
+      // half built and not in the page.
+      expect(states).toEqual(['live', 'failed']);
+      expect(host.elements).toHaveLength(0);
     } finally {
       MIRROR_LIMITS.copies = copies;
     }
-    // With room for it again, the glass shows the new backdrop and not the
-    // stage from before, whichever way the mirror got there.
-    page.flush();
+    // With room for it again, the glass shows the new backdrop.
     page.wait(4000);
     page.send('scroll', page.body);
     page.flush();
-    expect(states[states.length - 1]).toBe('live');
+    expect(states).toEqual(['live', 'failed', 'live']);
     expect(mirrorReports()[0]!.layers).toBe(3);
     expect(host.elements).toHaveLength(1);
     expect(host.elements[0]).not.toBe(stage);
-    // The stage in the page is the one the mirror writes to: three layers deep.
+  });
+
+  it('builds a stage again when the pass that built it broke on the way', () => {
+    const { app, scroller, host, states, stage } = mount();
+    expect(host.elements).toEqual([stage]);
+    // The backdrop now reaches past the app, so the next pass builds a new
+    // stage. On its way the page throws at it, once.
+    app.computed = { backgroundColor: 'rgba(0, 0, 0, 0)' };
+    const measured = scroller.getBoundingClientRect.bind(scroller);
+    let thrown = false;
+    scroller.getBoundingClientRect = () => {
+      if (!thrown) {
+        thrown = true;
+        throw new Error('not now');
+      }
+      return measured();
+    };
+    page.mutate([{ type: 'childList', target: app }]);
+    page.flush(1);
+    expect(thrown).toBe(true);
+    // The pass was dropped with what it would have put in the page. The
+    // stage from before is still there.
+    expect(host.elements).toEqual([stage]);
+    page.flush();
+    // The next one builds the stage again and puts it there, three layers
+    // deep now: the mirror does not go on writing into one that never
+    // reached the page.
+    expect(states).toEqual(['live']);
+    expect(mirrorReports()[0]!.layers).toBe(3);
+    expect(host.elements).toHaveLength(1);
+    expect(host.elements[0]).not.toBe(stage);
     let depth = 0;
     for (
       let layer = host.elements[0]!.elements[1];
@@ -482,6 +549,243 @@ describe('mountMirror', () => {
       if (depth > 5) break;
     }
     expect(depth).toBe(3);
+  });
+
+  describe('a pass that is dropped', () => {
+    let copies: number;
+    beforeEach(() => {
+      copies = MIRROR_LIMITS.copies;
+      MIRROR_LIMITS.copies = 60;
+    });
+    afterEach(() => {
+      MIRROR_LIMITS.copies = copies;
+    });
+
+    /** Children enough to run a budget of 60 out, in a row behind the glass. */
+    const crowd = (row: FakeElement, count: number): FakeElement[] => {
+      const added = Array.from({ length: count }, () =>
+        div({ left: 60, top: 110, width: 10, height: 10 }, { class: 'dot' })
+      );
+      row.add(...added);
+      return added;
+    };
+
+    it('puts a new root in the page all the same', () => {
+      const { app, glass, rows, host, states } = mount();
+      // Something new behind the glass, next to the way to it: a new root.
+      const banner = div(
+        { left: 50, top: 100, width: 200, height: 60 },
+        { class: 'banner' }
+      );
+      app.insertBefore(banner, glass);
+      // In the same pass a row gets more children than the mirror may copy.
+      const dots = crowd(rows[1]!, 80);
+      page.mutate([
+        { type: 'childList', target: app },
+        { type: 'childList', target: rows[1]! },
+      ]);
+      page.flush(1);
+      expect(states).toEqual(['live']);
+      // Most of them go again before the next pass.
+      const gone = dots.slice(2);
+      for (const dot of gone) rows[1]!.removeChild(dot);
+      page.mutate([
+        {
+          type: 'childList',
+          target: rows[1]!,
+          removedNodes: Object.assign(gone, { length: gone.length }) as never,
+        },
+      ]);
+      page.flush();
+      expect(states).toEqual(['live']);
+      // stage > [backing, layer of app > [banner, scroller, layer of glass]]
+      const appLayer = host.elements[0]!.elements[1]!;
+      expect(
+        appLayer.elements.map((copy) => copy.getAttribute('class'))
+      ).toEqual(['banner', 'scroll', null]);
+      // And the row has what is left of its new children.
+      const row = appLayer.elements[1]!.elements[0]!.elements[1]!;
+      expect(
+        row.elements.filter((copy) => copy.getAttribute('class') === 'dot')
+      ).toHaveLength(2);
+    });
+
+    it('gives up when the backdrop is too much on the second count too', () => {
+      const { rows, host, states } = mount();
+      crowd(rows[1]!, 80);
+      page.mutate([{ type: 'childList', target: rows[1]! }]);
+      page.flush();
+      expect(states).toEqual(['live', 'failed']);
+      expect(host.elements).toHaveLength(0);
+    });
+  });
+
+  describe('what is copied whole', () => {
+    const chart = (paths: number) => {
+      const svg = new FakeElement(
+        'SVG',
+        { class: 'chart' },
+        { left: 60, top: 110, width: 100, height: 40 }
+      );
+      for (let index = 0; index < paths; index++) {
+        svg.add(new FakeElement('PATH', { d: `M${index} 0` }));
+      }
+      return svg;
+    };
+    const find = (root: FakeElement, tagName: string): FakeElement[] => [
+      ...(root.tagName === tagName ? [root] : []),
+      ...root.elements.flatMap((child) => find(child, tagName)),
+    ];
+    /** A mirror over the scene with `svg` in the row behind the glass. */
+    const mountWith = (svg: FakeElement) => {
+      const tree = scene(page.body);
+      tree.rows[1]!.add(svg);
+      const states: MirrorState[] = [];
+      const mirror = mountMirror(tree.anchor, tree.host, (state) =>
+        states.push(state)
+      )!;
+      mounted.push(mirror);
+      page.flush();
+      return { ...tree, states };
+    };
+
+    it('is copied again when it gets a child of its own', () => {
+      const svg = chart(1);
+      const { host } = mountWith(svg);
+      expect(find(host, 'SVG')[0]!.elements).toHaveLength(1);
+      // React adds a path straight into the SVG.
+      svg.add(new FakeElement('PATH', { d: 'M9 9' }));
+      page.mutate([{ type: 'childList', target: svg }]);
+      page.flush();
+      const copies = find(host, 'SVG');
+      expect(copies).toHaveLength(1);
+      expect(copies[0]!.elements.map((path) => path.getAttribute('d'))).toEqual(
+        ['M0 0', 'M9 9']
+      );
+    });
+
+    it('counts for all it holds, and once however often it is copied', () => {
+      const svg = chart(5);
+      mountWith(svg);
+      const before = mirrorReports()[0]!.budget;
+      // A chart that redraws itself is one chart.
+      for (let turn = 0; turn < 3; turn++) {
+        svg.elements[0]!.setAttribute('d', `M${turn} 1`);
+        page.mutate([
+          { type: 'attributes', target: svg.elements[0]!, attributeName: 'd' },
+        ]);
+        page.flush();
+      }
+      expect(mirrorReports()[0]!.budget).toBe(before);
+      // One that grows counts for what it grew by.
+      svg.add(new FakeElement('PATH'), new FakeElement('PATH'));
+      page.mutate([{ type: 'childList', target: svg }]);
+      page.flush();
+      expect(mirrorReports()[0]!.budget).toBe(before - 2);
+    });
+
+    it('is refused when it holds more than the mirror may copy', () => {
+      const limit = MIRROR_LIMITS.copies;
+      MIRROR_LIMITS.copies = 60;
+      try {
+        // Sixty-one elements in one SVG, where the limit is sixty copies.
+        const { states, host } = mountWith(chart(60));
+        expect(states).toEqual(['failed']);
+        expect(host.elements).toHaveLength(0);
+      } finally {
+        MIRROR_LIMITS.copies = limit;
+      }
+    });
+  });
+
+  it('counts the roots it keeps, as it counted them when it made them', () => {
+    const { rows } = mount();
+    const made = mirrorReports()[0]!.budget;
+    // A class changes on a copied row: the mirror goes over every copy and
+    // counts them all again. Nothing else changed, so the count is the same.
+    page.mutate([
+      { type: 'attributes', target: rows[1]!, attributeName: 'class' },
+    ]);
+    page.flush();
+    expect(mirrorReports()[0]!.budget).toBe(made);
+  });
+
+  describe('a canvas or a video behind the glass', () => {
+    const canvasAt = (top: number) =>
+      new FakeElement('CANVAS', {}, { left: 60, top, width: 100, height: 40 });
+
+    it('is drawn when it comes to the page after the mirror', () => {
+      const { rows, app, glass } = mount();
+      expect(page.draws.count).toBe(0);
+      // Into an element the mirror already copies.
+      rows[1]!.add(canvasAt(110));
+      page.mutate([{ type: 'childList', target: rows[1]! }]);
+      page.flush();
+      page.wait(500);
+      const inRow = page.draws.count;
+      expect(inRow).toBeGreaterThan(10);
+      // And next to the way to the glass, as a root of its own.
+      app.insertBefore(canvasAt(100), glass);
+      page.mutate([{ type: 'childList', target: app }]);
+      page.flush();
+      const before = page.draws.count;
+      page.wait(160);
+      // Ten frames, two canvases.
+      expect(page.draws.count - before).toBe(20);
+    });
+
+    it('is let go when the part of the page it is in is pruned away', () => {
+      const tree = scene(page.body);
+      tree.rows[1]!.add(canvasAt(110));
+      const mirror = mountMirror(tree.anchor, tree.host, () => {})!;
+      mounted.push(mirror);
+      page.flush();
+      page.wait(160);
+      expect(page.draws.count).toBeGreaterThan(0);
+      // The list moves on by 1000 px, as if it scrolled: the row with the
+      // canvas is far from the glass now, and its copy becomes an empty box.
+      for (const row of tree.rows) {
+        row.box.top -= 1000;
+        for (const part of row.elements) part.box.top -= 1000;
+      }
+      page.mutate([
+        { type: 'attributes', target: tree.rows[1]!, attributeName: 'class' },
+      ]);
+      page.flush();
+      page.wait(500);
+      const settled = page.draws.count;
+      page.wait(1000);
+      // Nothing is drawn any more, and nothing keeps the frames coming.
+      expect(page.draws.count).toBe(settled);
+      expect(page.waiting()).toBe(0);
+    });
+
+    it('gets the size of a video frame once the video knows it', () => {
+      const tree = scene(page.body);
+      const video = new FakeElement(
+        'VIDEO',
+        {},
+        { left: 60, top: 110, width: 160, height: 90 }
+      );
+      // Playing, and its metadata not loaded yet.
+      Object.assign(video, { paused: false, videoWidth: 0, videoHeight: 0 });
+      tree.rows[1]!.add(video);
+      const mirror = mountMirror(tree.anchor, tree.host, () => {})!;
+      mounted.push(mirror);
+      page.flush();
+      const copy = (function find(root: FakeElement): FakeElement | null {
+        if (root.tagName === 'CANVAS') return root;
+        for (const child of root.elements) {
+          const found = find(child);
+          if (found) return found;
+        }
+        return null;
+      })(tree.host) as (FakeElement & { width: number; height: number }) | null;
+      expect([copy!.width, copy!.height]).toEqual([1, 1]);
+      Object.assign(video, { videoWidth: 640, videoHeight: 360 });
+      page.wait(64);
+      expect([copy!.width, copy!.height]).toEqual([640, 360]);
+    });
   });
 
   it('copies the backdrop at once when it is primed', () => {
@@ -598,6 +902,129 @@ describe('mountMirror', () => {
     } finally {
       MIRROR_LIMITS.copies = copies;
     }
+  });
+
+  describe('after it gave up', () => {
+    /** The timers the mirror set, in place of the real ones. */
+    let timers: Array<{ run: () => void; delay: number; cleared: boolean }>;
+    let set: jest.SpyInstance;
+    let clear: jest.SpyInstance;
+
+    beforeEach(() => {
+      timers = [];
+      set = jest
+        .spyOn(globalThis, 'setTimeout')
+        .mockImplementation(((run: () => void, delay: number) =>
+          timers.push({ run, delay, cleared: false })) as never);
+      clear = jest.spyOn(globalThis, 'clearTimeout').mockImplementation(((
+        handle: number
+      ) => {
+        const timer = timers[handle - 1];
+        if (timer) timer.cleared = true;
+      }) as never);
+    });
+
+    afterEach(() => {
+      set.mockRestore();
+      clear.mockRestore();
+    });
+
+    /** Lets the timer that is waiting run, as the browser would after its delay. */
+    const fire = () => {
+      const due = timers.filter((timer) => !timer.cleared);
+      expect(due).toHaveLength(1);
+      due[0]!.cleared = true;
+      due[0]!.run();
+      page.flush();
+    };
+
+    it('looks again by itself, and waits longer each time', () => {
+      const copies = MIRROR_LIMITS.copies;
+      MIRROR_LIMITS.copies = 4;
+      try {
+        const { states, host } = mount();
+        expect(states).toEqual(['failed']);
+        expect(timers.map((timer) => timer.delay)).toEqual([
+          MIRROR_LIMITS.retry,
+        ]);
+        // Nothing in the page moves. The backdrop is still too much.
+        fire();
+        expect(states).toEqual(['failed']);
+        expect(timers[timers.length - 1]!.delay).toBe(2 * MIRROR_LIMITS.retry);
+        // Now it is not: a list that was loading has its rows.
+        MIRROR_LIMITS.copies = copies;
+        fire();
+        expect(states).toEqual(['failed', 'live']);
+        expect(host.elements).toHaveLength(1);
+        // Nothing is left waiting.
+        expect(timers.filter((timer) => !timer.cleared)).toHaveLength(0);
+      } finally {
+        MIRROR_LIMITS.copies = copies;
+      }
+    });
+
+    it('stops asking by itself once the longest wait has passed', () => {
+      const copies = MIRROR_LIMITS.copies;
+      MIRROR_LIMITS.copies = 4;
+      try {
+        const { states, host } = mount();
+        const delays: number[] = [];
+        for (let turn = 0; turn < 12; turn++) {
+          const due = timers.filter((timer) => !timer.cleared);
+          if (due.length === 0) break;
+          delays.push(due[0]!.delay);
+          fire();
+        }
+        // Six tries, each after twice the wait, and then no timer at all.
+        expect(delays).toEqual(
+          [1, 2, 4, 8, 16, 32].map((times) => times * MIRROR_LIMITS.retry)
+        );
+        expect(states).toEqual(['failed']);
+        // The page still wakes it, once the last wait is over.
+        MIRROR_LIMITS.copies = copies;
+        page.wait(61000);
+        page.send('scroll', page.body);
+        page.flush();
+        expect(states).toEqual(['failed', 'live']);
+        expect(host.elements).toHaveLength(1);
+      } finally {
+        MIRROR_LIMITS.copies = copies;
+      }
+    });
+
+    it('looks again at a glass that was too large', () => {
+      const area = MIRROR_LIMITS.area;
+      MIRROR_LIMITS.area = 100;
+      try {
+        const { states, host } = mount();
+        expect(states).toEqual(['failed']);
+        fire();
+        // Still too large: it waits again, and no pass before that is held up.
+        expect(states).toEqual(['failed']);
+        expect(timers.filter((timer) => !timer.cleared)).toHaveLength(1);
+        MIRROR_LIMITS.area = area;
+        page.send('scroll', page.body);
+        page.flush();
+        expect(states).toEqual(['failed', 'live']);
+        expect(host.elements).toHaveLength(1);
+        expect(timers.filter((timer) => !timer.cleared)).toHaveLength(0);
+      } finally {
+        MIRROR_LIMITS.area = area;
+      }
+    });
+
+    it('stops waiting when it is taken away', () => {
+      const copies = MIRROR_LIMITS.copies;
+      MIRROR_LIMITS.copies = 4;
+      try {
+        const { mirror } = mount();
+        expect(timers.filter((timer) => !timer.cleared)).toHaveLength(1);
+        mirror.destroy();
+        expect(timers.filter((timer) => !timer.cleared)).toHaveLength(0);
+      } finally {
+        MIRROR_LIMITS.copies = copies;
+      }
+    });
   });
 
   it('gives up on a glass past the largest area', () => {

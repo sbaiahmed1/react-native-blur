@@ -22,6 +22,9 @@ export class FakeStyle {
     this.values.delete(name);
     this.important.delete(name);
   }
+  getPropertyValue(name: string): string {
+    return this.values.get(name) ?? '';
+  }
   get(name: string): string | undefined {
     return this.values.get(name);
   }
@@ -146,8 +149,30 @@ export class FakeElement implements MirrorElement {
   getBoundingClientRect(): MirrorRect {
     return { ...this.box };
   }
+  /**
+   * A copy as a browser lays one out once it is in the page with the classes
+   * and the inline style of its original: the same box, the same computed
+   * style. Where it scrolled to is not copied, as in a browser.
+   */
   cloneNode(deep?: boolean): FakeElement {
-    const copy = new FakeElement(this.tagName, Object.fromEntries(this.attrs));
+    const copy = new FakeElement(
+      this.tagName,
+      Object.fromEntries(this.attrs),
+      this.box,
+      { ...this.computed }
+    );
+    copy.laid = this.laid ? { ...this.laid } : null;
+    copy.scrollWidth = this.scrollWidth;
+    copy.scrollHeight = this.scrollHeight;
+    copy.clientLeft = this.clientLeft;
+    copy.clientTop = this.clientTop;
+    for (const [name, value] of this.style.values) {
+      copy.style.setProperty(
+        name,
+        value,
+        this.style.important.has(name) ? 'important' : undefined
+      );
+    }
     copy.value = this.value;
     copy.checked = this.checked;
     copy.type = this.type;

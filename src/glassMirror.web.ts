@@ -42,6 +42,7 @@ import {
   boxOf,
   cloneKind,
   cloneTree,
+  fitPicture,
   flatTransform,
   flatten,
   grown,
@@ -49,8 +50,10 @@ import {
   layoutSize,
   matrixValues,
   reconcile,
+  recount,
   syncAttribute,
   syncControl,
+  wholeSize,
 } from './glassMirrorTree.web';
 import type {
   Box,
@@ -59,6 +62,9 @@ import type {
   CloneJob,
   MirrorWrite,
 } from './glassMirrorTree.web';
+
+/** How many times in a row a mirror that gave up looks again by itself. */
+const RETRIES_ALONE = 6;
 
 /** What a mirror is doing. Only `live` shows the copy. */
 export type MirrorState = 'pending' | 'live' | 'failed';
@@ -315,6 +321,12 @@ function placeLayer(node: MirrorElement, pin: Pin): void {
 
 // What a layer takes from its ancestor: the paint of the ancestor's own box,
 // and the text properties its children inherit.
+//
+// Not its opacity, nor anything else that is laid over the ancestor as a
+// whole (a filter, a blend mode, a mask). The mirror is inside the glass, so
+// inside every ancestor it has a layer for, and the page applies those to the
+// whole copy already. A layer that took the opacity as well would show that
+// ancestor's paint through the glass fainter than it is next to the glass.
 const DECOR: ReadonlyArray<readonly [css: string, computed: string]> = [
   ['background-color', 'backgroundColor'],
   ['background-image', 'backgroundImage'],
@@ -467,6 +479,8 @@ class Mirror {
   private scanBox: Box | null = null;
   private drift = 0;
   private retryAt = 0;
+  /** The timer that wakes a failed mirror when its wait is over. */
+  private retryTimer: unknown = null;
   private size: BoxSize = { width: 0, height: 0 };
   private lastGlass: Box | null = null;
   /** The last error a pass ran into, kept for the report. */
@@ -503,6 +517,7 @@ class Mirror {
       copies: new WeakMap(),
       stubs: new WeakMap(),
       budget: { left: MIRROR_LIMITS.copies },
+      fresh: new WeakSet(),
       scrolled: [],
       pictures: [],
       flat: !isGecko(),
@@ -573,6 +588,7 @@ class Mirror {
     this.scanBox = null;
     this.drift = 0;
     this.stale = true;
+    this.disarm();
     this.setState(state, report);
   }
 
@@ -598,15 +614,47 @@ class Mirror {
   private setState(state: MirrorState, report = true): void {
     if (state === this.state) return;
     this.state = state;
+    // A mirror that shows its copy again has nothing left to wait for.
+    if (state === 'live') this.disarm();
     if (report) this.onState(state);
   }
 
   private fail(now: number): void {
     this.clear('failed');
-    // Each failure in a row doubles the wait, up to a minute.
+    this.retryAt = now + this.arm();
+  }
+
+  /**
+   * Sets the timer that wakes a failed mirror, and returns how long it waits
+   * in ms. A mirror that gave up watches nothing, so what made the backdrop
+   * too large can go away without a word: a list that was still loading, a
+   * sheet that was still opening. Each failure in a row doubles the wait, up
+   * to a minute. A backdrop that stays too large is not tried for ever: once
+   * the longest wait has passed, only the page wakes the mirror, by a scroll,
+   * a touch or a change of size.
+   */
+  private arm(): number {
+    this.disarm();
     this.failures += 1;
-    const wait = MIRROR_LIMITS.retry * 2 ** Math.min(this.failures - 1, 5);
-    this.retryAt = now + Math.min(wait, 60000);
+    const wait = Math.min(
+      MIRROR_LIMITS.retry * 2 ** Math.min(this.failures - 1, 5),
+      60000
+    );
+    if (this.failures > RETRIES_ALONE) return wait;
+    this.retryTimer = page.setTimeout(() => {
+      this.retryTimer = null;
+      if (this.state !== 'failed') return;
+      // The timer and the clock of a pass need not agree to the ms.
+      this.retryAt = 0;
+      wake();
+    }, wait);
+    return wait;
+  }
+
+  private disarm(): void {
+    if (this.retryTimer === null) return;
+    page.clearTimeout(this.retryTimer as never);
+    this.retryTimer = null;
   }
 
   report(): MirrorReport {
@@ -750,6 +798,12 @@ class Mirror {
       if (record.type === 'attributes') {
         if (layer) {
           this.dirtyDecor.add(layer);
+          // A new class or style on an ancestor may lay its children out
+          // anew, and bring behind the glass one that was nowhere near it.
+          // Not the innermost one, which is the glass's own box: the glass
+          // writes its press and its place there many times a second, and
+          // nothing in that box is drawn before the mirror.
+          if (layer !== this.layers[0]) this.restyle();
           continue;
         }
         const copy = copies.get(element) as MirrorElement | undefined;
@@ -785,8 +839,13 @@ class Mirror {
       }
       const copy = copies.get(element);
       if (!copy) this.touchWhole(element);
-      else if (!stubs.has(copy) && cloneKind(element) === 'element') {
-        this.dirtyParents.add(element);
+      else if (!stubs.has(copy)) {
+        const kind = cloneKind(element);
+        if (kind === 'element') this.dirtyParents.add(element);
+        // What is copied whole is copied again for a child of its own, a
+        // path added to an SVG or an option to a select, as it is for a
+        // change deeper inside it (`touchWhole`).
+        else if (kind === 'whole') this.dirtyWholes.add(element);
       }
     }
     wake();
@@ -890,7 +949,11 @@ class Mirror {
     const ownWidth = Math.max(rect.width - 2 * this.room, 1);
     const ownHeight = Math.max(rect.height - 2 * this.room, 1);
     if (ownWidth * ownHeight > MIRROR_LIMITS.area) {
-      return this.state === 'failed' ? null : [() => this.fail(now)];
+      if (this.state !== 'failed') return [() => this.fail(now)];
+      // Still too large. Any pass may ask again, which costs one rect, and
+      // the timer asks when nothing else does.
+      if (this.retryTimer === null) this.arm();
+      return null;
     }
     // A stage is put in the page by the writes of the pass that builds it.
     // Where those were dropped, the stage is built again: nothing else would
@@ -904,6 +967,7 @@ class Mirror {
     job.near = grown(glass, MIRROR_LIMITS.near);
     job.scrolled = [];
     job.pictures = [];
+    job.fresh = new WeakSet();
     const writes: MirrorWrite[] = [];
     try {
       const moved = this.scanBox
@@ -931,10 +995,17 @@ class Mirror {
           reconcile(source, copy, job, writes, false);
         }
       }
-      for (const source of this.dirtyWholes) this.recopy(source, writes);
+      for (const source of this.dirtyWholes) {
+        this.recopy(source, writes, !rescan);
+      }
       if (rescan) {
         for (const layer of this.layers) {
           for (const root of layer.roots) {
+            // One made in this pass was counted and pruned as it was made.
+            if (job.fresh.has(root.node)) continue;
+            // A root is a copy like any other: a full pass counts it too,
+            // or a mirror could keep any number of them.
+            recount(root.source, root.node, job);
             if (cloneKind(root.source) !== 'element') continue;
             reconcile(root.source, root.node, job, writes, true);
           }
@@ -953,20 +1024,24 @@ class Mirror {
     } catch (error) {
       if (!(error instanceof MirrorTooLarge)) throw error;
       if (this.counted) return [() => this.fail(now)];
-      // The budget only counts down between full passes. Count again before
-      // giving up: the next pass prunes and counts every copy.
+      // The budget only counts down between full passes, so this may be a
+      // count that ran ahead and no more. Count again before giving up. The
+      // pass is dropped with its changes, though, and it has already taken
+      // note of them: of a new root in its layer, of a copy made again.
+      // Nothing later would put those in the page. So the next pass starts
+      // over with a new stage, which counts every copy, and gives up for
+      // good reason if that is too many. The stage in the page stays there
+      // until the new one takes its place.
+      this.stage = null;
       this.stale = true;
-      this.rescan = true;
+      wake();
       return null;
     }
     const scrolls = job.scrolled.map(
       ([source, copy]) => [copy, source.scrollTop, source.scrollLeft] as const
     );
     if (job.pictures.length) this.pictures.push(...job.pictures);
-    const pictures = (this.pictures = this.pictures.filter(
-      ([source, copy]) => source.isConnected !== false && !!copy.parentNode
-    ));
-    if (!writes.length && !scrolls.length && !pictures.length) {
+    if (!writes.length && !scrolls.length && !this.pictures.length) {
       if (this.state !== 'live') return [() => this.setState('live')];
       return null;
     }
@@ -975,20 +1050,38 @@ class Mirror {
         copy.scrollTop = top;
         copy.scrollLeft = left;
       }
-      for (const [source, copy] of pictures) {
-        try {
-          const context = copy.getContext('2d');
-          context?.clearRect(0, 0, copy.width, copy.height);
-          context?.drawImage(source, 0, 0, copy.width, copy.height);
-        } catch {
-          // A canvas that cannot be read stays an empty box.
-        }
-      }
+      this.draw();
       this.watch();
       this.failures = 0;
       this.setState('live');
     });
     return writes;
+  }
+
+  /**
+   * Draws every canvas and video the mirror shows onto its copy. It runs with
+   * the changes of a pass, once the copies are where they belong, because
+   * only then can a copy be told from one that was pruned away: a copy made
+   * in this pass has no parent until then, and one inside a part of the page
+   * that was pruned away keeps its parent for good. A copy that is not in
+   * the stage is let go, or it would be drawn on every frame for nothing.
+   */
+  private draw(): void {
+    const stage = this.stage;
+    this.pictures = this.pictures.filter(
+      ([source, copy]) =>
+        source.isConnected !== false && !!stage && stage.contains(copy)
+    );
+    for (const [source, copy] of this.pictures) {
+      try {
+        fitPicture(source, copy);
+        const context = copy.getContext('2d');
+        context?.clearRect(0, 0, copy.width, copy.height);
+        context?.drawImage(source, 0, 0, copy.width, copy.height);
+      } catch {
+        // A canvas that cannot be read stays an empty box.
+      }
+    }
   }
 
   /**
@@ -1064,10 +1157,23 @@ class Mirror {
     if (root?.pin && root.node === copy) placeRoot(copy, root.pin);
   }
 
-  private recopy(source: MirrorElement, writes: MirrorWrite[]): void {
+  /**
+   * Copies an element that is copied whole again. `refund` gives back what
+   * the copy it replaces was counted for, so that a chart that redraws
+   * itself ten times does not count as ten charts. Not in a full pass, which
+   * starts its count at nothing and has not counted the old copy.
+   */
+  private recopy(
+    source: MirrorElement,
+    writes: MirrorWrite[],
+    refund: boolean
+  ): void {
     const old = this.job.copies.get(source);
     const parent = old?.parentNode;
     if (!old || !parent) return;
+    if (refund && old.nodeType === ELEMENT_NODE) {
+      this.job.budget.left += wholeSize(old as MirrorElement);
+    }
     const fresh = cloneTree(source, this.job);
     if (!fresh) return;
     const root = this.rootOf.get(source);
