@@ -4,8 +4,8 @@
  *
  * The values are fitted to UIGlassEffect on the iOS 27.3 simulator: measured
  * on probe scenes (flat colours, colour patches and ramps behind the glass),
- * then tuned against captures of the example app with
- * `scripts/web-glass/calibrate/fit.mjs`.
+ * then tuned against captures of the example app. The harness that did it
+ * is in the history of pull request #279.
  */
 import { GLASS_OPTICS } from './glassLens';
 import type { LensOptics } from './glassLens';

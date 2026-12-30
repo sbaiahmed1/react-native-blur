@@ -2,10 +2,10 @@
   "name": "react-native-blur-web-glass-lab",
   "private": true,
   "type": "module",
-  "description": "Builds the web Liquid Glass trial page and measures the web glass in real browsers.",
+  "description": "Times the frames of the web Liquid Glass in real browsers.",
   "scripts": {
-    "build": "node build.mjs",
-    "serve": "node serve.mjs"
+    "perf": "node perf/run.mjs",
+    "perf:serve": "node perf/run.mjs --serve"
   },
   "dependencies": {
     "esbuild": "^0.25.0",

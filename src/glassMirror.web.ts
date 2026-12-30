@@ -63,7 +63,7 @@ import type {
 /** What a mirror is doing. Only `live` shows the copy. */
 export type MirrorState = 'pending' | 'live' | 'failed';
 
-/** Limits and distances of a mirror, in CSS px. A lab page can change them. */
+/** Limits and distances of a mirror, in CSS px. A test can change them. */
 export const MIRROR_LIMITS = {
   /** Children of a copy that reach within this distance of the glass are copied with their content. */
   zone: 360,
@@ -1299,22 +1299,9 @@ let frame = 0;
 let quietAt = 0;
 let listening = false;
 
-/** How long the measuring passes took, for the lab page. */
-export const MIRROR_STATS = { passes: 0, ms: 0 };
-
 const clock = (): number =>
   (globalThis as { performance?: { now(): number } }).performance?.now() ??
   Date.now();
-
-function tick(): void {
-  const started = clock();
-  try {
-    runPass();
-  } finally {
-    MIRROR_STATS.passes += 1;
-    MIRROR_STATS.ms += clock() - started;
-  }
-}
 
 /**
  * Measures the given mirrors, all of them before any writes, then writes
@@ -1385,8 +1372,8 @@ function schedule(): void {
   const raf = page.requestAnimationFrame;
   frame =
     typeof raf === 'function'
-      ? raf(tick)
-      : (page.setTimeout(tick, 16) as unknown as number);
+      ? raf(runPass)
+      : (page.setTimeout(runPass, 16) as unknown as number);
 }
 
 /** Runs the measuring pass on the next frame, and for a short while after. */
@@ -1559,7 +1546,7 @@ export function mountMirror(
   };
 }
 
-/** What one mirror holds, for tests and the lab page. */
+/** What one mirror holds, for tests. */
 export interface MirrorReport {
   state: MirrorState;
   /** The ancestors of the glass the mirror has a layer for. */

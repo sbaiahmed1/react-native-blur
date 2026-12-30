@@ -22,8 +22,8 @@ import type {
  * A model of what a browser draws for a stack of masked backdrop-filter
  * layers over an edge, apart from the solver: every row of the view keeps how
  * much of it went through each set of layers, and an error function fitted to
- * the mix of blurred edges reads the sigma, as the lab does on a screenshot
- * (scripts/web-glass/progressive). The engine numbers are the lab's.
+ * the mix of blurred edges reads the sigma, as it was read on screenshots of
+ * each browser. The engine numbers are those measurements.
  */
 const ENGINES = {
   blink: {
