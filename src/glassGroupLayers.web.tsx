@@ -20,6 +20,7 @@ import type { ViewStyle } from 'react-native';
 import { GlassBackdrop } from './GlassBackdrop.web';
 import type { DomCanvas, DomElement } from './glassDom.web';
 import { GlassGroup, paintImage } from './glassGroup.web';
+import type { GlassCluster } from './glassGroup.web';
 import type { LensShape } from './glassLens';
 import type { GlassLook } from './glassLook';
 import { standInBlur } from './glassTone';
@@ -72,6 +73,13 @@ const noGroup = () => () => {};
 const notMerged = () => false;
 const noCluster = () => null;
 
+const LOADER: CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  pointerEvents: 'none',
+};
+
 const place = (box: UnionBox, fixed: boolean): CSSProperties => ({
   position: fixed ? 'fixed' : 'absolute',
   left: box.x,
@@ -80,6 +88,33 @@ const place = (box: UnionBox, fixed: boolean): CSSProperties => ({
   height: box.height,
   pointerEvents: 'none',
 });
+
+/**
+ * The shape to draw, and the mask of the one that comes next, for a hidden
+ * view to load. Safari hides a layer until its new mask image has loaded, so
+ * on the mirror route a new shape is drawn one frame after its load began.
+ * Every piece waits the same frame, so shapes that join or part switch together.
+ */
+function useLoadedCluster(
+  cluster: GlassCluster | null,
+  waits: boolean
+): [shown: GlassCluster | null, next: string | null] {
+  const [shown, setShown] = useState(cluster);
+  const asked = useRef(0);
+  const drawn = useRef(0);
+  const atOnce = !waits || (cluster !== null && shown?.mask === cluster.mask);
+  useLayoutEffect(() => {
+    const turn = ++asked.current;
+    const draw = () => {
+      if (turn < drawn.current) return;
+      drawn.current = turn;
+      setShown(cluster);
+    };
+    if (atOnce) draw();
+    else requestAnimationFrame(draw);
+  }, [cluster, atOnce]);
+  return atOnce ? [cluster, null] : [shown, cluster ? cluster.mask : null];
+}
 
 /**
  * The layers of the merged shape a piece is the first of. Nothing for any
@@ -92,16 +127,17 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
   group: GlassGroup;
   token: object;
 }) {
-  const cluster = useSyncExternalStore(
+  const current = useSyncExternalStore(
     group.subscribe,
     () => group.clusterOf(token),
     noCluster
   );
   const route = useGlassRoute();
+  const [cluster, nextMask] = useLoadedCluster(current, route === 'mirror');
   const scheme = useMaterialScheme();
   const lightRef = useRef<DomCanvas | null>(null);
   const shadowRef = useRef<DomCanvas | null>(null);
-  // Drawn in the same frame as the new lens filter and mask are set.
+  // Drawn in the same frame as the new mask is set.
   useLayoutEffect(() => {
     if (!cluster) return;
     paintImage(shadowRef.current, cluster.shadow);
@@ -152,9 +188,22 @@ const GlassGroupLayers = memo(function GlassGroupLayers({
       },
     };
   }, [cluster]);
-  if (!cluster || !css) return null;
+  // Always the same element on this route: one that comes and goes would have the group watch the page anew.
+  const loader =
+    route === 'mirror' && (cluster || nextMask)
+      ? createElement('div', {
+          key: 'loader',
+          style: {
+            ...LOADER,
+            maskImage: nextMask ?? undefined,
+            WebkitMaskImage: nextMask ?? undefined,
+          },
+        })
+      : null;
+  if (!cluster || !css) return <>{loader}</>;
   return (
     <>
+      {loader}
       {/* The backdrop layer comes first: on the mirror route it copies what
           is drawn before it, and the shadow is not behind the glass. No
           filter, opacity, mask or clip on this wrapper either: the layer
@@ -208,11 +257,20 @@ export function useGlassGroupPiece(
     if (!group || !shape || !element) return undefined;
     return group.add(token, { element, shape, look, tint });
   }, [group, ref, token, shape, look, tint]);
-  const merged = useSyncExternalStore(
+  const joined = useSyncExternalStore(
     group ? group.subscribe : noGroup,
     group ? () => group.isMerged(token) : notMerged,
     notMerged
   );
+  const waits = useGlassRoute() === 'mirror';
+  const [settled, setSettled] = useState(joined);
+  // The piece's own glass goes and comes in the frame the shape is drawn: see `useLoadedCluster`.
+  useLayoutEffect(() => {
+    if (!waits) return undefined;
+    const id = requestAnimationFrame(() => setSettled(joined));
+    return () => cancelAnimationFrame(id);
+  }, [joined, waits]);
+  const merged = waits ? settled : joined;
   const layers = useMemo(
     () => (group ? <GlassGroupLayers group={group} token={token} /> : null),
     [group, token]

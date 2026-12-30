@@ -173,62 +173,73 @@ function showCopy(copy: unknown): void {
 
 /**
  * The lens filter for a copy drawn `shrink` times smaller than the glass:
- * `filterId` itself at 1, and otherwise a version of it with its distances
- * divided, once that is in the page.
+ * a version of `filterId` with its distances divided, once Safari can draw it.
  */
 function useScaledFilter(
   filterId: string | null,
   shrink: number,
   soften: number
 ): string | null {
-  const [scaled, setScaled] = useState<string | null>(null);
-  // Filters this layer has stopped asking for. Its style may still name one
-  // of them until it has rendered with the next.
-  const retired = useRef<ScaledFilter[]>([]);
-  const same = shrink === 1 && !(soften > 0);
+  const [scaled, setScaled] = useState<ScaledFilter | null>(null);
+  // Every filter this layer has asked for and not released, oldest first.
+  const held = useRef<ScaledFilter[]>([]);
+  const mounted = useRef(true);
+  const wanted = useRef<string | null>(null);
   useBeforePaint(() => {
-    if (!filterId || same) {
+    wanted.current = filterId;
+    if (!filterId) {
       setScaled(null);
       return undefined;
     }
-    let filter = acquireScaledFilter(filterId, shrink, soften);
-    setScaled(filter ? filter.id : null);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const take = (): boolean => {
+      const filter = acquireScaledFilter(filterId, shrink, soften);
+      if (!filter) return false;
+      held.current.push(filter);
+      if (!filter.isNew) {
+        setScaled(filter);
+        return true;
+      }
+      // The last filter stays until this one can be drawn. Every new one gets its turn, in order.
+      requestAnimationFrame(() => {
+        if (!mounted.current || !wanted.current) return;
+        setScaled((shown) =>
+          held.current.indexOf(filter) >
+          (shown ? held.current.indexOf(shown) : -1)
+            ? filter
+            : shown
+        );
+      });
+      return true;
+    };
     // The filter may be put in the page by an effect that runs after this
     // one, such as a parent's. Look again on the next frames.
-    let tries = filter ? 0 : 20;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let tries = 20;
     const retry = () => {
-      filter = acquireScaledFilter(filterId, shrink, soften);
-      if (filter) setScaled(filter.id);
-      else if (--tries > 0) timer = setTimeout(retry, 50);
+      if (!take() && --tries > 0) timer = setTimeout(retry, 50);
     };
-    if (tries) timer = setTimeout(retry, 0);
-    return () => {
-      clearTimeout(timer);
-      // Taken out of the page now, the filter would leave the layer naming
-      // one that is not there for a frame, and Safari then draws no copy at
-      // all. A glass whose lens changes on every frame, as a merged shape's
-      // does while its views move, would stay empty for as long as it moves.
-      if (filter) retired.current.push(filter);
-    };
-  }, [filterId, shrink, soften, same]);
+    if (!take()) timer = setTimeout(retry, 0);
+    return () => clearTimeout(timer);
+  }, [filterId, shrink, soften]);
   useEffect(() => {
-    // The layer has rendered with `scaled`: every other filter can go.
-    const kept: ScaledFilter[] = [];
-    for (const filter of retired.current) {
-      if (filter.id === scaled) kept.push(filter);
-      else filter.release();
-    }
-    retired.current = kept;
+    // The layer has rendered with `scaled`: the filters before it can go.
+    const all = held.current;
+    const first = scaled
+      ? all.indexOf(scaled)
+      : wanted.current
+        ? 0
+        : all.length;
+    for (const filter of all.splice(0, Math.max(first, 0))) filter.release();
   }, [scaled]);
-  useEffect(
-    () => () => {
-      for (const filter of retired.current) filter.release();
-      retired.current = [];
-    },
-    []
-  );
-  return same ? filterId : scaled;
+  useEffect(() => {
+    mounted.current = true;
+    const filters = held.current;
+    return () => {
+      mounted.current = false;
+      for (const filter of filters.splice(0)) filter.release();
+    };
+  }, []);
+  return scaled ? scaled.id : null;
 }
 
 /**
@@ -313,7 +324,8 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
   useBeforePaint(() => {
     mirrorRef.current?.setRoom(spare);
   }, [spare]);
-  const live = state === 'live';
+  // Until its lens is there the copy would show without the tint, so the page is blurred in its place.
+  const live = state === 'live' && (!filterId || lensId !== null);
 
   const anchorStyle = useMemo(() => {
     let layer: MirrorStyle = {};

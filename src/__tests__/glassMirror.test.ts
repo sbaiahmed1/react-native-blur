@@ -366,6 +366,22 @@ describe('mountMirror', () => {
     expect(states).toEqual(['paused']);
   });
 
+  it.each(['sticky', 'fixed'])(
+    'blurs the page while a document moves the glass over a %s backdrop',
+    (position) => {
+      const { app, scroller, states } = mount();
+      scroller.computed.position = position;
+      page.mutate([
+        { type: 'attributes', target: app, attributeName: 'class' },
+      ]);
+      page.wait(1000);
+      states.length = 0;
+      page.send('scroll', { nodeType: 9 });
+      page.wait(1000);
+      expect(states).toEqual(['paused', 'live']);
+    }
+  );
+
   it('does not take the scroll of its own copy for one of the page in WebKit', () => {
     const { copy, states } = mount();
     page.wait(1000);
@@ -1116,6 +1132,10 @@ describe('mountMirror', () => {
     const softer = acquireScaledFilter('lens-1', 4, 2.9)!;
     expect(new Set([made.id, plain.id, softer.id]).size).toBe(3);
     expect(acquireScaledFilter('lens-1', 4, 6)!.id).toBe(made.id);
+    // Whoever shares it waits as well, until it has been there for a frame.
+    expect(acquireScaledFilter('lens-1', 4, 6)!.isNew).toBe(true);
+    page.wait(16);
+    expect(acquireScaledFilter('lens-1', 4, 6)!.isNew).toBe(false);
     expect(acquireScaledFilter('missing', 4, 6)).toBeNull();
     made.release();
     mirror.destroy();

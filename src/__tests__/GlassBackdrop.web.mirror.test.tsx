@@ -38,6 +38,15 @@ jest.mock('../glassMirror.web', () => ({
   },
 }));
 
+jest.mock('../glassMirrorFilter.web', () => ({
+  ...jest.requireActual('../glassMirrorFilter.web'),
+  acquireScaledFilter: (id: string) => ({
+    id: `${id}-scaled`,
+    isNew: false,
+    release() {},
+  }),
+}));
+
 const look = GLASS_LOOKS.regular.light;
 const tint = readTint('#0B0B0F', 1, look.tint)!;
 

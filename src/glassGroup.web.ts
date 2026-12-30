@@ -685,6 +685,8 @@ export class GlassGroup {
   private clusters = new Map<object, Built>();
   private merged = new Set<object>();
   private retired: LensFilterHandle[] = [];
+  /** Those retired a turn earlier: the mirror route draws a shape a frame late and still reads its filter. */
+  private outdated: LensFilterHandle[] = [];
   private container: DomElement | null = null;
   private spacing = 0;
   private signature: Array<number | string> = [];
@@ -785,6 +787,7 @@ export class GlassGroup {
       unlisten();
       groups.delete(this);
       this.apply(new Map(), new Set());
+      this.release();
       this.release();
     };
   }
@@ -1035,7 +1038,8 @@ export class GlassGroup {
     return (
       (this.pieces.size === 0 || !this.draws()) &&
       this.clusters.size === 0 &&
-      this.retired.length === 0
+      this.retired.length === 0 &&
+      this.outdated.length === 0
     );
   }
 
@@ -1067,7 +1071,10 @@ export class GlassGroup {
   }
 
   private release(): void {
-    for (const filter of this.retired) filter.release();
+    for (const filter of this.outdated) filter.release();
+    this.outdated = [];
+    if (this.route === 'mirror') this.outdated = this.retired;
+    else for (const filter of this.retired) filter.release();
     this.retired = [];
   }
 
