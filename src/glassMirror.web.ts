@@ -756,16 +756,22 @@ class Mirror {
   }
 
   /** A scroll event from anywhere in the page. */
-  scrolled(target: MirrorNode): boolean {
+  /** Whether a scroll of `target` has to pause this mirror. It reads layout and changes nothing. */
+  heeds(target: MirrorNode): boolean {
+    if (!this.job.flat || (!this.stage && this.pauseTimer === null)) {
+      return false;
+    }
+    return this.state !== 'failed' && this.minds(target);
+  }
+
+  scrolled(target: MirrorNode, heeded: boolean): boolean {
     // A mirror that gave up tries again once the page moves.
     if (this.state === 'failed') return true;
     if (this.job.flat) {
       if (this.job.copies.has(target)) {
         this.scrolls.add(target as MirrorElement);
       }
-      if ((this.stage || this.pauseTimer !== null) && this.minds(target)) {
-        this.pause();
-      }
+      if (heeded) this.pause();
       return false;
     }
     if (!this.stage) return false;
@@ -862,7 +868,9 @@ class Mirror {
           continue;
         }
         const copy = copies.get(element) as MirrorElement | undefined;
-        const name = record.attributeName;
+        // A copy has no id, but its layout may come from one.
+        const name =
+          record.attributeName === 'id' ? 'style' : record.attributeName;
         const restyled = name === 'style' || name === 'class';
         if (!copy) {
           // A sibling of the way to the glass that was hidden, or elsewhere,
@@ -902,7 +910,7 @@ class Mirror {
       }
     }
     // Only WebKit is slow to read a style after each write. Elsewhere the copy keeps up within the frame.
-    if (!this.job.flat) for (const write of this.syncAttributes()) write();
+    if (!this.job.flat) for (const write of this.syncAttributes(false)) write();
     wake();
   };
 
@@ -960,7 +968,7 @@ class Mirror {
       this.observer.observe(layer.source, {
         childList: true,
         attributes: true,
-        attributeFilter: ['class', 'style'],
+        attributeFilter: ['class', 'style', 'id'],
         // Under the outermost ancestor every class and style is watched: a
         // child of an ancestor that was hidden is no copy yet, and a change
         // of its style is the only news that it now shows behind the glass.
@@ -1218,12 +1226,13 @@ class Mirror {
    * copy is written, as one read after each write has the browser compute
    * the styles of the page again each time.
    */
-  private syncAttributes(): MirrorWrite[] {
+  private syncAttributes(inPass = true): MirrorWrite[] {
     const writes: MirrorWrite[] = [];
     const { copies, fresh, stubs } = this.job;
     for (const [source, names] of this.attributes) {
       const copy = copies.get(source) as MirrorElement | undefined;
-      if (!copy || fresh.has(copy)) continue;
+      // A copy made in the pass that is running has the attributes of now.
+      if (!copy || (inPass && fresh.has(copy))) continue;
       const restyled = names.has('style') || names.has('class');
       const flat = restyled ? flattening(source, this.job) : null;
       writes.push(() => {
@@ -1391,6 +1400,7 @@ class Mirror {
   /** Starts over with a fresh stage and one layer per ancestor. */
   private rebuild(chain: ChainLink[], writes: MirrorWrite[]): void {
     const document = page.document!;
+    this.job.pinned = false;
     const stage = document.createElement('div');
     stage.setAttribute(MIRROR_ATTRIBUTE, '');
     stage.setAttribute('aria-hidden', 'true');
@@ -1626,20 +1636,36 @@ const ownLayers = new WeakSet<object>();
 /** What scrolls in the page now, and until when it counts as scrolling. */
 const scrolling = new Map<MirrorNode, number>();
 
-const onScroll = (event: MirrorEvent): void => {
-  const target = event.target as MirrorNode | null;
-  if (!target) return;
+let forget: unknown = null;
+
+/** Drops the scrollers that rest, so that one that left the page is not kept. */
+function forgetScrolls(): void {
+  forget = null;
   const now = clock();
   for (const [source, until] of scrolling) {
     if (until <= now) scrolling.delete(source);
   }
+  if (scrolling.size) {
+    forget = page.setTimeout(forgetScrolls, MIRROR_LIMITS.rest);
+  }
+}
+
+const onScroll = (event: MirrorEvent): void => {
+  const target = event.target as MirrorNode | null;
+  if (!target) return;
+  const now = clock();
   // WebKit also tells of the scroll a mirror gives its own copy.
   if (!isGecko()) {
     for (const mirror of mirrors) if (mirror.host.contains(target)) return;
   }
   scrolling.set(target, now + MIRROR_LIMITS.rest);
+  forget ??= page.setTimeout(forgetScrolls, MIRROR_LIMITS.rest);
+  // Every mirror reads the layout before one of them changes a style.
+  const heeded = new Set([...mirrors].filter((each) => each.heeds(target)));
   let pass = false;
-  for (const mirror of mirrors) pass = mirror.scrolled(target) || pass;
+  for (const mirror of mirrors) {
+    pass = mirror.scrolled(target, heeded.has(mirror)) || pass;
+  }
   if (pass) wake();
 };
 
@@ -1697,6 +1723,8 @@ function unlisten(): void {
   if (!listening || !document) return;
   listening = false;
   scrolling.clear();
+  if (forget !== null) page.clearTimeout(forget as never);
+  forget = null;
   document.removeEventListener('scroll', onScroll, CAPTURE);
   document.removeEventListener('input', onInput, CAPTURE);
   document.removeEventListener('change', onInput, CAPTURE);

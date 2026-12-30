@@ -30,8 +30,10 @@ function install() {
     constructor(readonly callback: (records: MirrorMutation[]) => void) {
       observers.push(this);
     }
-    observe(target: MirrorElement) {
+    filters: string[][] = [];
+    observe(target: MirrorElement, options?: { attributeFilter?: string[] }) {
       this.targets.push(target);
+      if (options?.attributeFilter) this.filters.push(options.attributeFilter);
     }
     disconnect() {
       this.targets = [];
@@ -382,6 +384,58 @@ describe('mountMirror', () => {
     }
   );
 
+  it('keeps its copy again once the sticky backdrop has gone', () => {
+    const { app, scroller, states } = mount();
+    const restyle = () => {
+      page.mutate([
+        { type: 'attributes', target: app, attributeName: 'class' },
+      ]);
+      page.wait(1000);
+    };
+    scroller.computed.position = 'sticky';
+    restyle();
+    scroller.computed.position = 'relative';
+    // A page that is not solid adds a layer, and all is copied again.
+    app.computed.backgroundColor = 'rgba(0, 0, 0, 0)';
+    restyle();
+    app.computed.backgroundColor = 'rgb(20, 10, 46)';
+    restyle();
+    states.length = 0;
+    page.send('scroll', { nodeType: 9 });
+    page.wait(300);
+    expect(states).toEqual([]);
+  });
+
+  it('reads the layout for every glass before one of them changes the page', () => {
+    const order: string[] = [];
+    const { app, scroller, anchor, host } = scene(page.body);
+    const box = { left: 50, top: 200, width: 200, height: 60 };
+    const secondHost = div(box);
+    const secondAnchor = div(box).add(secondHost);
+    app.add(
+      div(box, {}, { position: 'absolute', zIndex: '0' }).add(secondAnchor)
+    );
+    for (const [layer, inner] of [
+      [anchor, host],
+      [secondAnchor, secondHost],
+    ] as const) {
+      const mirror = mountMirror(layer, inner, (state) => {
+        if (state === 'paused') order.push('write');
+      })!;
+      mounted.push(mirror);
+      mirror.prime();
+      const read = layer.getBoundingClientRect.bind(layer);
+      layer.getBoundingClientRect = () => {
+        order.push('read');
+        return read();
+      };
+    }
+    page.wait(1000);
+    order.length = 0;
+    page.send('scroll', scroller);
+    expect(order).toEqual(['read', 'read', 'write', 'write']);
+  });
+
   it('does not take the scroll of its own copy for one of the page in WebKit', () => {
     const { copy, states } = mount();
     page.wait(1000);
@@ -500,6 +554,67 @@ describe('mountMirror', () => {
           element.style.get('flex-direction') === 'column'
       )
     ).toBe(true);
+  });
+
+  it('holds that layout over a class that would hide the copy', () => {
+    const tree = scene(page.body);
+    tree.scroller.setAttribute('id', 'root');
+    tree.scroller.computed.display = 'flex';
+    const priorities: unknown[] = [];
+    const proto = Object.getPrototypeOf(tree.scroller.style) as {
+      setProperty: (...args: unknown[]) => void;
+    };
+    const spy = jest.spyOn(proto, 'setProperty');
+    const mirror = mountMirror(tree.anchor, tree.host, () => {})!;
+    mounted.push(mirror);
+    mirror.prime();
+    for (const [name, value, priority] of spy.mock.calls) {
+      if (name === 'display' && value === 'flex') priorities.push(priority);
+    }
+    spy.mockRestore();
+    expect(priorities.length).toBeGreaterThan(0);
+    expect(priorities.every((each) => each === 'important')).toBe(true);
+  });
+
+  it('follows an original that gets its id later', () => {
+    const { copy, scroller } = mount();
+    const filters = page.observers.flatMap((each) => each.filters);
+    expect(filters.length).toBeGreaterThan(0);
+    expect(filters.every((names) => names.includes('id'))).toBe(true);
+    scroller.computed.flexDirection = 'row-reverse';
+    scroller.setAttribute('id', 'late');
+    page.mutate([
+      { type: 'attributes', target: scroller, attributeName: 'id' },
+    ]);
+    page.flush();
+    expect(copy!.style.get('flex-direction')).toBe('row-reverse');
+    expect(copy!.getAttribute('id')).toBeNull();
+  });
+
+  it('copies a change that comes right after the first copy in Firefox', () => {
+    const globals = globalThis as Record<string, unknown>;
+    const before = globals.CSS;
+    globals.CSS = { supports: () => true };
+    try {
+      const tree = scene(page.body);
+      const mirror = mountMirror(tree.anchor, tree.host, () => {})!;
+      mounted.push(mirror);
+      mirror.prime();
+      tree.rows[0]!.setAttribute('class', 'row picked');
+      page.mutate([
+        { type: 'attributes', target: tree.rows[0]!, attributeName: 'class' },
+      ]);
+      const classes: Array<string | null> = [];
+      const walk = (element: FakeElement) => {
+        classes.push(element.getAttribute('class'));
+        element.elements.forEach(walk);
+      };
+      walk(tree.host);
+      expect(classes).toContain('row picked');
+    } finally {
+      if (before === undefined) delete globals.CSS;
+      else globals.CSS = before;
+    }
   });
 
   it('follows a scroll, an attribute, text and a new child', () => {
@@ -1271,7 +1386,9 @@ describe('mountMirror', () => {
         page.flush();
         expect(states).toEqual(['failed', 'live']);
         expect(host.elements).toHaveLength(1);
-        expect(timers.filter((timer) => !timer.cleared)).toHaveLength(0);
+        // Only the end of the scroll is still waited for.
+        const left = timers.filter((timer) => !timer.cleared);
+        expect(left.map((timer) => timer.delay)).toEqual([MIRROR_LIMITS.rest]);
       } finally {
         MIRROR_LIMITS.area = area;
       }

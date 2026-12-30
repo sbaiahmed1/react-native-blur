@@ -599,7 +599,7 @@ function layoutOfId(
   );
   return (copy) => {
     for (const [css, value] of held) {
-      if (value) copy.style.setProperty(css, value);
+      if (value) copy.style.setProperty(css, value, 'important');
     }
   };
 }
