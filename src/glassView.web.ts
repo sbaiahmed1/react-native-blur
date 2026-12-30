@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { RefObject } from 'react';
-import { dom } from './glassDom.web';
+import { dom, turnedOnPage } from './glassDom.web';
 import type { DomElement, DomPointerEvent } from './glassDom.web';
 import { acquireLensFilter, askForDataImages } from './glassFilter.web';
 import type { LensRadii, LensShape } from './glassLens';
@@ -38,7 +38,23 @@ export interface GlassShape extends LensShape {
    * CSS clips, with no lens.
    */
   elliptical: boolean;
+  /**
+   * True when a transform turns or skews the view: its own, or that of
+   * anything it is in. The browser runs the lens filter over an upright box,
+   * which a turned view is not, so such a view is drawn flat as well.
+   */
+  turned: boolean;
 }
+
+/** The events that tell a transition or an animation started or stopped. */
+const MOTION_EVENTS = [
+  'transitionrun',
+  'transitionend',
+  'transitioncancel',
+  'animationstart',
+  'animationend',
+  'animationcancel',
+] as const;
 
 function measure(element: DomElement): GlassShape | null {
   const width = element.clientWidth;
@@ -55,14 +71,19 @@ function measure(element: DomElement): GlassShape | null {
     height + edge('borderTopWidth') + edge('borderBottomWidth');
   const inner = (name: string, borderA: string, borderB: string): number => {
     if (!computed) return 0;
-    const border = Math.max(edge(borderA), edge(borderB));
     const [across, down] = cornerRadius(
       computed[name],
       outerWidth,
       outerHeight
     );
-    if (Math.abs(across - down) > 0.5) elliptical = true;
-    return Math.max(Math.min(across, down) - border, 0);
+    // Inside the border the corner is smaller by the border on each side:
+    // across by the left or right one, down by the top or bottom one. Two
+    // borders that differ turn a round corner into an arc of an ellipse.
+    const innerDown = down - edge(borderA);
+    const innerAcross = across - edge(borderB);
+    if (innerDown <= 0 || innerAcross <= 0) return 0;
+    if (Math.abs(innerAcross - innerDown) > 0.5) elliptical = true;
+    return Math.min(innerAcross, innerDown);
   };
   const radii: LensRadii = [
     inner('borderTopLeftRadius', 'borderTopWidth', 'borderLeftWidth'),
@@ -70,7 +91,13 @@ function measure(element: DomElement): GlassShape | null {
     inner('borderBottomRightRadius', 'borderBottomWidth', 'borderRightWidth'),
     inner('borderBottomLeftRadius', 'borderBottomWidth', 'borderLeftWidth'),
   ];
-  return { width, height, radii, elliptical };
+  return {
+    width,
+    height,
+    radii,
+    elliptical,
+    turned: turnedOnPage(element),
+  };
 }
 
 const sameShape = (a: GlassShape | null, b: GlassShape | null): boolean =>
@@ -80,6 +107,7 @@ const sameShape = (a: GlassShape | null, b: GlassShape | null): boolean =>
     a.width === b.width &&
     a.height === b.height &&
     a.elliptical === b.elliptical &&
+    a.turned === b.turned &&
     a.radii.every((radius, index) => radius === b.radii[index]));
 
 /**
@@ -108,7 +136,44 @@ export function useGlassShape(
     update();
     const observer = new Observer(update);
     observer.observe(element);
-    return () => observer.disconnect();
+    // A transition or an animation of the view, or of anything it is in, can
+    // turn it and set it upright again without a change of size. It is
+    // measured when one starts and when one ends. These events reach the
+    // window from wherever they happen.
+    const moved = (event?: { target?: unknown }) => {
+      const target = event?.target as DomElement | null | undefined;
+      if (!target || typeof target.contains !== 'function') return;
+      if (target.contains(element)) update();
+    };
+    for (const type of MOTION_EVENTS) dom.addEventListener?.(type, moved);
+    // A style or a class written on anything the view is in can turn it or
+    // set it upright at once, with no transition and no change of size. Only
+    // whether the view is turned is asked then, which is all that such a
+    // write above the view can change of its shape.
+    const Mutation = dom.MutationObserver;
+    const above = Mutation
+      ? new Mutation(() => {
+          const turned = turnedOnPage(element);
+          setShape((current) =>
+            current && current.turned !== turned ? measure(element) : current
+          );
+        })
+      : null;
+    for (
+      let node = element.parentNode;
+      above && node && (node.nodeType === undefined || node.nodeType === 1);
+      node = node.parentNode
+    ) {
+      above.observe(node, {
+        attributes: true,
+        attributeFilter: ['style', 'class'],
+      });
+    }
+    return () => {
+      observer.disconnect();
+      above?.disconnect();
+      for (const type of MOTION_EVENTS) dom.removeEventListener?.(type, moved);
+    };
   }, [ref, enabled, radiiKey]);
   return shape;
 }
@@ -241,23 +306,36 @@ export function useGlassPress(
     }
     let down = false;
     const place = (event: DomPointerEvent) => {
+      // The rect is the view as the page shows it: larger or smaller where
+      // the view, or what holds it, is scaled. The light is placed in the
+      // view's own px, from the corner inside its border.
       const rect = element.getBoundingClientRect();
-      element.style.setProperty(
-        '--rnblur-press-x',
-        `${(event.clientX - rect.left).toFixed(1)}px`
-      );
-      element.style.setProperty(
-        '--rnblur-press-y',
-        `${(event.clientY - rect.top).toFixed(1)}px`
-      );
+      const scale = (onPage: number, laidOut: number): number =>
+        laidOut > 0 && onPage > 0 ? onPage / laidOut : 1;
+      const x =
+        (event.clientX - rect.left) / scale(rect.width, element.offsetWidth) -
+        element.clientLeft;
+      const y =
+        (event.clientY - rect.top) / scale(rect.height, element.offsetHeight) -
+        element.clientTop;
+      element.style.setProperty('--rnblur-press-x', `${x.toFixed(1)}px`);
+      element.style.setProperty('--rnblur-press-y', `${y.toFixed(1)}px`);
     };
+    // The box of a turned view on the page cannot be mapped back to the
+    // view by a scale each way. Its light is in the middle, where the
+    // gradient is without the two properties.
+    let turned = false;
     const onDown = (event: DomPointerEvent) => {
       down = true;
-      place(event);
+      turned = turnedOnPage(element);
+      if (turned) {
+        element.style.removeProperty('--rnblur-press-x');
+        element.style.removeProperty('--rnblur-press-y');
+      } else place(event);
       setPressed(true);
     };
     const onMove = (event: DomPointerEvent) => {
-      if (down) place(event);
+      if (down && !turned) place(event);
     };
     const onUp = () => {
       down = false;

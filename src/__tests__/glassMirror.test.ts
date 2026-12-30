@@ -664,6 +664,26 @@ describe('mountMirror', () => {
       );
     });
 
+    it('is not copied again once its copy is out of the page', () => {
+      const svg = chart(3);
+      const { host } = mountWith(svg);
+      const copy = find(host, 'SVG')[0]!;
+      // The part of the copy it is in was pruned away. It keeps its parent.
+      const row = copy.parentNode as FakeElement;
+      (row.parentNode as FakeElement).removeChild(row);
+      expect(copy.parentNode).toBe(row);
+      const cloned = jest.spyOn(svg, 'cloneNode');
+      const before = mirrorReports()[0]!.budget;
+      svg.elements[0]!.setAttribute('d', 'M7 7');
+      page.mutate([
+        { type: 'attributes', target: svg.elements[0]!, attributeName: 'd' },
+      ]);
+      page.flush();
+      expect(cloned).not.toHaveBeenCalled();
+      expect(mirrorReports()[0]!.budget).toBe(before);
+      cloned.mockRestore();
+    });
+
     it('counts for all it holds, and once however often it is copied', () => {
       const svg = chart(5);
       mountWith(svg);

@@ -109,7 +109,7 @@ On the web, the view shows what's behind it bent at its rim, the way `UIGlassEff
 
 The frost of regular glass is a much stronger blur of what's behind and around the view, mixed into the bent picture. Text behind a small regular view, such as a button or a tab bar, stays faintly readable, and text behind a large one doesn't.
 
-The glass follows the radius of each corner. A view with an elliptical corner, as `borderRadius: '50%'` gives on a view that isn't square, has no bent rim: the web blurs and colors it up to its outline. For a pill, set `borderRadius` to a number, such as half of the smaller side.
+The glass follows the radius of each corner. A view with an elliptical corner, as `borderRadius: '50%'` gives on a view that isn't square, has no bent rim: the web blurs and colors it up to its outline. For a pill, set `borderRadius` to a number, such as half of the smaller side. A view that a `transform` rotates or skews, its own or that of a view it is in, has no bent rim either: the browser runs the lens over an upright box only. Moving and scaling a view keep the lens.
 
 ### Chromium browsers
 

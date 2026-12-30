@@ -2,7 +2,7 @@ import { useRef } from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import { acquireLensFilter } from '../glassFilter.web';
 import { GLASS_LOOKS } from '../glassLook';
-import { useGlassShape, useLensFilter } from '../glassView.web';
+import { useGlassPress, useGlassShape, useLensFilter } from '../glassView.web';
 import type { GlassShape } from '../glassView.web';
 import type { LensShape } from '../glassLens';
 
@@ -72,6 +72,7 @@ describe('useGlassShape', () => {
       height: 100,
       radii: [24, 24, 24, 24],
       elliptical: false,
+      turned: false,
     });
   });
 
@@ -82,6 +83,7 @@ describe('useGlassShape', () => {
       height: 80,
       radii: [40, 40, 40, 40],
       elliptical: false,
+      turned: false,
     });
   });
 
@@ -98,11 +100,39 @@ describe('useGlassShape', () => {
       height: 80,
       radii: [40, 40, 40, 40],
       elliptical: false,
+      turned: false,
     });
-    // Borders that are not equal make the border box another shape.
+    // Borders above and below only: the border box is 80 by 100 px, and
+    // inside the border the corner is 40 px both ways, still a circle.
     style.borderLeftWidth = '0px';
     style.borderRightWidth = '0px';
-    expect(measure(80, 80)!.elliptical).toBe(true);
+    expect(measure(80, 80)).toEqual({
+      width: 80,
+      height: 80,
+      radii: [40, 40, 40, 40],
+      elliptical: false,
+      turned: false,
+    });
+  });
+
+  it('finds the ellipse that two borders of different widths make of a round corner', () => {
+    corners('24px');
+    style.borderTopWidth = '10px';
+    style.borderLeftWidth = '0px';
+    // Top left: 24 px across and 14 px down inside the border.
+    const shape = measure(200, 100)!;
+    expect(shape.elliptical).toBe(true);
+    expect(shape.radii[0]).toBe(14);
+    // Equal borders all round keep every corner round, smaller by the border.
+    for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
+      style[`border${side}Width`] = '10px';
+    }
+    const round = measure(200, 100)!;
+    expect(round.elliptical).toBe(false);
+    expect(round.radii[0]).toBe(14);
+    // A border wider than the corner leaves a square one.
+    style.borderTopWidth = '30px';
+    expect(measure(200, 100)!.radii[0]).toBe(0);
   });
 
   it('finds the ellipse a percentage gives on a view that is not square', () => {
@@ -112,6 +142,158 @@ describe('useGlassShape', () => {
     const shape = measure(200, 100)!;
     expect(shape.elliptical).toBe(true);
     expect(shape.radii).toEqual([50, 50, 50, 50]);
+  });
+
+  it('finds a view that its own transform turns', () => {
+    corners('24px');
+    style.transform = 'matrix(0.7071, 0.7071, -0.7071, 0.7071, 0, 0)';
+    expect(measure(200, 100)!.turned).toBe(true);
+    // Moved and scaled, it is still upright.
+    style.transform = 'matrix(1.5, 0, 0, 1.5, 12, -4)';
+    expect(measure(200, 100)!.turned).toBe(false);
+    style.transform = 'none';
+    expect(measure(200, 100)!.turned).toBe(false);
+    // Depth alone, scaled or moved, leaves a flat box as it is.
+    style.transform =
+      'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 0, 0, 0, 30, 1)';
+    expect(measure(200, 100)!.turned).toBe(false);
+    // Perspective does not.
+    style.transform =
+      'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, -0.002, 0, 0, 0, 1)';
+    expect(measure(200, 100)!.turned).toBe(true);
+  });
+
+  it('counts a half turn and a mirror image as turned', () => {
+    corners('24px');
+    for (const transform of [
+      // rotate(180deg) and scaleX(-1), as a 2D and as a 3D matrix.
+      'matrix(-1, 0, 0, -1, 0, 0)',
+      'matrix(-1, 0, 0, 1, 0, 0)',
+      'matrix(1, 0, 0, -1, 0, 0)',
+      'matrix3d(-1, 0, 0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)',
+      'matrix3d(-1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)',
+    ]) {
+      style.transform = transform;
+      expect(measure(200, 100)!.turned).toBe(true);
+    }
+  });
+
+  it('sees at once a turn that is written on what the view is in, and its end', () => {
+    corners('24px');
+    const outer = { nodeType: 1, parentNode: null };
+    const holder = { nodeType: 1, parentNode: outer };
+    const styles = new Map<object, Record<string, string>>([
+      [holder, { transform: 'matrix(0.7071, 0.7071, -0.7071, 0.7071, 0, 0)' }],
+      [outer, {}],
+    ]);
+    page.getComputedStyle = (node: object) => styles.get(node) ?? style;
+    const watched: Array<{ target: object; options: object }> = [];
+    let written = (): void => {};
+    let stopped = 0;
+    const view = page as { MutationObserver?: unknown };
+    view.MutationObserver = class {
+      constructor(callback: () => void) {
+        written = callback;
+      }
+      observe(target: object, options: object) {
+        watched.push({ target, options });
+      }
+      disconnect() {
+        stopped += 1;
+      }
+    };
+    try {
+      const element = {
+        clientWidth: 200,
+        clientHeight: 100,
+        nodeType: 1,
+        parentNode: holder,
+      };
+      seen = null;
+      let renderer!: TestRenderer.ReactTestRenderer;
+      act(() => {
+        renderer = TestRenderer.create(<Probe element={element} />);
+      });
+      expect(seen!.turned).toBe(true);
+      // Everything the view is in is watched for a style or a class, itself not.
+      expect(watched.map((entry) => entry.target)).toEqual([holder, outer]);
+      expect(watched[0]!.options).toEqual({
+        attributes: true,
+        attributeFilter: ['style', 'class'],
+      });
+
+      // The transform is taken off, with no transition and no change of size.
+      styles.set(holder, {});
+      act(() => written());
+      expect(seen!.turned).toBe(false);
+      // A write that turns nothing changes nothing.
+      const before = seen;
+      act(() => written());
+      expect(seen).toBe(before);
+
+      act(() => renderer.unmount());
+      expect(stopped).toBe(1);
+    } finally {
+      delete view.MutationObserver;
+    }
+  });
+
+  it('finds a view that something above it turns, and measures again when a transition ends', () => {
+    corners('24px');
+    const above = { nodeType: 1, parentNode: null };
+    const styles = new Map<object, Record<string, string>>([[above, {}]]);
+    page.getComputedStyle = (node: object) => styles.get(node) ?? style;
+    const heard: Record<string, Array<(event: object) => void>> = {};
+    const view = globalThis as {
+      addEventListener?: unknown;
+      removeEventListener?: unknown;
+    };
+    view.addEventListener = (type: string, listener: (event: object) => void) =>
+      (heard[type] ??= []).push(listener);
+    view.removeEventListener = (
+      type: string,
+      listener: (event: object) => void
+    ) => {
+      heard[type] = (heard[type] ?? []).filter((other) => other !== listener);
+    };
+    try {
+      const element = {
+        clientWidth: 200,
+        clientHeight: 100,
+        nodeType: 1,
+        parentNode: above,
+        contains: (other: unknown) => other === element,
+      };
+      seen = null;
+      let renderer!: TestRenderer.ReactTestRenderer;
+      act(() => {
+        renderer = TestRenderer.create(<Probe element={element} />);
+      });
+      expect(seen!.turned).toBe(false);
+
+      // A transition turns what the view is in. No size changes.
+      styles.set(above, {
+        transform: 'matrix(0.7071, 0.7071, -0.7071, 0.7071, 0, 0)',
+      });
+      const holder = { contains: (other: unknown) => other === element };
+      act(() => heard.transitionend![0]!({ target: holder }));
+      expect(seen!.turned).toBe(true);
+
+      // Upright again when it ends, and nothing for a transition elsewhere.
+      styles.set(above, { transform: 'none' });
+      act(() =>
+        heard.transitionend![0]!({ target: { contains: () => false } })
+      );
+      expect(seen!.turned).toBe(true);
+      act(() => heard.animationend![0]!({ target: holder }));
+      expect(seen!.turned).toBe(false);
+
+      act(() => renderer.unmount());
+      expect(heard.transitionend).toHaveLength(0);
+    } finally {
+      delete view.addEventListener;
+      delete view.removeEventListener;
+    }
   });
 
   it('finds a corner that is given two radii', () => {
@@ -270,5 +452,105 @@ describe('useLensFilter', () => {
       jest.advanceTimersByTime(1000);
     });
     expect(handle.release).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('useGlassPress', () => {
+  it('places the light in the px of the view, inside its border, also when the view is scaled', () => {
+    const listeners: Record<string, (event: object) => void> = {};
+    const written: Record<string, string> = {};
+    const element = {
+      // Laid out 100 by 50 px with a border of 2 px, and drawn twice as large.
+      offsetWidth: 100,
+      offsetHeight: 50,
+      clientLeft: 2,
+      clientTop: 2,
+      getBoundingClientRect: () => ({
+        left: 10,
+        top: 20,
+        width: 200,
+        height: 100,
+      }),
+      style: {
+        setProperty: (name: string, value: string) => {
+          written[name] = value;
+        },
+      },
+      addEventListener: (type: string, listener: (event: object) => void) => {
+        listeners[type] = listener;
+      },
+      removeEventListener: () => {},
+    };
+    let pressed = false;
+    function Probe() {
+      const ref = useRef(element);
+      pressed = useGlassPress(ref, true);
+      return null;
+    }
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(<Probe />);
+    });
+    // The middle of the view as the page shows it.
+    act(() => listeners.pointerdown!({ clientX: 110, clientY: 70 }));
+    expect(pressed).toBe(true);
+    expect(written).toEqual({
+      '--rnblur-press-x': '48.0px',
+      '--rnblur-press-y': '23.0px',
+    });
+    act(() => renderer.unmount());
+  });
+
+  it('puts the light in the middle of a view that is turned', () => {
+    const listeners: Record<string, (event: object) => void> = {};
+    const written: Record<string, string> = { '--rnblur-press-x': '4.0px' };
+    const element = {
+      nodeType: 1,
+      parentNode: null,
+      offsetWidth: 100,
+      offsetHeight: 50,
+      clientLeft: 0,
+      clientTop: 0,
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        width: 106,
+        height: 106,
+      }),
+      style: {
+        setProperty: (name: string, value: string) => {
+          written[name] = value;
+        },
+        removeProperty: (name: string) => {
+          delete written[name];
+        },
+      },
+      addEventListener: (type: string, listener: (event: object) => void) => {
+        listeners[type] = listener;
+      },
+      removeEventListener: () => {},
+    };
+    page.getComputedStyle = () => ({
+      transform: 'matrix(0.7071, 0.7071, -0.7071, 0.7071, 0, 0)',
+    });
+    function Probe() {
+      const ref = useRef(element);
+      useGlassPress(ref, true);
+      return null;
+    }
+    let renderer!: TestRenderer.ReactTestRenderer;
+    act(() => {
+      renderer = TestRenderer.create(<Probe />);
+    });
+    try {
+      // Its box on the page cannot be mapped back to the view: no place is
+      // written, and the gradient is in the middle without one.
+      act(() => listeners.pointerdown!({ clientX: 80, clientY: 20 }));
+      act(() => listeners.pointermove!({ clientX: 60, clientY: 30 }));
+      expect(written).toEqual({});
+    } finally {
+      delete page.getComputedStyle;
+      act(() => renderer.unmount());
+    }
   });
 });

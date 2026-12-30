@@ -76,7 +76,7 @@ On the web, the view draws the blur on a server and in a browser that can't draw
 
 ### The glass on the web has no bent rim
 
-The glass is flat when the page's Content-Security-Policy leaves `data:` out of `img-src`. Allow `data:` there. A view with an elliptical corner, as `borderRadius: '50%'` gives on a view that isn't square, is flat too. Set its `borderRadius` to a number.
+The glass is flat when the page's Content-Security-Policy leaves `data:` out of `img-src`. Allow `data:` there. A view with an elliptical corner, as `borderRadius: '50%'` gives on a view that isn't square, is flat too. Set its `borderRadius` to a number. So is a view that a `transform` rotates or skews, its own or that of a view it is in: the browser runs the lens over an upright box only.
 
 ### A web test finds an element twice
 

@@ -76,6 +76,8 @@ These views don't merge with each other:
 - Views on two sides of an element that clips, fades or filters its content. A `ScrollView`, a view with `overflow: 'hidden'` and a view with an `opacity` under 1 are such elements. Views inside the same one still merge with each other.
 - A view with `position: 'fixed'` and a view without it.
 - A view with an elliptical corner, as `borderRadius: '50%'` gives on a view that isn't square. It draws its own flat glass.
+- A view that a `transform` rotates or skews, its own or that of a view it is in. It draws its own flat glass too.
+- A view whose `glassTintColor` only CSS can read, such as `var(--brand)`. It draws its own glass, with the tint as a flat color over it.
 
 Views with different tints do merge. Their tints are then flat colors, mixed where the views join, that don't change with what's behind the glass.
 

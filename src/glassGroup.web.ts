@@ -15,7 +15,7 @@
  * outline mask, the shadow around it, and over it the tints and the rim
  * light. With no `spacing` nothing merges and every piece draws itself.
  */
-import { dom } from './glassDom.web';
+import { dom, turnedOnPage, turnsBox } from './glassDom.web';
 import type {
   DomCanvas,
   DomElement,
@@ -174,6 +174,8 @@ interface Piece extends GlassPieceInfo {
    * which would be drawn in one of the two and stacked with it alone.
    */
   portal: DomElement | null;
+  /** Whether something between the piece and the container turns it. */
+  turnedAbove: boolean;
   /** Whether the piece is `position: fixed`: its layers are then fixed too. */
   fixed: boolean;
   /** Whether the piece is `position: sticky`: a scroll then moves it against its layers. */
@@ -492,7 +494,10 @@ function imageUrl(image: UnionImage): string | null {
   const target = scratchCanvas();
   if (!target) return null;
   paintImage(target, image);
-  return target.toDataURL('image/png');
+  const url = target.toDataURL('image/png');
+  // A canvas too large for the browser gives `data:,`, which as a mask
+  // would hide the glass: the views then draw their own.
+  return url.startsWith('data:image/png') ? url : null;
 }
 
 const shadowLists = new Map<string, UnionShadow[]>();
@@ -696,7 +701,15 @@ export class GlassGroup {
   private mutations: DomMutationObserver | null = null;
   private resizes: DomResizeObserver | null = null;
   private watched: DomElement[] = [];
-  private readonly heard = () => this.wake();
+  /**
+   * A transition or an animation started or stopped under the container. It
+   * may turn a view, or what a view is in, and set it upright again: what
+   * the group remembers of each view is read again.
+   */
+  private readonly heard = () => {
+    this.scopesStale = true;
+    this.wake();
+  };
 
   /** Calls `listener` whenever a shape is drawn anew, forms or falls apart. */
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -754,6 +767,9 @@ export class GlassGroup {
     const Resize = dom.ResizeObserver;
     this.resizes = Resize
       ? new Resize(() => {
+          // A new size can make a style rule start to match, as a container
+          // query does, with no write to the page.
+          this.scopesStale = true;
           this.look();
           this.wake();
         })
@@ -848,6 +864,9 @@ export class GlassGroup {
   /** Wakes the group for one frame: enough to see whether a scroll or a resize moved anything. */
   nudge(scroll: boolean): void {
     if (scroll && !this.scrolled) return;
+    // A resize can make a style rule start to match, with no write to the
+    // page: a view that a media query now fixes in the window, for one.
+    if (!scroll) this.scopesStale = true;
     this.wake(1);
   }
 
@@ -916,6 +935,7 @@ export class GlassGroup {
       token,
       scope: null,
       portal: null,
+      turnedAbove: false,
       fixed: false,
       sticky: false,
       fixedIn: null,
@@ -1113,6 +1133,11 @@ export class GlassGroup {
         piece.scope = scopeOf(piece.element, container);
         piece.portal =
           piece.scope === null ? portalOf(piece.element, container) : null;
+        // Turned by something between it and the container: its box on the
+        // page is then not its outline, and the group leaves it alone.
+        piece.turnedAbove =
+          !!piece.element.parentNode &&
+          turnedOnPage(piece.element.parentNode, container);
         const position = computed ? computed(piece.element).position : '';
         piece.fixed = position === 'fixed';
         piece.sticky = position === 'sticky';
@@ -1142,6 +1167,10 @@ export class GlassGroup {
       // The glass fills the padding box: the box on the page less the border.
       const own = scaleOf(element, rect);
       const style = dom.getComputedStyle?.(element);
+      // The group draws the glass of a view as its upright box on the page,
+      // which is not the outline of a view that is turned. Such a view draws
+      // its own glass.
+      if (piece.turnedAbove || turnsBox(style?.transform)) continue;
       const item: Measured = {
         piece,
         opacity: opacityOf(style?.opacity),
@@ -1198,28 +1227,40 @@ export class GlassGroup {
     }
     const clusters = new Map<object, Built>();
     const merged = new Set<object>();
-    for (const bucket of buckets.values()) {
-      const boxes = bucket.map((item): UnionPiece => ({
-        ...item,
-        optics: item.piece.look.optics,
-      }));
-      // A piece on its own is a shape too, drawn the same way as a merged one.
-      for (const indices of clusterPieces(boxes, 2 * fillet)) {
-        const members = indices.map((index) => bucket[index]!);
-        members.sort(documentOrder);
-        const anchor = members[0]!.piece.token;
-        const built = this.build(
-          members,
-          fillet,
-          ratio,
-          device,
-          this.clusters.get(anchor),
-          hurried
-        );
-        if (!built) continue;
-        clusters.set(anchor, built);
-        for (const member of members) merged.add(member.piece.token);
+    try {
+      for (const bucket of buckets.values()) {
+        const boxes = bucket.map((item): UnionPiece => ({
+          ...item,
+          optics: item.piece.look.optics,
+        }));
+        // A piece on its own is a shape too, drawn the same way as a merged one.
+        for (const indices of clusterPieces(boxes, 2 * fillet)) {
+          const members = indices.map((index) => bucket[index]!);
+          members.sort(documentOrder);
+          const anchor = members[0]!.piece.token;
+          const built = this.build(
+            members,
+            fillet,
+            ratio,
+            device,
+            this.clusters.get(anchor),
+            hurried
+          );
+          if (!built) continue;
+          clusters.set(anchor, built);
+          for (const member of members) merged.add(member.piece.token);
+        }
       }
+    } catch (error) {
+      // The shapes built so far in this pass are held by nothing yet. The
+      // filters they took anew are released: those of a shape that was kept
+      // as it was belong to the shape that is drawn.
+      for (const [anchor, built] of clusters) {
+        if (built.filter !== this.clusters.get(anchor)?.filter) {
+          built.filter.release();
+        }
+      }
+      throw error;
     }
     this.apply(clusters, merged);
     return true;
@@ -1423,20 +1464,26 @@ export class GlassGroup {
       images.delete(key);
       images.set(key, drawn);
     } else {
-      const mask = imageUrl(unionMask(shape(), layer, sharp));
-      if (mask === null) {
+      try {
+        const mask = imageUrl(unionMask(shape(), layer, sharp));
+        if (mask === null) {
+          filter.release();
+          return null;
+        }
+        const cast =
+          margin > 0
+            ? unionCast(unionShade(pieces, shadow, far), around, far, layer)
+            : undefined;
+        drawn = {
+          mask: `url(${mask})`,
+          light: unionLight(shape(), layer, sharp, rim, cast),
+          shadow: cast ? cast.image : EMPTY_IMAGE,
+        };
+      } catch (error) {
+        // The filter is held by no shape yet: nothing else would release it.
         filter.release();
-        return null;
+        throw error;
       }
-      const cast =
-        margin > 0
-          ? unionCast(unionShade(pieces, shadow, far), around, far, layer)
-          : undefined;
-      drawn = {
-        mask: `url(${mask})`,
-        light: unionLight(shape(), layer, sharp, rim, cast),
-        shadow: cast ? cast.image : EMPTY_IMAGE,
-      };
       images.set(key, drawn);
       if (images.size > IMAGE_CACHE_SIZE) {
         const oldest = images.keys().next().value;
