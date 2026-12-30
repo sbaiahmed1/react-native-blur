@@ -640,6 +640,189 @@ describe('GlassGroup', () => {
     expect(group.clusterOf(second.token)).toBeNull();
   });
 
+  it('sees a view that a resize of the window fixes in it', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    let position = 'relative';
+    page.getComputedStyle = () => ({ position });
+    group.add(a.token, a.info);
+    await settle();
+    expect(group.clusterOf(a.token)!.fixed).toBe(false);
+    frame(40);
+
+    // A media query now fixes the view. Nothing is written to the page and
+    // the view keeps its size.
+    position = 'fixed';
+    windowListeners.resize![0]!();
+    frame();
+    expect(group.clusterOf(a.token)!.fixed).toBe(true);
+  });
+
+  it('sees a view that a new size of its own fixes in the window', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    let position = 'relative';
+    page.getComputedStyle = () => ({ position });
+    group.add(a.token, a.info);
+    await settle();
+    expect(group.clusterOf(a.token)!.fixed).toBe(false);
+    // A container query now fixes the view: no write, only a size.
+    position = 'fixed';
+    resize();
+    expect(group.clusterOf(a.token)!.fixed).toBe(true);
+  });
+
+  it('leaves a view that something above it turns to draw its own glass', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(200);
+    const holder = new FakeElement();
+    container.removeChild(a.element);
+    container.appendChild(holder);
+    holder.appendChild(a.element);
+    let transform = 'matrix(0.7071, 0.7071, -0.7071, 0.7071, 0, 0)';
+    page.getComputedStyle = (node: FakeElement) => ({
+      transform: node === holder ? transform : 'none',
+    });
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    expect(group.isMerged(a.token)).toBe(false);
+    expect(group.isMerged(b.token)).toBe(true);
+    // Upright again.
+    transform = 'none';
+    mutate();
+    expect(group.isMerged(a.token)).toBe(true);
+
+    // An animation turns the holder and ends: no write to the page, only
+    // the events of the animation.
+    transform = 'matrix(0, 1, -1, 0, 0, 0)';
+    container.listeners.animationstart![0]!();
+    // The write above was measured as it came: the loop's next turn has
+    // nothing left to do for it, and the one after reads the page again.
+    frame(2);
+    expect(group.isMerged(a.token)).toBe(false);
+    transform = 'none';
+    container.listeners.animationend![0]!();
+    frame(2);
+    expect(group.isMerged(a.token)).toBe(true);
+  });
+
+  it('lets the views draw their own glass where the mask of a shape cannot be made', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    // A browser gives `data:,` for a canvas past the size it can hold: here
+    // for the mask, which is larger than the lens map.
+    const real = FakeElement.prototype.toDataURL;
+    FakeElement.prototype.toDataURL = function (this: FakeElement) {
+      return this.width > 150 ? 'data:,' : real.call(this);
+    };
+    try {
+      group.add(a.token, a.info);
+      group.add(b.token, b.info);
+      await settle();
+      expect(group.isMerged(a.token)).toBe(false);
+      expect(group.isMerged(b.token)).toBe(false);
+      expect(group.clusterOf(a.token)).toBeNull();
+      // And the filter made for the shape is not left in the page.
+      expect(filters()).toHaveLength(0);
+    } finally {
+      FakeElement.prototype.toDataURL = real;
+    }
+  });
+
+  it('leaves no filter in the page when drawing a shape throws', async () => {
+    const { group, detach } = mount(24);
+    const a = piece(0);
+    const b = piece(60);
+    const real = FakeElement.prototype.toDataURL;
+    FakeElement.prototype.toDataURL = function (this: FakeElement) {
+      if (this.width > 150) throw new Error('out of memory');
+      return real.call(this);
+    };
+    const complaints = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    try {
+      group.add(a.token, a.info);
+      group.add(b.token, b.info);
+      await settle();
+      expect(group.isMerged(a.token)).toBe(false);
+      detach();
+      jest.advanceTimersByTime(2000);
+      expect(filters()).toHaveLength(0);
+    } finally {
+      FakeElement.prototype.toDataURL = real;
+      complaints.mockRestore();
+    }
+  });
+
+  it('releases the shapes of a pass that a later shape breaks', async () => {
+    const { group, detach } = mount(24);
+    // Two shapes far apart: a small one, then one whose mask cannot be made.
+    const a = piece(0);
+    const b = piece(200, 120);
+    const real = FakeElement.prototype.toDataURL;
+    FakeElement.prototype.toDataURL = function (this: FakeElement) {
+      if (this.width > 150) throw new Error('out of memory');
+      return real.call(this);
+    };
+    const complaints = jest
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    try {
+      group.add(a.token, a.info);
+      group.add(b.token, b.info);
+      await settle();
+      expect(group.isMerged(a.token)).toBe(false);
+      detach();
+      jest.advanceTimersByTime(2000);
+      // Neither the first shape's filter nor the second's stays in the page.
+      expect(filters()).toHaveLength(0);
+    } finally {
+      FakeElement.prototype.toDataURL = real;
+      complaints.mockRestore();
+    }
+  });
+
+  it('leaves a view that is turned to draw its own glass', async () => {
+    const { group } = mount(24);
+    const a = piece(0);
+    const b = piece(200);
+    const transforms = new Map<FakeElement, string>([
+      // Turned by 45 degrees.
+      [a.element, 'matrix(0.7071, 0.7071, -0.7071, 0.7071, 0, 0)'],
+      // Scaled and moved only.
+      [b.element, 'matrix(1.2, 0, 0, 1.2, 10, 4)'],
+    ]);
+    page.getComputedStyle = (node: FakeElement) => ({
+      transform: transforms.get(node) ?? 'none',
+    });
+    group.add(a.token, a.info);
+    group.add(b.token, b.info);
+    await settle();
+    // The group draws upright boxes, which a turned view is not.
+    expect(group.isMerged(a.token)).toBe(false);
+    expect(group.clusterOf(a.token)).toBeNull();
+    expect(group.isMerged(b.token)).toBe(true);
+
+    // Upright again, also as a flat 3D matrix: the group draws it.
+    transforms.set(
+      a.element,
+      'matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)'
+    );
+    mutate();
+    expect(group.isMerged(a.token)).toBe(true);
+    // Turned out of the page: not the group's again.
+    transforms.set(
+      a.element,
+      'matrix3d(0.5, 0, -0.866, 0, 0, 1, 0, 0, 0.866, 0, 0.5, 0, 0, 0, 0, 1)'
+    );
+    mutate();
+    expect(group.isMerged(a.token)).toBe(false);
+  });
+
   it('hands the layers to the next piece when the first one leaves', async () => {
     const { group } = mount(24);
     const a = piece(0);

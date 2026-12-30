@@ -1171,6 +1171,10 @@ class Mirror {
     const old = this.job.copies.get(source);
     const parent = old?.parentNode;
     if (!old || !parent) return;
+    // A copy that is not in the stage any more, or whose root this pass has
+    // just let go, is not made again. Nothing would put the new copy in the
+    // page, and it would count against the budget all the same.
+    if (!this.holds(old)) return;
     if (refund && old.nodeType === ELEMENT_NODE) {
       this.job.budget.left += wholeSize(old as MirrorElement);
     }
@@ -1186,6 +1190,27 @@ class Mirror {
       parent.insertBefore(fresh, old);
       parent.removeChild(old);
     });
+  }
+
+  /**
+   * Whether a copy is in the stage, under a root the mirror still keeps. A
+   * copy in a part that was pruned away keeps its parent, and a root that a
+   * pass lets go stays in the page until the writes of that pass run.
+   */
+  private holds(copy: MirrorNode): boolean {
+    const stage = this.stage;
+    if (!stage || !stage.contains(copy)) return false;
+    const layers = new Set<MirrorNode>(this.layers.map((layer) => layer.node));
+    // The root above the copy: what is put straight into a layer.
+    let root: MirrorNode = copy;
+    while (root.parentNode && !layers.has(root.parentNode)) {
+      root = root.parentNode;
+    }
+    if (!root.parentNode) return false;
+    for (const kept of this.rootOf.values()) {
+      if (kept.node === root) return true;
+    }
+    return false;
   }
 
   /** Finds the ancestors of the glass and the children of each that paint behind it. */
