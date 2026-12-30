@@ -119,7 +119,7 @@ In Chrome 159, a glass view with four different corner radii draws no glass insi
 
 ### Safari, Firefox and other browsers
 
-Safari and Firefox don't draw this filter in `backdrop-filter`. There, the view keeps a copy of the elements behind it inside itself and runs the same filter over the copy with CSS `filter`. The copy follows the page when it scrolls, animates or changes. Chrome on iPhone and iPad uses Safari's engine, and the view draws the glass this way there too.
+Safari and Firefox don't draw this filter in `backdrop-filter`. There, the view keeps a copy of the elements behind it inside itself and runs the same filter over the copy with CSS `filter`. The copy follows the page when it animates or changes, and in Firefox also when it scrolls. Chrome on iPhone and iPad uses Safari's engine, and the view draws the glass this way there too.
 
 The copy has these limits:
 
@@ -129,7 +129,7 @@ The copy has these limits:
 - What's typed into a password field, a one-time code field or a payment card field isn't copied. Those fields show empty behind the glass.
 - A view larger than 260,000 square points, such as one of 400 by 700 points, is too large to copy, whether its glass is clear or regular. A view with more than 3,000 elements behind and around it is too large as well. A view that's too large keeps its tint, its line of light and its shadow, and draws the blur of the fallback in place of the bent backdrop.
 - Safari draws regular glass at one pixel per point at most, also on a display with more pixels, and at normal size it doesn't look coarser than in Chrome. A measurement finds the frost slightly softer, with a little less of the bent detail.
-- While a page scrolls under the glass in Safari, the picture in the glass can trail the page by a few device pixels. The median was 3 device pixels during a fling on an iPhone simulator.
+- While a page scrolls under the glass in Safari, the glass blurs the page without bending it. The bent picture fades back in when the scroll stops.
 
 [Accessibility](https://github.com/sbaiahmed1/react-native-blur/blob/main/ACCESSIBILITY.md) says how the library keeps the copy away from screen readers and the keyboard.
 
