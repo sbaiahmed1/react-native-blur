@@ -1,4 +1,4 @@
 {
   "extends": "./tsconfig",
-  "exclude": ["example", "lib", "website", "scripts/web-glass"]
+  "exclude": ["example", "lib", "website"]
 }
