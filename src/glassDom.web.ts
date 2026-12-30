@@ -124,6 +124,8 @@ export interface DomMutationRecord {
   type?: string;
   /** What changed: an element, or the text inside one. */
   target?: DomElement | null;
+  /** The attribute that was written, for a change of one. */
+  attributeName?: string | null;
 }
 
 export interface DomMutationObserver {
@@ -138,6 +140,8 @@ export interface DomMutationObserver {
     }
   ): void;
   disconnect(): void;
+  /** The changes that were seen and not yet told of. */
+  takeRecords?(): DomMutationRecord[];
 }
 
 interface DomGlobals {
