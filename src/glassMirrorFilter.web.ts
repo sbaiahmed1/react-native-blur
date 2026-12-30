@@ -92,6 +92,7 @@ const divided = (value: string, by: number): string =>
 interface Scaled {
   element: MirrorElement;
   users: number;
+  isNew: boolean;
 }
 
 const scaled = new Map<string, Scaled>();
@@ -99,6 +100,8 @@ const scaled = new Map<string, Scaled>();
 /** A filter in the page for a copy drawn `shrink` times smaller than the glass. */
 export interface ScaledFilter {
   id: string;
+  /** True until it has been in the page for a frame, which Safari needs before it draws it. */
+  isNew: boolean;
   release(): void;
 }
 
@@ -160,7 +163,11 @@ export function acquireScaledFilter(
       element.insertBefore(first, element.firstChild);
     }
     host.appendChild(element);
-    entry = { element, users: 0 };
+    const added: Scaled = { element, users: 0, isNew: true };
+    requestAnimationFrame(() => {
+      added.isNew = false;
+    });
+    entry = added;
     scaled.set(scaledId, entry);
   }
   entry.users += 1;
@@ -168,6 +175,7 @@ export function acquireScaledFilter(
   let released = false;
   return {
     id: scaledId,
+    isNew: entry.isNew,
     release() {
       if (released) return;
       released = true;

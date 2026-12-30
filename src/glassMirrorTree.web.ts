@@ -385,6 +385,8 @@ export class MirrorTooLarge extends Error {
 
 /** What one mirror keeps while it copies. */
 export interface CloneJob {
+  /** Set once an original was found that keeps its own place in a scroll: a sticky or a fixed one. */
+  pinned?: boolean;
   styleOf: StyleOf;
   /** Children that reach into this box are copied whole. */
   zone: Box;
@@ -619,6 +621,7 @@ export function flattening(
   // A copy of a copy: the original is flat already, and its mark came along.
   if (source.getAttribute(SCROLL_ATTRIBUTE) !== null) return layout;
   const style = job.styleOf(source);
+  if (/sticky|fixed/.test(style.position ?? '')) job.pinned = true;
   const transform = flatTransform(style.transform);
   const scrolls =
     SCROLLS.has(style.overflowX ?? '') || SCROLLS.has(style.overflowY ?? '');

@@ -720,10 +720,11 @@ class Mirror {
   /** Whether a scroll of `target` moves the glass against what is behind it. */
   private minds(target: MirrorNode): boolean {
     const top = this.layers[this.layers.length - 1]?.source;
-    if (target.nodeType !== ELEMENT_NODE) return !this.rigid;
+    const rigid = this.rigid && !this.job.pinned;
+    if (target.nodeType !== ELEMENT_NODE) return !rigid;
     const source = target as MirrorElement;
     if (source.contains(this.anchor)) {
-      return !(this.rigid && top && source !== top && source.contains(top));
+      return !(rigid && top && source !== top && source.contains(top));
     }
     // Its content shows only behind a glass that has a copy of it.
     if (this.stage && !this.job.copies.has(source)) return false;
@@ -900,6 +901,8 @@ class Mirror {
         else if (kind === 'whole') this.dirtyWholes.add(element);
       }
     }
+    // Only WebKit is slow to read a style after each write. Elsewhere the copy keeps up within the frame.
+    if (!this.job.flat) for (const write of this.syncAttributes()) write();
     wake();
   };
 
