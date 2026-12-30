@@ -274,6 +274,177 @@ describe('useGlassShape', () => {
     }
   });
 
+  describe('under something that turns', () => {
+    const TURN = 'matrix(0.7071, 0.7071, -0.7071, 0.7071, 0, 0)';
+    interface Node {
+      nodeType: number;
+      parentNode: Node | null;
+      clientWidth?: number;
+      clientHeight?: number;
+      contains(other: unknown): boolean;
+    }
+    const node = (parentNode: Node | null, size = false): Node => {
+      const made: Node = {
+        nodeType: 1,
+        parentNode,
+        ...(size ? { clientWidth: 200, clientHeight: 100 } : null),
+        contains(other: unknown) {
+          for (let at = other as Node | null; at; at = at.parentNode) {
+            if (at === made) return true;
+          }
+          return false;
+        },
+      };
+      return made;
+    };
+    let styles: Map<object, Record<string, string>>;
+    let heard: Record<string, Array<(event: object) => void>>;
+    let written: (records: object[]) => void;
+    /** What the observer has seen and not told of yet. */
+    let pending: object[];
+    const view = globalThis as {
+      addEventListener?: unknown;
+      removeEventListener?: unknown;
+      MutationObserver?: unknown;
+    };
+
+    beforeEach(() => {
+      corners('24px');
+      styles = new Map();
+      heard = {};
+      pending = [];
+      written = () => {};
+      page.getComputedStyle = (at: object) => styles.get(at) ?? style;
+      view.addEventListener = (
+        type: string,
+        listener: (event: object) => void
+      ) => (heard[type] ??= []).push(listener);
+      view.removeEventListener = (
+        type: string,
+        listener: (event: object) => void
+      ) => {
+        heard[type] = (heard[type] ?? []).filter((other) => other !== listener);
+      };
+      view.MutationObserver = class {
+        constructor(callback: (records: object[]) => void) {
+          written = callback;
+        }
+        observe() {}
+        disconnect() {}
+        takeRecords() {
+          return pending.splice(0);
+        }
+      };
+    });
+
+    /** Every view a test mounted: the observer they share ends with the last. */
+    let mounted: TestRenderer.ReactTestRenderer[] = [];
+
+    afterEach(() => {
+      for (const renderer of mounted) act(() => renderer.unmount());
+      mounted = [];
+      delete view.addEventListener;
+      delete view.removeEventListener;
+      delete view.MutationObserver;
+    });
+
+    /** Mounts a glass view for each element and gives their shapes as they are now. */
+    const mount = (elements: Node[]) => {
+      const shapes: Array<GlassShape | null> = elements.map(() => null);
+      function One({ at }: { at: number }) {
+        const ref = useRef(elements[at]);
+        shapes[at] = useGlassShape(ref, true, 'key');
+        return null;
+      }
+      const renderers = elements.map((_, at) => {
+        let renderer!: TestRenderer.ReactTestRenderer;
+        act(() => {
+          renderer = TestRenderer.create(<One at={at} />);
+        });
+        mounted.push(renderer);
+        return renderer;
+      });
+      return { shapes, renderers };
+    };
+
+    it('measures again when a transition or an animation of what it is in starts or ends', () => {
+      const holder = node(null);
+      const element = node(holder, true);
+      const { shapes, renderers } = mount([element]);
+      expect(shapes[0]!.turned).toBe(false);
+
+      // A transition turns the holder. Nothing is written and no size changes.
+      styles.set(holder, { transform: TURN });
+      act(() => heard.transitionend![0]!({ target: holder }));
+      expect(shapes[0]!.turned).toBe(true);
+
+      // One somewhere else is none of its business.
+      styles.set(holder, {});
+      act(() => heard.transitionend![0]!({ target: node(null) }));
+      expect(shapes[0]!.turned).toBe(true);
+      act(() => heard.animationend![0]!({ target: holder }));
+      expect(shapes[0]!.turned).toBe(false);
+
+      // Every kind of start and end is heard, and none once the view is gone.
+      for (const type of [
+        'transitionrun',
+        'transitionend',
+        'transitioncancel',
+        'animationstart',
+        'animationend',
+        'animationcancel',
+      ]) {
+        expect(heard[type]).toHaveLength(1);
+      }
+      act(() => renderers[0]!.unmount());
+      for (const listeners of Object.values(heard)) {
+        expect(listeners).toHaveLength(0);
+      }
+    });
+
+    it('sees a turn that a class written further up gives what the view is in', () => {
+      const outer = node(null);
+      const holder = node(outer);
+      const element = node(holder, true);
+      const { shapes } = mount([element]);
+      expect(shapes[0]!.turned).toBe(false);
+      // `.flipped .holder { transform: rotate(…) }`: the class goes on the
+      // outer element, and the holder is what turns.
+      styles.set(holder, { transform: TURN });
+      act(() => written([{ target: outer, attributeName: 'class' }]));
+      expect(shapes[0]!.turned).toBe(true);
+    });
+
+    it('sees a turn taken off at once after a transition gave it', () => {
+      const holder = node(null);
+      const element = node(holder, true);
+      const { shapes } = mount([element]);
+      styles.set(holder, { transform: TURN });
+      act(() => heard.transitionend![0]!({ target: holder }));
+      expect(shapes[0]!.turned).toBe(true);
+      // What was remembered of the holder is from before the transition. A
+      // style that sets it upright must still count as a change.
+      styles.set(holder, {});
+      act(() => written([{ target: holder, attributeName: 'style' }]));
+      expect(shapes[0]!.turned).toBe(false);
+    });
+
+    it('loses no change that was waiting when another view leaves', () => {
+      const outer = node(null);
+      const holders = [node(outer), node(outer)];
+      const elements = holders.map((holder) => node(holder, true));
+      const { shapes, renderers } = mount(elements);
+      expect(shapes[1]!.turned).toBe(false);
+      // In one breath: the second holder is turned, and the first view goes.
+      // The observer has seen the write and has not told of it yet.
+      styles.set(holders[1]!, { transform: TURN });
+      pending.push({ target: holders[1], attributeName: 'style' });
+      act(() => renderers[0]!.unmount());
+      expect(pending).toHaveLength(0);
+      expect(shapes[1]!.turned).toBe(true);
+    });
+  });
+
   it('finds a corner that is given two radii', () => {
     corners('12px');
     style.borderTopLeftRadius = '40px 12px';

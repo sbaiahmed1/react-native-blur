@@ -4,6 +4,7 @@ import { dom, turnedOnPage, turnsBox } from './glassDom.web';
 import type {
   DomElement,
   DomMutationObserver,
+  DomMutationRecord,
   DomPointerEvent,
 } from './glassDom.web';
 import { acquireLensFilter, askForDataImages } from './glassFilter.web';
@@ -66,10 +67,10 @@ interface Above {
   views: Set<() => void>;
 }
 
-// One observer for every glass view on the page. A write to an element that
-// many views are in costs one look at that element, and the views are only
-// told when the write turned it or set it upright: a transform that moves or
-// scales, written on every frame, tells nobody.
+// One observer for every glass view on the page. A style written on an
+// element that many views are in costs one look at that element, and the
+// views are only told when the write turned it or set it upright: a transform
+// that moves or scales, written on every frame, tells nobody.
 const aboves = new Map<DomElement, Above>();
 let aboveObserver: DomMutationObserver | null = null;
 
@@ -82,24 +83,48 @@ const turnsNow = (element: DomElement): boolean =>
   turnsBox(dom.getComputedStyle?.(element).transform);
 
 /**
+ * Reads again whether `root` and everything under it that a view is in turn
+ * their boxes. For when their transforms may have changed by another way
+ * than a style of their own: a rule that a new class above them makes match,
+ * or a transition that ran.
+ */
+function rereadAbove(root: DomElement): void {
+  for (const [node, above] of aboves) {
+    if (node === root || root.contains(node)) above.turns = turnsNow(node);
+  }
+}
+
+/** Takes in the styles and classes that were written on what the views are in. */
+function heardAbove(records: ReadonlyArray<DomMutationRecord> = []): void {
+  const told = new Set<() => void>();
+  for (const record of records) {
+    const target = record.target;
+    const above = target ? aboves.get(target) : undefined;
+    if (!target || !above) continue;
+    if (record.attributeName === 'class') {
+      // A class can make a rule match further down: for something under the
+      // element, or for a view itself. Every view under it is measured again.
+      // Classes are not written on every frame.
+      rereadAbove(target);
+      for (const view of above.views) told.add(view);
+      continue;
+    }
+    const turns = turnsNow(target);
+    if (turns === above.turns) continue;
+    above.turns = turns;
+    for (const view of above.views) told.add(view);
+  }
+  for (const view of told) view();
+}
+
+/**
  * Calls `changed` when a style or a class written on anything `element` is
- * in turns that thing or sets it upright. Returns what stops it.
+ * in may have turned the element or set it upright. Returns what stops it.
  */
 function watchAbove(element: DomElement, changed: () => void): () => void {
   const Mutation = dom.MutationObserver;
   if (!Mutation) return () => {};
-  aboveObserver ??= new Mutation((records) => {
-    const told = new Set<() => void>();
-    for (const record of records ?? []) {
-      const above = record.target ? aboves.get(record.target) : undefined;
-      if (!above) continue;
-      const turns = turnsNow(record.target!);
-      if (turns === above.turns) continue;
-      above.turns = turns;
-      for (const view of above.views) told.add(view);
-    }
-    for (const view of told) view();
-  });
+  aboveObserver ??= new Mutation(heardAbove);
   const chain: DomElement[] = [];
   for (
     let node = element.parentNode;
@@ -123,14 +148,18 @@ function watchAbove(element: DomElement, changed: () => void): () => void {
       above.views.delete(changed);
       if (above.views.size === 0) dropped = aboves.delete(node) || dropped;
     }
-    if (!dropped || !aboveObserver) return;
+    const observer = aboveObserver;
+    if (!dropped || !observer) return;
     // An observer cannot stop watching one element: it starts again with
-    // those that still have a view in them.
-    aboveObserver.disconnect();
+    // those that still have a view in them. What it has seen and not yet
+    // told of would be lost with that, so it is taken in first: another
+    // view's holder may have been turned in the same breath.
+    const pending = observer.takeRecords?.() ?? [];
+    observer.disconnect();
     if (aboves.size === 0) aboveObserver = null;
     else
-      for (const node of aboves.keys())
-        aboveObserver.observe(node, ABOVE_OPTIONS);
+      for (const node of aboves.keys()) observer.observe(node, ABOVE_OPTIONS);
+    heardAbove(pending);
   };
 }
 
@@ -221,7 +250,11 @@ export function useGlassShape(
     const moved = (event?: { target?: unknown }) => {
       const target = event?.target as DomElement | null | undefined;
       if (!target || typeof target.contains !== 'function') return;
-      if (target.contains(element)) update();
+      if (!target.contains(element)) return;
+      // What is remembered of the things the view is in is as old as their
+      // last written style: the motion may have turned one of them since.
+      rereadAbove(target);
+      update();
     };
     for (const type of MOTION_EVENTS) dom.addEventListener?.(type, moved);
     // A style or a class written on anything the view is in can turn it or
