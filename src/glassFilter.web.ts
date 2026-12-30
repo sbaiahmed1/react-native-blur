@@ -61,6 +61,9 @@ export function mapUrl(key: string, draw: () => LensMap): string | null {
   image.data.set(map.data);
   context.putImageData(image, 0, 0);
   const url = canvas.toDataURL('image/png');
+  // A canvas too large for the browser gives `data:,`: an empty image, which
+  // must not stand in for the map of every later lens with this key.
+  if (!url.startsWith('data:image/png')) return null;
   mapUrls.set(key, url);
   if (mapUrls.size > MAP_CACHE_SIZE) {
     const oldest = mapUrls.keys().next().value;

@@ -441,6 +441,30 @@ describe('lens filters', () => {
     expect(image!.attributes.href).toBe('data:image/png;base64,MAP4x2');
   });
 
+  it('does not keep the empty image of a canvas that could not draw the map', () => {
+    const draw = jest.fn(() => ({
+      width: 4,
+      height: 2,
+      data: new Uint8ClampedArray(32),
+      scale: 10,
+    }));
+    // A canvas past the size the browser can hold answers with `data:,`.
+    const real = FakeElement.prototype.toDataURL;
+    FakeElement.prototype.toDataURL = () => 'data:,';
+    try {
+      expect(filter.acquireMapFilter('custom', draw, 10, 0)).toBeNull();
+      expect(body.find('feImage')).toHaveLength(0);
+    } finally {
+      FakeElement.prototype.toDataURL = real;
+    }
+    // Once a canvas can draw it, the map is drawn: no empty one was kept.
+    const lens = filter.acquireMapFilter('custom', draw, 10, 0)!;
+    expect(draw).toHaveBeenCalledTimes(2);
+    const [image] = body.find('feImage');
+    expect(image!.attributes.href).toBe('data:image/png;base64,MAP4x2');
+    lens.release();
+  });
+
   it('holds nothing for a shape with no area', () => {
     expect(
       filter.acquireLensFilter({
