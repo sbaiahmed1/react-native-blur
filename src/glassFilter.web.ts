@@ -38,6 +38,18 @@ const MAP_CACHE_SIZE = 48;
 const mapUrls = new Map<string, string>();
 
 /**
+ * A key as part of an element id: every character an id or a `url(#…)` could
+ * trip over is written as `_` and its code. `_` is written that way too, so
+ * two keys never give one id, and one view never gets the filter of another.
+ */
+function filterId(key: string): string {
+  return key.replace(
+    /[^a-zA-Z0-9-]/g,
+    (char) => `_${char.charCodeAt(0).toString(16).padStart(2, '0')}`
+  );
+}
+
+/**
  * A displacement map as a PNG data URL, drawn once per `key` and then cached.
  * Null where a canvas cannot draw it.
  */
@@ -165,11 +177,16 @@ function buildTone(
   tone: GlassTone | null | undefined,
   tint: ColorAffine | null | undefined
 ): void {
-  const matrix = (source: string, affine: ColorAffine, result?: string) =>
+  const matrix = (
+    source: string,
+    affine: ColorAffine,
+    result?: string,
+    opaque = false
+  ) =>
     node(filter, 'feColorMatrix', {
       in: source,
       type: 'matrix',
-      values: matrixValues(affine),
+      values: matrixValues(affine, opaque),
       ...(result ? { result } : null),
     });
   if (!tone) {
@@ -181,8 +198,12 @@ function buildTone(
     matrix(from, tint ? composeAffine(tint, steps.affine) : steps.affine);
     return;
   }
-  matrix(from, steps.colour, 'colour');
-  matrix(from, steps.through, 'through');
+  // Both pictures are made opaque: their product is then that of the colours
+  // alone. Behind a backdrop that is partly see-through, as inside an
+  // ancestor that fades or over a page with no background, a product of
+  // pictures that kept their alpha would be far too clear.
+  matrix(from, steps.colour, 'colour', true);
+  matrix(from, steps.through, 'through', true);
   node(filter, 'feComposite', {
     in: 'colour',
     in2: 'through',
@@ -194,8 +215,8 @@ function buildTone(
     result: 'toned',
   });
   if (tint) matrix('toned', tint, 'tinted');
-  // The product has the lift everywhere, also where nothing is behind the
-  // glass. Keep it only where the backdrop is.
+  // The product is opaque and has the lift everywhere, also where nothing is
+  // behind the glass. It gets the alpha of the backdrop back here.
   node(filter, 'feComposite', {
     in: tint ? 'tinted' : 'toned',
     in2: 'SourceGraphic',
@@ -367,7 +388,7 @@ export function acquireMapFilter(
   color: LensFilterColor = {}
 ): LensFilterHandle | null {
   const filterKey = `${key}_${dispersion}_${colorKey(color)}`;
-  const id = `rnblur-lens-${filterKey.replace(/[^\w-]/g, 'p')}`;
+  const id = `rnblur-lens-${filterId(filterKey)}`;
   // A map the page refuses to load would bend nothing and shift everything.
   if (dataImages === false) return null;
   let entry = filters.get(filterKey);

@@ -6,7 +6,7 @@ import { materialFor } from './materials';
 import { isHorizontalDirection } from './progressiveStack';
 import { useMaterialScheme } from './useMaterialScheme.web';
 import {
-  devicePixelRatio,
+  useDevicePixelRatio,
   getProgressiveLayers,
   getProgressiveTintGradient,
   progressiveEngine,
@@ -92,6 +92,8 @@ const ProgressiveBlurViewComponent = forwardRef<
     // The fade runs along the width for the left and right directions.
     const length = isHorizontalDirection(direction) ? size.width : size.height;
 
+    // The layers are fitted to the device px, which a zoom changes.
+    const pixelRatio = useDevicePixelRatio();
     const blurLayerStyles = useMemo(() => {
       if (!canUseBackdropFilter) return [];
       return getProgressiveLayers(
@@ -102,7 +104,7 @@ const ProgressiveBlurViewComponent = forwardRef<
         {
           length,
           engine: progressiveEngine(),
-          devicePixelRatio: devicePixelRatio(),
+          devicePixelRatio: pixelRatio,
         }
       ).map((layer): WebBlurStyle => ({
         backdropFilter: layer.filter,
@@ -117,6 +119,7 @@ const ProgressiveBlurViewComponent = forwardRef<
       blurAmount,
       fadeCurve,
       length,
+      pixelRatio,
     ]);
 
     const material = materialFor(blurType, useMaterialScheme());

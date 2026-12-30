@@ -6,7 +6,8 @@ export const liquidGlassViewProps: PropRow[] = [
     type: 'GlassType',
     default: "'clear'",
     platform: ['iOS 26+', 'Android 13+', 'Web'],
-    description: 'Sets the kind of glass: `clear` or `regular`. The blur fallback ignores it.',
+    description:
+      'Sets the kind of glass: `clear` or `regular`. The blur fallback ignores it.',
   },
   {
     name: 'glassTintColor',
@@ -22,7 +23,7 @@ export const liquidGlassViewProps: PropRow[] = [
     default: '1.0',
     platform: ['iOS 26+', 'Android 13+', 'Web'],
     description:
-      'Sets how strongly the tint colors the glass, from 0 to 1, by multiplying the alpha of `glassTintColor`. It also scales the tint of the blur fallback.',
+      'Sets how strongly the tint colors the glass, from 0 to 1, by multiplying the alpha of `glassTintColor`. In the blur fallback it scales a tint given as a hex color; any other color is drawn as it is.',
   },
   {
     name: 'isInteractive',
@@ -44,15 +45,28 @@ export const liquidGlassViewProps: PropRow[] = [
     type: 'ColorValue',
     default: 'undefined',
     platform: ['Android'],
-    description: 'Sets a color to draw instead of the glass and its tint wherever Android does not blur the view itself. That saves the work of the library blur. Without it, the library blur stays.',
+    description:
+      'Sets a color to draw instead of the glass and its tint wherever Android does not blur the view itself. That saves the work of the library blur. Without it, the library blur stays.',
   },
   {
     name: 'reducedTransparencyFallbackColor',
     type: 'ColorValue',
     default: "'#FFFFFF'",
     platform: ['iOS'],
-    description: 'Sets the color shown instead of the glass when Reduce Transparency is on, also in the blur fallback before iOS 26.',
+    description:
+      'Sets the color shown instead of the glass when Reduce Transparency is on, also in the blur fallback before iOS 26.',
   },
-  { name: 'style', type: 'StyleProp<ViewStyle>', default: 'undefined', description: 'Sets the style of the glass view, like the style of any `View`.' },
-  { name: 'children', type: 'React.ReactNode', default: 'undefined', description: 'Renders above the effect, inside the glass view.' },
+  {
+    name: 'style',
+    type: 'StyleProp<ViewStyle>',
+    default: 'undefined',
+    description:
+      'Sets the style of the glass view, like the style of any `View`.',
+  },
+  {
+    name: 'children',
+    type: 'React.ReactNode',
+    default: 'undefined',
+    description: 'Renders above the effect, inside the glass view.',
+  },
 ];

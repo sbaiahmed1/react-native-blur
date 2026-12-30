@@ -86,6 +86,18 @@ export function readTint(
   };
 }
 
+/**
+ * A tint the lens filter cannot take: a colour that only CSS can read, where
+ * it is used, such as `var(--brand)`. The filter needs numbers, so the glass
+ * draws such a tint as a flat layer, the way the blur fallback hands any
+ * colour that is not a hex colour to CSS. Null for no tint, and for a tint
+ * `readTint` reads.
+ */
+export function cssOnlyTint(tintColor: unknown): string | null {
+  if (typeof tintColor !== 'string' || isClearTint(tintColor)) return null;
+  return cssColor(tintColor) ? null : tintColor;
+}
+
 /** Whether two tints draw alike. */
 export const sameTint = (a: GlassTint | null, b: GlassTint | null): boolean =>
   a === b ||

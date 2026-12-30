@@ -8,7 +8,7 @@ import { outlinePath } from './glassLens';
 import { GLASS_LOOKS, shadowFor } from './glassLook';
 import { blurFor, frostReach, standInBlur } from './glassTone';
 import { useGlassRoute } from './glassSupport.web';
-import { readTint } from './glassTint.web';
+import { cssOnlyTint, readTint } from './glassTint.web';
 import { useGlassPress, useGlassShape, useLensFilter } from './glassView.web';
 import { useMaterialScheme } from './useMaterialScheme.web';
 import { useCornerRadii } from './webBlurUtils';
@@ -88,6 +88,10 @@ const LiquidGlassViewComponent = forwardRef<
       () => (lens ? readTint(glassTintColor, glassOpacity, tintRule) : null),
       [lens, glassTintColor, glassOpacity, tintRule]
     );
+    const cssTint = useMemo(
+      () => (lens && !tint ? cssOnlyTint(glassTintColor) : null),
+      [lens, tint, glassTintColor]
+    );
     // The lens filter also draws the frost, on a layer that reaches past the
     // glass for it: over the real backdrop and over a copy of it alike.
     const frosted = lens;
@@ -128,8 +132,22 @@ const LiquidGlassViewComponent = forwardRef<
           radii,
         ];
       }
+      if (!tint) {
+        // A colour only CSS can read, such as `var(--brand)`, cannot go into
+        // the lens filter. It is a flat layer over the glass.
+        if (!cssTint) return null;
+        return [
+          StyleSheet.absoluteFill,
+          styles.layer,
+          {
+            backgroundColor: cssTint,
+            opacity: Math.min(Math.max(glassOpacity, 0), 1),
+          },
+          radii,
+        ];
+      }
       // Until the lens filter is in the page the tint is a flat layer.
-      if (merged || filterId || !tint) return null;
+      if (merged || filterId) return null;
       return [
         StyleSheet.absoluteFill,
         styles.layer,
@@ -139,7 +157,16 @@ const LiquidGlassViewComponent = forwardRef<
         },
         radii,
       ];
-    }, [lens, merged, filterId, tint, glassTintColor, glassOpacity, radii]);
+    }, [
+      lens,
+      merged,
+      filterId,
+      tint,
+      cssTint,
+      glassTintColor,
+      glassOpacity,
+      radii,
+    ]);
 
     const rimStyle = useMemo(() => {
       if (!lens) return null;

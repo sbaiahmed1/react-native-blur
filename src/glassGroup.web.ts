@@ -79,6 +79,13 @@ const IMAGE_PIXELS = 1_500_000;
  */
 const HURRIED_CELLS = 80_000;
 const HURRIED_PIXELS = 128_000;
+/**
+ * How many times over those limits a shape may go to keep its floors (cells
+ * of 4 px and one image pixel per px at rest). Past that it is drawn coarser:
+ * at rest that is a shape of more than 6 million px, which no single screen
+ * shows at one image pixel per px.
+ */
+const OVER_BUDGET = 4;
 /** The most cells the coarse image of a shadow may have. */
 const SHADOW_CELLS = 60_000;
 /**
@@ -161,6 +168,12 @@ interface Piece extends GlassPieceInfo {
   token: object;
   /** What clips or isolates the piece under the container, or the container. */
   scope: DomElement | null;
+  /**
+   * For a piece drawn through a portal, which has no scope: the part of the
+   * page it is in (`portalOf`). Pieces of two portals do not share a layer,
+   * which would be drawn in one of the two and stacked with it alone.
+   */
+  portal: DomElement | null;
   /** Whether the piece is `position: fixed`: its layers are then fixed too. */
   fixed: boolean;
   /** Whether the piece is `position: sticky`: a scroll then moves it against its layers. */
@@ -351,6 +364,19 @@ function scopeOf(
   return node === container ? container : null;
 }
 
+/**
+ * What the pieces of one portal have in common: the part of the page the
+ * portal draws into, or for a piece put straight into the page with nothing
+ * around it, what it was put into. Null for a piece that is not in the page.
+ */
+function portalOf(
+  element: DomElement,
+  container: DomElement
+): DomElement | null {
+  const root = portalRootOf(element, container);
+  return root === element ? element.parentNode : root;
+}
+
 /** Whether fixed boxes inside an element are placed in it and not in the window. */
 function holdsFixed(style: Record<string, string>): boolean {
   const set = (value: string | undefined): boolean =>
@@ -438,7 +464,7 @@ function scratchCanvas(): DomCanvas | null {
  * of its field covers, and the image pixels per px of its mask and rim light.
  * `coarsest` and `bluntest` are as far as the two may go to stay within it.
  */
-function detail(
+export function detail(
   extent: UnionBox,
   ratio: number,
   cells: number,
@@ -449,10 +475,17 @@ function detail(
   const area = extent.width * extent.height;
   let cell = 1;
   while (cell < coarsest && area / (cell * cell) > cells) cell += 1;
+  // The two floors are for how the glass looks, and hold for any shape a
+  // screen is likely to show. A shape more than `OVER_BUDGET` times past the
+  // budget at its floors is drawn coarser still: its fields and images are
+  // memory, and no shape may take any amount of it.
+  while (area / (cell * cell) > cells * OVER_BUDGET) cell += 1;
   const sharp = Math.min(ratio, Math.sqrt(pixels / area));
+  const floor = Math.min(bluntest, Math.sqrt((pixels * OVER_BUDGET) / area));
   // In quarters, so the same shape gets the same images again, and so the
   // margin of the shadow is a whole number of image pixels.
-  return [cell, Math.max(bluntest, Math.floor(sharp * 4) / 4)];
+  const quarters = (value: number) => Math.floor(value * 4) / 4;
+  return [cell, Math.max(quarters(floor), quarters(sharp), 0.25)];
 }
 
 function imageUrl(image: UnionImage): string | null {
@@ -780,7 +813,12 @@ export class GlassGroup {
       const inside = container.contains(element);
       if (!inside) {
         const root = portalRootOf(element, container);
-        if (root) roots.add(root);
+        if (root) {
+          roots.add(root);
+          // A portal that is moved or resized by what holds it writes
+          // nothing under itself: its size tells.
+          sized.add(root);
+        }
       }
       let node: DomElement | null = element;
       while (node && isElement(node) && !roots.has(node)) {
@@ -877,6 +915,7 @@ export class GlassGroup {
       ...info,
       token,
       scope: null,
+      portal: null,
       fixed: false,
       sticky: false,
       fixedIn: null,
@@ -1072,6 +1111,8 @@ export class GlassGroup {
       let scrolled = false;
       for (const piece of this.pieces.values()) {
         piece.scope = scopeOf(piece.element, container);
+        piece.portal =
+          piece.scope === null ? portalOf(piece.element, container) : null;
         const position = computed ? computed(piece.element).position : '';
         piece.fixed = position === 'fixed';
         piece.sticky = position === 'sticky';
@@ -1126,7 +1167,7 @@ export class GlassGroup {
         fine(item.width),
         fine(item.height),
         ...item.radii.map(fine),
-        idOf(piece.scope),
+        idOf(piece.scope ?? piece.portal),
         piece.fixed ? idOf(piece.fixedIn) + 1 : 0,
         lookKey(piece.look),
         ...tintKey(piece.tint),
@@ -1148,9 +1189,9 @@ export class GlassGroup {
       // Fixed pieces and others do not share a layer: one of the two would
       // slide away from its glass when the page scrolls. Nor do pieces that
       // are not equally see-through: a layer has one opacity.
-      const { scope, fixed, fixedIn, look } = item.piece;
+      const { scope, portal, fixed, fixedIn, look } = item.piece;
       const faded = Math.round(item.opacity * 255);
-      const key = `${idOf(scope)}_${fixed ? idOf(fixedIn) + 1 : 0}_${idOf(look)}_${faded}`;
+      const key = `${idOf(scope ?? portal)}_${fixed ? idOf(fixedIn) + 1 : 0}_${idOf(look)}_${faded}`;
       const bucket = buckets.get(key);
       if (bucket) bucket.push(item);
       else buckets.set(key, [item]);

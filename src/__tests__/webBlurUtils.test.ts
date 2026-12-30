@@ -433,3 +433,77 @@ describe('progressiveTintScale', () => {
     expect(gradient).toContain('rgba(255, 0, 0, 0.063) 50%');
   });
 });
+
+describe('useDevicePixelRatio', () => {
+  const TestRenderer = require('react-test-renderer');
+  const { act } = TestRenderer;
+  const { createElement } = require('react');
+  const { useDevicePixelRatio } = require('../webBlurUtils');
+  const page = globalThis as {
+    devicePixelRatio?: number;
+    matchMedia?: unknown;
+    IS_REACT_ACT_ENVIRONMENT?: boolean;
+  };
+
+  afterEach(() => {
+    delete page.devicePixelRatio;
+    delete page.matchMedia;
+  });
+
+  it('follows a zoom, with a new query for every ratio', () => {
+    page.IS_REACT_ACT_ENVIRONMENT = true;
+    page.devicePixelRatio = 2;
+    const queries: Array<{ query: string; listeners: Array<() => void> }> = [];
+    page.matchMedia = (query: string) => {
+      const entry = { query, listeners: [] as Array<() => void> };
+      queries.push(entry);
+      return {
+        addEventListener: (_type: string, listener: () => void) =>
+          entry.listeners.push(listener),
+        removeEventListener: (_type: string, listener: () => void) => {
+          entry.listeners = entry.listeners.filter(
+            (other) => other !== listener
+          );
+        },
+      };
+    };
+    const seen: number[] = [];
+    const Probe = () => {
+      seen.push(useDevicePixelRatio());
+      return null;
+    };
+    let renderer: { unmount(): void };
+    act(() => {
+      renderer = TestRenderer.create(createElement(Probe));
+    });
+    expect(seen[seen.length - 1]).toBe(2);
+    expect(queries.map((entry) => entry.query)).toEqual([
+      '(resolution: 2dppx)',
+    ]);
+
+    // The page is zoomed: the query stops matching and says so.
+    page.devicePixelRatio = 3;
+    act(() => queries[0]!.listeners[0]!());
+    expect(seen[seen.length - 1]).toBe(3);
+    expect(queries[0]!.listeners).toHaveLength(0);
+    expect(queries[1]!.query).toBe('(resolution: 3dppx)');
+    expect(queries[1]!.listeners).toHaveLength(1);
+
+    act(() => renderer.unmount());
+    expect(queries[1]!.listeners).toHaveLength(0);
+  });
+
+  it('is 1 where there is no window to ask', () => {
+    const seen: number[] = [];
+    const Probe = () => {
+      seen.push(useDevicePixelRatio());
+      return null;
+    };
+    let renderer: { unmount(): void };
+    act(() => {
+      renderer = TestRenderer.create(createElement(Probe));
+    });
+    act(() => renderer.unmount());
+    expect(seen).toEqual([1]);
+  });
+});
