@@ -445,6 +445,45 @@ describe('mountMirror', () => {
     expect(host.elements).toHaveLength(1);
   });
 
+  it('builds a stage again when the pass that built it was dropped', () => {
+    const { app, host, states, stage } = mount();
+    expect(host.elements).toEqual([stage]);
+    const copies = MIRROR_LIMITS.copies;
+    MIRROR_LIMITS.copies = 4;
+    try {
+      // The backdrop now reaches past the app: a new stage, and too much for
+      // the budget in the pass that builds it.
+      app.computed = { backgroundColor: 'rgba(0, 0, 0, 0)' };
+      page.mutate([
+        { type: 'attributes', target: app, attributeName: 'style' },
+      ]);
+      page.flush(1);
+    } finally {
+      MIRROR_LIMITS.copies = copies;
+    }
+    // With room for it again, the glass shows the new backdrop and not the
+    // stage from before, whichever way the mirror got there.
+    page.flush();
+    page.wait(4000);
+    page.send('scroll', page.body);
+    page.flush();
+    expect(states[states.length - 1]).toBe('live');
+    expect(mirrorReports()[0]!.layers).toBe(3);
+    expect(host.elements).toHaveLength(1);
+    expect(host.elements[0]).not.toBe(stage);
+    // The stage in the page is the one the mirror writes to: three layers deep.
+    let depth = 0;
+    for (
+      let layer = host.elements[0]!.elements[1];
+      layer;
+      layer = layer.elements[layer.elements.length - 1]
+    ) {
+      depth += 1;
+      if (depth > 5) break;
+    }
+    expect(depth).toBe(3);
+  });
+
   it('copies the backdrop at once when it is primed', () => {
     const tree = scene(page.body);
     const states: MirrorState[] = [];
