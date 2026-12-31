@@ -21,3 +21,12 @@
 -keepnames class com.swmansion.rnscreens.ScreenStack
 -keepnames class androidx.fragment.app.FragmentContainerView
 -keepnames class androidx.coordinatorlayout.widget.CoordinatorLayout
+-keepclassmembers class androidx.coordinatorlayout.widget.CoordinatorLayout$LayoutParams {
+  *** getBehavior();
+}
+-keepclassmembers class * extends androidx.coordinatorlayout.widget.CoordinatorLayout$Behavior {
+  float getScrimOpacity(...);
+}
+-keepclassmembers class androidx.coordinatorlayout.widget.CoordinatorLayout$Behavior {
+  float getScrimOpacity(...);
+}
