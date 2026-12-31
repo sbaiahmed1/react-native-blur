@@ -29,8 +29,7 @@ internal interface BackdropSource {
   }
 
   /** True when the glass effect gets content already blurred and [BackdropHostView.contentScale] times smaller than the view. */
-  val blursContent: Boolean
-    get() = false
+  fun blursContent(host: BackdropHostView): Boolean = false
 
   /** View px per px of [host]'s node. */
   fun scale(host: BackdropHostView): Int = host.downsample

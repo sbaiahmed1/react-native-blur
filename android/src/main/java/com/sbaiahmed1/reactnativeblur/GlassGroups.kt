@@ -16,7 +16,7 @@ internal object GlassGroups {
   private const val MAX_OWN_VIEWS = 16
 
   // How many times larger than its hosts together a shared capture may be.
-  private const val MAX_SPREAD = 4L
+  private const val MAX_SPREAD = 2L
 
   /** Whether hosts of [hostArea] px together may share a capture of [width] by [height] px. */
   fun isDense(width: Int, height: Int, hostArea: Long): Boolean = width.toLong() * height <= hostArea * MAX_SPREAD

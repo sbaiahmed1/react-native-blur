@@ -35,4 +35,8 @@ class GlassGroupsTest {
     assertTrue(GlassGroups.isDense(1000, 1200, 8L * 1000 * 120))
     assertFalse(GlassGroups.isDense(1080, 2200, 2L * 116 * 116))
   }
+
+  @Test fun aHeaderAndAFooterKeepTheirOwnCaptures() {
+    assertFalse(GlassGroups.isDense(1080, 2400, 2L * 1080 * 300))
+  }
 }

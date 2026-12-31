@@ -71,7 +71,9 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   protected var baseRadiusPx = 0f
     private set
   private var turnedFace: TurnedFace? = null
-  private var turned = false
+  /** Whether the matrix of this host turns it on screen. */
+  protected var turned = false
+    private set
   private val cornerPath = Path()
   private var cornerPathWidth = -1
   private var cornerPathHeight = -1
@@ -85,15 +87,26 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
 
   /** True while the source has already blurred the content this host's effect gets. */
   protected val isContentBlurred: Boolean
-    get() = source?.blursContent == true
+    get() = source?.blursContent(this) == true
 
   /** View px per px of the content a blurring source hands to this host's effect. */
   internal open val contentScale: Int
     get() = downsample
 
+  /** How many places of this host draw its backdrop node. */
+  internal open val backdropPlaces: Int
+    get() = 1
+
   /** The view px blur radius of a glass host that can share its capture and blur with others, or null. */
   internal open val sharedBlurRadius: Float?
     get() = null
+
+  /** What a progressive blur draws its bands from when they are blurred together with those of others, or null. */
+  internal open val fadeParts: FadeParts?
+    get() = null
+
+  /** Where the blurred [fadeParts] are in what the source hands this host, or null while it hands over the plain backdrop. */
+  internal var fadeOrigins: IntArray? = null
 
   /** The source draws this host with a new node, which gets the effect on this frame. */
   internal fun renewEffect() {
@@ -171,6 +184,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     if (!sourceResolved || !isAttachedToWindow) return
     source?.removeHost(this)
     source = null
+    fadeOrigins = null
     recordedKey = null
     nodeDrawn = false
     node?.discardDisplayList()
@@ -182,6 +196,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
 
   /** Called before the draw with whether the matrix of this host turns it on screen. */
   internal fun setTurned(turns: Boolean) {
+    if (turned != turns) invalidate()
     turned = turns
     updateCornerClip()
   }
@@ -297,11 +312,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   private fun drawTurned(canvas: Canvas): Boolean {
     if (clipToOutline || !canvas.isHardwareAccelerated || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
     val face = turnedFace ?: TurnedFace().also { turnedFace = it }
-    // A backdrop at capture scale covers whole blocks, and its px past the right and bottom edges fill the px those edges cut.
-    val block = if (nodeAtCaptureScale) downsample else 1
-    val right = BackdropReduction.nodeSize(width, block) * block
-    val bottom = BackdropReduction.nodeSize(height, block) * block
-    face.draw(canvas, width, height, right, bottom, cornerRadii.topLeft) { drawContent(it) }
+    face.draw(canvas, width, height, cornerRadii.topLeft) { drawContent(it) }
     // Skia needs no mask for a child that lies inside the corners.
     val save = clipCorners(canvas)
     super.dispatchDraw(canvas)

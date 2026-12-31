@@ -126,14 +126,14 @@ internal class GatherShader private constructor(private val shader: RuntimeShade
   companion object {
     private var failed = false
 
-    /** The shader, or null for good once it did not compile, so glass draws only its tint. */
+    /** The shader, or null for good once it did not compile, so each glass view blurs its own backdrop. */
     fun create(view: View): GatherShader? {
       if (failed) return null
       return try {
         val source = view.resources.openRawResource(R.raw.rnblur_gather).bufferedReader().use { it.readText() }
         GatherShader(RuntimeShader(source))
       } catch (e: Exception) {
-        Log.w("RNBackdrop", "The gather shader did not compile, glass views draw only their tint", e)
+        Log.w("RNBackdrop", "The gather shader did not compile, each glass view blurs its own backdrop", e)
         failed = true
         null
       }

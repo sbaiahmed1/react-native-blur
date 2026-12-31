@@ -4,7 +4,6 @@ import android.graphics.BlendMode
 import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RecordingCanvas
 import android.graphics.RectF
 import android.graphics.RenderNode
@@ -18,25 +17,20 @@ internal class TurnedFace {
   private val eraser = Paint(Paint.ANTI_ALIAS_FLAG).also { it.blendMode = BlendMode.DST_OUT }
   private val outer = RectF()
   private val inner = RectF()
-  private val edges = Path()
 
-  /** Draws [content], whose backdrop ends at [right] and [bottom], in a view of [width] by [height] px. */
-  fun draw(canvas: Canvas, width: Int, height: Int, right: Int, bottom: Int, radius: Float, content: (RecordingCanvas) -> Unit) {
-    layer.setPosition(0, 0, right, bottom)
-    val recording = layer.beginRecording(right, bottom)
+  /** Draws [content] in a view of [width] by [height] px. */
+  fun draw(canvas: Canvas, width: Int, height: Int, radius: Float, content: (RecordingCanvas) -> Unit) {
+    layer.setPosition(-BORDER, -BORDER, width + BORDER, height + BORDER)
+    val recording = layer.beginRecording(width + BORDER * 2, height + BORDER * 2)
     try {
+      recording.translate(BORDER.toFloat(), BORDER.toFloat())
+      recording.clipRect(0, 0, width, height)
       content(recording)
       cutCorners(recording, width, height, radius)
     } finally {
       layer.endRecording()
     }
-    edges.rewind()
-    edges.addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW)
-    // The straight edges are cut on the way to the screen, where the layer would only soften them.
-    val save = canvas.save()
-    canvas.clipPath(edges)
     canvas.drawRenderNode(layer)
-    canvas.restoreToCount(save)
   }
 
   private fun cutCorners(canvas: Canvas, width: Int, height: Int, radius: Float) {
@@ -56,6 +50,9 @@ internal class TurnedFace {
   fun discard() = layer.discardDisplayList()
 
   companion object {
+    /** Clear px around the view in the layer. The renderer mixes them into the edges as it turns the layer, which smooths them on every GPU. */
+    const val BORDER = 1
+
     /** Whether [values] of a matrix turn or skew, so that round corners do not stay round corners along the axes. */
     fun turns(values: FloatArray): Boolean = values[Matrix.MSKEW_X] != 0f || values[Matrix.MSKEW_Y] != 0f
   }

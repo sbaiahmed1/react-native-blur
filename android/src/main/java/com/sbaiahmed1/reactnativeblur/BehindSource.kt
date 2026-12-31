@@ -2,6 +2,7 @@ package com.sbaiahmed1.reactnativeblur
 
 import android.graphics.Matrix
 import android.graphics.PixelFormat
+import android.graphics.Point
 import android.graphics.RecordingCanvas
 import android.graphics.Rect
 import android.graphics.RectF
@@ -14,6 +15,8 @@ import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
 import java.util.BitSet
+import kotlin.math.ceil
+import kotlin.math.floor
 
 /** Records each host's backdrop from the RenderNodes of the views painted behind it, without running any view's draw code. */
 @RequiresApi(Build.VERSION_CODES.S)
@@ -34,9 +37,19 @@ internal class BehindSource private constructor(
   private val glassMembers = ArrayList<GlassMember>()
   private val glassGroups = ArrayList<GlassGroup>()
   private var gatherShader: GatherShader? = null
+  private val sharedFades = ArrayList<SharedFade>()
+  private val fadePlaces = HashMap<BackdropHostView, FadePlace>()
+  private val fadeMembers = ArrayList<GlassMember>()
+  // The capture and blur of a progressive blur that cannot share a pass.
+  private val ownFades = HashMap<BackdropHostView, SharedFade>()
   private val offsetValues = FloatArray(9)
   private val offset = IntArray(2)
   private val levelMatrix = Matrix()
+  private val inverseMatrix = Matrix()
+  private val memberRect = RectF()
+  private val rootVisible = Rect()
+  private val rootOffset = Point()
+  private val seenBounds = RectF()
   private var observer: ViewTreeObserver? = null
   private var behindInvalidator: BehindWindowInvalidator? = null
   private var frame = 0L
@@ -61,6 +74,7 @@ internal class BehindSource private constructor(
   private val ids = HashMap<BackdropHostView, Int>()
   private var nextId = 0
   private val budget = BackdropBudget()
+  private val walks = BackdropWalks()
   // Every view on the way from a host up to the root, with the ids of the hosts at or below it.
   private val hostsUnder = HashMap<View, BitSet>()
   // Each host's way up to the root when hostsUnder was filled, which stays right until one of them changes.
@@ -122,7 +136,10 @@ internal class BehindSource private constructor(
 
   override fun removeHost(host: BackdropHostView) {
     if (!hosts.remove(host)) return
-    ids.remove(host)?.let { budget.forget(it) }
+    ids.remove(host)?.let {
+      budget.forget(it)
+      walks.forget(it)
+    }
     chains.clear()
     replay.remove(host)
     dropOwnPasses(host)
@@ -130,6 +147,8 @@ internal class BehindSource private constructor(
     if (hosts.isNotEmpty()) return
     sharedPasses.forEach { it.discard() }
     sharedPasses.clear()
+    sharedFades.forEach { it.discard() }
+    sharedFades.clear()
     replay.clear()
     lists.clear()
     lateHost = null
@@ -178,7 +197,10 @@ internal class BehindSource private constructor(
     recordOrder.clear()
     for (host in hosts) {
       // A host that draws no backdrop references none.
-      if (!host.wantsBackdrop) ids[host]?.let { budget.forget(it) }
+      if (!host.wantsBackdrop) ids[host]?.let {
+        budget.forget(it)
+        walks.forget(it)
+      }
       // A host scrolled off screen records again on the pre-draw of the frame that shows it.
       else if (host.isBackdropVisible && isOnScreen(host)) recordOrder.add(host)
     }
@@ -195,6 +217,7 @@ internal class BehindSource private constructor(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) recordSharedGlass()
     for (host in recordOrder) host.onBackdropFrame()
     sharedPlaces.clear()
+    fadePlaces.clear()
     replay.endFrame()
     logVisits()
     paintBounds.endFrame()
@@ -276,7 +299,8 @@ internal class BehindSource private constructor(
   // under one always counts as on screen.
   private fun isOnScreen(host: View): Boolean = animations.isAnimated(host, root) || host.getGlobalVisibleRect(visibleRect)
 
-  override val blursContent: Boolean = true
+  // Glass gets blurred content through its lens node only.
+  override fun blursContent(host: BackdropHostView): Boolean = glassLenses.containsKey(host)
 
   // A new key on every pre-draw, so a visible host re-records once per frame.
   override fun contentKey(host: BackdropHostView): Any = frame
@@ -294,19 +318,73 @@ internal class BehindSource private constructor(
       recordLens(node, host, contentScale) { place.pass.draw(it, place.index) }
       return true
     }
+    val fade = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null else fadePlaces[host]?.also { host.setTurned(false) } ?: recordOwnFade(node, host)
+    val origins = fade?.pass?.origins
+    if (origins !== host.fadeOrigins && !(origins != null && origins.contentEquals(host.fadeOrigins))) {
+      host.fadeOrigins = origins
+      host.renewEffect()
+    }
+    if (fade != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      recordFade(node, host, fade)
+      return true
+    }
     if (!buildPath(host) || !hostToRoot.invert(rootToHost)) return false
-    hostToRoot.getValues(offsetValues)
-    host.setTurned(TurnedFace.turns(offsetValues))
+    updateTurned(node, host)
     if (host.nodeAtCaptureScale) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ownFades.remove(host)?.discard()
       recordScaled(node, host, host.downsample)
       return true
     }
     return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && recordOwnPass(node, host, contentScale)
   }
 
+  // Without a layer to cut them in, the corners stay with the outline.
+  private fun updateTurned(node: RenderNode, host: BackdropHostView) {
+    hostToRoot.getValues(offsetValues)
+    host.setTurned(TurnedFace.turns(offsetValues) && maxOf(host.width, host.height) + maxOf(host.downsample, TurnedFace.BORDER * 2) <= textureLimit(node))
+  }
+
+  // The same steps as a shared pass, so a host that starts or stops sharing looks the same.
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun recordOwnFade(node: RenderNode, host: BackdropHostView): FadePlace? {
+    val fade = host.fadeParts ?: return null
+    val blurRadius = host.sharedBlurRadius ?: return null
+    val shader = FadeShaders.gather(root) ?: return null
+    val rows = FadeShaders.rows(root) ?: return null
+    if (!buildPath(host) || !hostToRoot.invert(rootToHost)) return null
+    reductions.remove(host)?.forEach { it.discardDisplayList() }
+    val pass = ownFades.getOrPut(host) { SharedFade() }
+    pass.clear()
+    val index = pass.add(fade, 0, 0, seenPart(host, fade), blurRadius)
+    if (index < 0) return null
+    updateTurned(node, host)
+    pass.record(shader, rows) {
+      it.concat(rootToHost)
+      drawBehind(it, host)
+    }
+    ids[host]?.let { walks[it] = pass.walks }
+    return FadePlace(pass, index)
+  }
+
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun recordFade(node: RenderNode, host: BackdropHostView, place: FadePlace) {
+    val fade = host.fadeParts ?: return
+    val width = maxOf(fade.width, place.pass.columnWidth())
+    val height = maxOf(fade.height, place.pass.columnHeight())
+    node.setPosition(0, 0, width, height)
+    node.setPivotX(0f)
+    node.setPivotY(0f)
+    node.setScaleX(SharedFade.SCALE.toFloat())
+    node.setScaleY(SharedFade.SCALE.toFloat())
+    record(node, width, height) { place.pass.draw(it, place.index) }
+  }
+
   // The lens draws view px past its own small bounds, so the view-size node around it damages the whole host.
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private inline fun recordLens(node: RenderNode, host: BackdropHostView, scale: Int, draw: (RecordingCanvas) -> Unit) {
     val lens = glassLenses.getOrPut(host) {
+      // An outer node that held the effect itself, as one too large for a texture does, would apply it twice.
+      node.setRenderEffect(null)
       host.renewEffect()
       RenderNode("RNBackdropLens").also {
         it.setUseCompositingLayer(true, null)
@@ -326,11 +404,11 @@ internal class BehindSource private constructor(
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun recordOwnPass(node: RenderNode, host: BackdropHostView, scale: Int): Boolean {
     val radius = host.sharedBlurRadius ?: return false
-    if (maxOf(host.width, host.height) + scale > textureLimit(node)) {
+    val shader = if (maxOf(host.width, host.height) + scale > textureLimit(node)) null else gatherShader()
+    if (shader == null) {
       recordPlain(node, host)
       return true
     }
-    val shader = gatherShader() ?: return false
     val pass = ownPasses[host]?.takeIf { it.scale == scale } ?: SharedGlass(scale).also { ownPasses.put(host, it)?.discard() }
     pass.clear()
     val index = pass.add(host, 0, 0, radius)
@@ -342,7 +420,7 @@ internal class BehindSource private constructor(
     return true
   }
 
-  // A host too large for a texture gets no effect from the renderer, so it shows what is behind it at view size.
+  // What is behind the host at view size. Its own effect blurs it, unless the host is too large for a texture and gets no effect.
   private fun recordPlain(node: RenderNode, host: BackdropHostView) {
     dropOwnPasses(host)
     glassLenses.remove(host)?.let {
@@ -365,7 +443,10 @@ internal class BehindSource private constructor(
   private fun gatherShader(): GatherShader? = gatherShader ?: GatherShader.create(root)?.also { gatherShader = it }
 
   private fun dropOwnPasses(host: BackdropHostView) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ownPasses.remove(host)?.discard()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      ownPasses.remove(host)?.discard()
+      ownFades.remove(host)?.discard()
+    }
     reductions.remove(host)?.forEach { it.discardDisplayList() }
   }
 
@@ -374,7 +455,10 @@ internal class BehindSource private constructor(
   private fun recordSharedGlass() {
     glassMembers.clear()
     glassGroups.clear()
-    for (host in recordOrder) if (maxOf(host.width, host.height) < SheetLayout.MAX_SIZE) glassMemberOf(host)?.let { glassMembers.add(it) }
+    for (host in recordOrder) {
+      if (maxOf(host.width, host.height) < SheetLayout.MAX_SIZE) glassMemberOf(host)?.let { (if (host.fadeParts == null) glassMembers else fadeMembers).add(it) }
+    }
+    recordSharedFades()
     val shader = if (glassMembers.isEmpty()) null else gatherShader()
     var used = 0
     if (shader != null) {
@@ -399,7 +483,10 @@ internal class BehindSource private constructor(
             }
             taken.add(member)
             sharedPlaces[member.host] = SharedPlace(pass, index)
-            ids[member.host]?.let { budget.plan(it, NO_IDS, emptyList()) }
+            ids[member.host]?.let {
+              budget.plan(it, NO_IDS, emptyList())
+              walks[it] = windowWalks()
+            }
             dropOwnPasses(member.host)
           }
           pass.record(shader) { drawBehindAll(it, taken, group.shared, scale) }
@@ -411,6 +498,82 @@ internal class BehindSource private constructor(
     while (sharedPasses.size > used) sharedPasses.removeAt(sharedPasses.size - 1).discard()
     glassMembers.clear()
     glassGroups.clear()
+  }
+
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun recordSharedFades() {
+    val shader = if (fadeMembers.isEmpty()) null else FadeShaders.gather(root)
+    val rows = if (shader == null) null else FadeShaders.rows(root)
+    var used = 0
+    if (shader != null && rows != null) {
+      GlassGroups.split(fadeMembers, glassGroups)
+      for (group in glassGroups) {
+        // One on its own has nothing to share.
+        var rest = if (group.members.size == 1) emptyList() else group.members
+        while (rest.isNotEmpty()) {
+          if (used == sharedFades.size) sharedFades.add(SharedFade())
+          val pass = sharedFades[used].also { it.clear() }
+          val taken = ArrayList<GlassMember>()
+          val left = ArrayList<GlassMember>()
+          for (member in rest) {
+            val fade = member.host.fadeParts ?: continue
+            rootToHost.setTranslate(-member.left.toFloat(), -member.top.toFloat())
+            val index = pass.add(fade, member.left, member.top, seenPart(member.host, fade), member.blurRadius)
+            if (index < 0) {
+              left.add(member)
+              continue
+            }
+            taken.add(member)
+            fadePlaces[member.host] = FadePlace(pass, index)
+            ids[member.host]?.let { budget.plan(it, NO_IDS, emptyList()) }
+            dropOwnPasses(member.host)
+          }
+          if (taken.isEmpty()) break
+          pass.record(shader, rows) {
+            drawBehindAll(it, taken, group.shared, SharedFade.SCALE)
+            windowWalks()
+          }
+          for (member in taken) ids[member.host]?.let { walks[it] = pass.walks }
+          used++
+          rest = left
+        }
+      }
+    }
+    while (sharedFades.size > used) sharedFades.removeAt(sharedFades.size - 1).discard()
+    fadeMembers.clear()
+    glassGroups.clear()
+  }
+
+  // The walks one drawing of the window behind this one takes, or 1 without one. The renderer also walks hosts scrolled off screen.
+  private fun windowWalks(): Int {
+    val behind = behindDecor?.let { sources[it] } ?: return 1
+    return 1 + behind.walks.sum(behind.ids.values)
+  }
+
+  // Needs the plan of the host.
+  private fun walksBehind(cut: Int): Int {
+    var total = if (cut == 0) windowWalks() else 1
+    for (index in 0 until minOf(plan.forcedKept, forcedCount)) total += walks[forced[index]]
+    for (index in leaves.indices) if (leafFull[index]) for (id in leaves[index]) total += walks[id]
+    return total
+  }
+
+  // The px of a host inside every clip above it, up to the end of its last node px where nothing cuts it. Needs rootToHost.
+  private fun seenPart(host: BackdropHostView, fade: FadeParts): Rect {
+    val seen = Rect(0, 0, host.width, host.height)
+    if (!animations.isAnimated(host, root) && host.getGlobalVisibleRect(visibleRect) && root.getGlobalVisibleRect(rootVisible, rootOffset)) {
+      seenBounds.set(visibleRect)
+      seenBounds.offset(-(rootOffset.x + root.scrollX).toFloat(), -(rootOffset.y + root.scrollY).toFloat())
+      rootToHost.mapRect(seenBounds)
+      val left = ceil(seenBounds.left - SEEN_SLOP).toInt()
+      val top = ceil(seenBounds.top - SEEN_SLOP).toInt()
+      val right = floor(seenBounds.right + SEEN_SLOP).toInt()
+      val bottom = floor(seenBounds.bottom + SEEN_SLOP).toInt()
+      if (left < right && top < bottom) seen.intersect(left, top, right, bottom)
+    }
+    if (seen.right == host.width) seen.right = fade.width * SharedFade.SCALE
+    if (seen.bottom == host.height) seen.bottom = fade.height * SharedFade.SCALE
+    return seen
   }
 
   private fun glassMemberOf(host: BackdropHostView): GlassMember? {
@@ -439,7 +602,7 @@ internal class BehindSource private constructor(
       canvas.translate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
       levelMatrix.preTranslate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
       if (level == shared - 1) break
-      drawViews(canvas, sharedViews(parent, members, level))
+      drawCulledViews(canvas, sharedViews(parent, members, level), members, scale)
       val child = ViewMatrices.node(first[level + 1], step, animations.of(first[level + 1]))
       canvas.concat(child)
       levelMatrix.preConcat(child)
@@ -453,7 +616,7 @@ internal class BehindSource private constructor(
         member.top + BackdropReduction.nodeSize(member.host.height, scale) * scale
       )
       canvas.concat(levelMatrix)
-      drawViews(canvas, member.behind[shared - 1])
+      drawCulledViews(canvas, member.behind[shared - 1], listOf(member), scale)
       for (level in shared until member.behind.size) {
         val parent = member.path[level] as ViewGroup
         canvas.concat(ViewMatrices.node(parent, step, animations.of(parent)))
@@ -480,6 +643,31 @@ internal class BehindSource private constructor(
     canvas.enableZ()
     for (view in views) RenderNodeAccess.nodeOf(view)?.let { canvas.drawRenderNode(it) }
     canvas.disableZ()
+  }
+
+  // Needs levelMatrix, which maps the px of the parent of [views] to the root.
+  private fun drawCulledViews(canvas: RecordingCanvas, views: List<View>, members: List<GlassMember>, scale: Int) {
+    if (views.isEmpty()) return
+    val canCull = levelMatrix.invert(inverseMatrix)
+    canvas.enableZ()
+    for (view in views) {
+      val list = if (canCull) listNode(view, members, scale) else null
+      (list ?: RenderNodeAccess.nodeOf(view))?.let { canvas.drawRenderNode(it) }
+    }
+    canvas.disableZ()
+  }
+
+  // The stand-in for a long list that keeps the rows any member reaches, or null to draw the view itself.
+  private fun listNode(view: View, members: List<GlassMember>, scale: Int): RenderNode? {
+    var node: RenderNode? = null
+    for (member in members) {
+      val right = member.left + BackdropReduction.nodeSize(member.host.width, scale) * scale
+      val bottom = member.top + BackdropReduction.nodeSize(member.host.height, scale) * scale
+      memberRect.set(member.left.toFloat(), member.top.toFloat(), right.toFloat(), bottom.toFloat())
+      inverseMatrix.mapRect(memberRect)
+      node = lists.nodeFor(view, memberRect) ?: return null
+    }
+    return node
   }
 
   // A power-of-two scale records at full size and halves down to the node 2x2 px at a time, which averages layers, stretches and bitmaps behind the host.
@@ -575,7 +763,8 @@ internal class BehindSource private constructor(
     return openedGroups > OVERFLOW_VIEW_BUDGET && paintBounds.reaches(child, captureRects[level])
   }
 
-  private fun drawBehind(canvas: RecordingCanvas, host: BackdropHostView) {
+  // Returns the walks one drawing of it takes.
+  private fun drawBehind(canvas: RecordingCanvas, host: BackdropHostView): Int {
     var cut = cutLevel(host)
     var levels = collectLevels(cut)
     planBackdrop(host, cut, levels)
@@ -625,6 +814,9 @@ internal class BehindSource private constructor(
       }
       canvas.concat(ViewMatrices.node(path[level + 1], step, animations.of(path[level + 1])))
     }
+    val total = walksBehind(cut)
+    ids[host]?.let { walks[it] = total * host.backdropPlaces }
+    return total
   }
 
   // The level of the nearest host ancestor whose opaque backdrop holds the whole host, or 0.
@@ -837,6 +1029,7 @@ internal class BehindSource private constructor(
   }
 
   private class SharedPlace(val pass: SharedGlass, val index: Int)
+  private class FadePlace(val pass: SharedFade, val index: Int)
 
   companion object {
     private val NO_IDS = IntArray(0)
@@ -850,6 +1043,7 @@ internal class BehindSource private constructor(
 
     // Px a nested host may reach past its ancestor's bounds through float error and still count as inside.
     private const val EDGE_SLOP = 0.5f
+    private const val SEEN_SLOP = 0.01f
 
     /** The shared source of [host]'s window, which also draws the activity behind a Modal's window. */
     fun forHost(host: BackdropHostView): BehindSource {
