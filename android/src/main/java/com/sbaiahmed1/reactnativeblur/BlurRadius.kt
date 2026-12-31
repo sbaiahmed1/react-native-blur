@@ -24,4 +24,7 @@ internal object BlurRadius {
 
   /** The RenderEffect.createBlurEffect radius for a sigma, hwui converts with sigma = 0.57735 * radius + 0.5. */
   fun effectRadius(sigmaPx: Float): Float = if (sigmaPx <= 0.5f) 0f else (sigmaPx - 0.5f) / 0.57735f
+
+  /** The radius that blurs a texture [scale] times smaller as much as [radius] blurs the full-size one. */
+  fun scaledEffectRadius(radius: Float, scale: Int): Float = effectRadius((radius * 0.57735f + 0.5f) / scale)
 }

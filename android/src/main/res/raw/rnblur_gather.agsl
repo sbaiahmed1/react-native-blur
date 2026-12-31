@@ -1,0 +1,30 @@
+// Collects the backdrops of several hosts from one full-size capture into a smaller sheet, each cell padded with its own edge.
+uniform shader content;
+// Left, top, right and bottom of each cell in the sheet, without its padding. Cells run down the sheet.
+uniform float4 cells[16];
+// Each host's top left corner in the capture.
+uniform float2 origins[16];
+// Each host's size in capture pixels, rounded up to whole 2x2 blocks. Past it the host's edge repeats.
+uniform float2 sizes[16];
+uniform float padding;
+uniform float scale;
+
+half4 main(float2 coord) {
+    float4 cell = float4(0.0, 0.0, 1.0, 1.0);
+    float2 origin = float2(0.0);
+    float2 size = float2(2.0);
+    for (int i = 0; i < 16; i++) {
+        if (coord.y < cells[i].w + padding) {
+            cell = cells[i];
+            origin = origins[i];
+            size = sizes[i];
+            break;
+        }
+    }
+    // The middle of a sheet pixel is a corner between capture pixels, so each sample averages 2x2 of them.
+    float2 middle = origin + (clamp(coord, cell.xy + 0.5, cell.zw - 0.5) - cell.xy) * scale;
+    if (scale == 2.0) return content.eval(middle);
+    float2 low = min(middle - 1.0, origin + size - 1.0);
+    float2 high = min(middle + 1.0, origin + size - 1.0);
+    return (content.eval(low) + content.eval(float2(high.x, low.y)) + content.eval(float2(low.x, high.y)) + content.eval(high)) * 0.25;
+}

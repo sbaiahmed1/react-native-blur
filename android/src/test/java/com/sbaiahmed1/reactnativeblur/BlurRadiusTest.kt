@@ -63,4 +63,8 @@ class BlurRadiusTest {
 
   @Test fun capturedRadiusDividesByTheScale() =
     assertEquals(BlurRadius.effectRadius(5f), BlurRadius.radius(100f, scale = 8), 1e-4f)
+
+  @Test fun aSmallerTextureKeepsTheSameSigma() {
+    assertEquals(BlurRadius.effectRadius(9.5f), BlurRadius.scaledEffectRadius(BlurRadius.effectRadius(19f), scale = 2), 1e-4f)
+  }
 }
