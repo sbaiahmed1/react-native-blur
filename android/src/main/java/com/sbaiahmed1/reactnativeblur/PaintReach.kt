@@ -13,6 +13,7 @@ internal class PaintReach(private val animations: AnimationMatrices) {
   private val levels = ArrayList<RectF>()
   private val step = Matrix()
   private val own = RectF()
+  private val foreign = HashMap<Class<*>, Boolean>()
   private var visits = 0
 
   /** True once a frame looked at more views than leaving rows out can pay for. */
@@ -45,6 +46,7 @@ internal class PaintReach(private val animations: AnimationMatrices) {
     if (levels.size == depth) levels.add(RectF())
     val bounds = levels[depth]
     bounds.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
+    if (isForeign(view)) (FOREIGN_DP * view.resources.displayMetrics.density).let { bounds.inset(-it, -it) }
     if (view is ViewGroup && !parentClips && !clipsItself(view)) {
       (view as? ReactViewGroup)?.overflowInset?.let {
         bounds.left += minOf(it.left, 0)
@@ -63,6 +65,10 @@ internal class PaintReach(private val animations: AnimationMatrices) {
     toParent(view, bounds)
     return bounds
   }
+
+  // A view of another library can paint outside its bounds without a sign of it.
+  private fun isForeign(view: View): Boolean =
+    foreign.getOrPut(view.javaClass) { KNOWN_PACKAGES.none { view.javaClass.name.startsWith(it) } }
 
   private fun toParent(view: View, rect: RectF) {
     if (view.matrix.isIdentity) rect.offset(view.left.toFloat(), view.top.toFloat())
@@ -85,6 +91,10 @@ internal class PaintReach(private val animations: AnimationMatrices) {
   private companion object {
     // Views looked at per frame before the lists go by their own nodes.
     const val MAX_VISITS = 2048
+
+    // How far outside its bounds a view of another library may paint.
+    const val FOREIGN_DP = 256f
+    val KNOWN_PACKAGES = arrayOf("android.", "androidx.", "com.facebook.react.", "com.sbaiahmed1.reactnativeblur.")
 
     // React Native keeps these classes internal, and without them every layered background counts as painting outside.
     val boxShadow: Class<*>? = find { Class.forName("com.facebook.react.uimanager.drawable.OutsetBoxShadowDrawable") }

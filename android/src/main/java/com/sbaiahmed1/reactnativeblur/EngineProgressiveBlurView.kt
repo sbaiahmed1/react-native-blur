@@ -6,9 +6,11 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.graphics.Shader
+import android.os.Build
 
 /** ProgressiveBlurView on API 31+: blurs of the backdrop whose radius ramps across the fade, under a tint ramp. */
 internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(context), ProgressiveBlurViewProps {
@@ -20,6 +22,7 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
   private var materialTint: Int? = null
   private var overlayColor = Color.TRANSPARENT
   private val overlayPaint = Paint()
+  private val edges = Path()
   private val fallbackPaint = Paint()
   private var fallbackShaderColor = Color.TRANSPARENT
 
@@ -43,8 +46,57 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
   private var stripWidth = 0
   private var stripHeight = 0
 
+  private var fadeCache: FadeParts? = null
+  private var fadeFits = false
+
+  override val backdropPlaces: Int
+    get() = maxOf(1, stripNodes.size)
+
+  override val sharedBlurRadius: Float?
+    get() = if (fadeParts == null) null else ProgressiveBands.plateauSigmaPx(blurAmount, density)
+
+  override val fadeParts: FadeParts?
+    get() {
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || width <= 0 || height <= 0 || !wantsBackdrop) return null
+      if (maxOf(width, height) >= SheetLayout.MAX_SIZE || !FadeShaders.compiled(this)) return null
+      val fade = fadeCache ?: createFadeParts().also { created ->
+        fadeCache = created
+        fadeFits = FadeSheet().also { it.place(listOf(created)) }.fits(1)
+      }
+      return if (fadeFits) fade else null
+    }
+
+  private fun createFadeParts(): FadeParts {
+    val scale = downsample
+    val mode = FadeParts.modeOf(direction)
+    val solid = mode == FadeParts.EDGE && startOffset >= 1f
+    val line = ProgressiveMask.spec(direction, startOffset, width.toFloat(), height.toFloat())
+    return FadeParts(
+      ProgressiveBands.ramps(blurAmount, solid, scale, density, fadeCurve),
+      line.copy(x0 = line.x0 / scale, y0 = line.y0 / scale, x1 = line.x1 / scale, y1 = line.y1 / scale),
+      mode,
+      if (mode == FadeParts.CENTER) startOffset.coerceIn(0.01f, 0.3f) else startOffset.coerceIn(0f, 0.3f),
+      BackdropReduction.nodeSize(width, scale),
+      BackdropReduction.nodeSize(height, scale)
+    )
+  }
+
+  private fun markFadeDirty() {
+    fadeCache = null
+    markEffectDirty()
+  }
+
   // Each band is a blur masked to its part of the fade, drawn over the weaker ones.
   private fun createBlurEffect(): RenderEffect {
+    val origins = fadeOrigins
+    if (origins != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      val fade = fadeParts
+      val shader = FadeShaders.fade(this)
+      if ( fade != null && shader != null && origins.size == fade.parts.size * 2) {
+        dropStrips()
+        return shader.effect(fade, origins)
+      }
+    }
     val bands = ProgressiveBands.bands(
       blurAmount, direction, startOffset, width.toFloat(), height.toFloat(), backdropScale, density, fadeCurve
     )
@@ -99,6 +151,7 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
   }
 
   private fun dropStrips() {
+    if (stripNodes.isNotEmpty()) invalidate()
     stripNodes.forEach { it.node.discardDisplayList() }
     stripNodes.clear()
   }
@@ -121,14 +174,30 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
     }
   }
 
+  // A node of shared parts can be larger than the view.
+  private fun drawClipped(canvas: Canvas, node: RenderNode) {
+    val save = canvas.save()
+    if (turned) {
+      // Only a path clips with smooth edges.
+      edges.rewind()
+      edges.addRect(0f, 0f, width.toFloat(), height.toFloat(), Path.Direction.CW)
+      canvas.clipPath(edges)
+    } else {
+      canvas.clipRect(0, 0, width, height)
+    }
+    canvas.drawRenderNode(node)
+    canvas.restoreToCount(save)
+  }
+
   override fun cleanup() {
     super.cleanup()
+    fadeOrigins = null
     dropStrips()
   }
 
   override fun drawBackdrop(canvas: Canvas, node: RenderNode) {
     if (wantsBackdrop) {
-      if (stripNodes.isEmpty()) canvas.drawRenderNode(node) else drawStrips(canvas, node)
+      if (stripNodes.isEmpty()) drawClipped(canvas, node) else drawStrips(canvas, node)
     }
     drawSoftwareFallback(canvas)
   }
@@ -161,12 +230,13 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
 
   override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
     super.onSizeChanged(w, h, oldw, oldh)
+    fadeCache = null
     updateMask()
   }
 
   override fun setBlurAmount(amount: Float) {
     blurAmount = amount
-    markEffectDirty()
+    markFadeDirty()
     updateMask()
   }
 
@@ -189,19 +259,19 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
 
   override fun setDirection(direction: String) {
     this.direction = ProgressiveMask.normalizeDirection(direction)
-    markEffectDirty()
+    markFadeDirty()
     updateMask()
   }
 
   override fun setStartOffset(offset: Float) {
     startOffset = offset.coerceIn(0f, 1f)
-    markEffectDirty()
+    markFadeDirty()
     updateMask()
   }
 
   override fun setFadeCurve(curve: String) {
     fadeCurve = FadeCurve.fromString(curve)
-    markEffectDirty()
+    markFadeDirty()
     updateMask()
   }
 

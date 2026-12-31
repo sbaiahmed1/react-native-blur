@@ -1,0 +1,40 @@
+// Draws a progressive blur from parts blurred by different amounts, the strongest first.
+uniform shader content;
+// Where each part's first px is, minus its first column and row, and the node px per px of the part.
+uniform float4 parts[9];
+// The fade position where each part starts to show, three between, and where it is fully drawn.
+uniform float starts[9];
+uniform float3 middles[9];
+uniform float ends[9];
+uniform float weights[9];
+uniform int count;
+// The fade line: its start, and its direction divided by its squared length.
+uniform float4 line;
+// 0 fades to one edge, 1 is blurred in the center, 2 at both edges.
+uniform int mode;
+uniform float inset;
+
+float rise(float from, float to, float at) {
+    return to <= from ? step(to, at) : clamp((at - from) / (to - from), 0.0, 1.0);
+}
+
+half4 main(float2 coord) {
+    float t = clamp(dot(coord - line.xy, line.zw), 0.0, 1.0);
+    if (mode != 0) {
+        t = (min(t, 1.0 - t) - inset) / 0.2;
+        if (mode == 2) t = 1.0 - t;
+    }
+    half4 color = half4(0.0);
+    half left = 1.0;
+    for (int i = 0; i < 9; i++) {
+        if (i >= count || left < 0.001) break;
+        float3 middle = middles[i];
+        float alpha = rise(starts[i], middle.x, t) + rise(middle.x, middle.y, t) + rise(middle.y, middle.z, t) + rise(middle.z, ends[i], t);
+        half cover = half(alpha * 0.25 * weights[i]);
+        if (cover > 0.0) {
+            color += content.eval(parts[i].xy + coord / parts[i].z) * cover * left;
+            left *= 1.0 - cover;
+        }
+    }
+    return color;
+}

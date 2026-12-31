@@ -1,0 +1,72 @@
+// Collects parts of the backdrops of several progressive blurs from one picture that holds all of them into a sheet. Every host has a column
+// of the sheet, and every band the same place in each column, with px as large as the blur of that band allows.
+uniform shader content;
+uniform float columnWidth;
+// Each host's top left corner in the picture.
+uniform float2 hosts[8];
+// The part of each host that is on screen, from its top left corner.
+uniform float4 seen[8];
+// The first px each band shows of a host along its fade, bands 0 to 2, 3 to 5 and 6 to 8.
+uniform float3 startsA[8];
+uniform float3 startsB[8];
+uniform float3 startsC[8];
+// 1 for a host that fades from top to bottom, 0 for one that fades from left to right.
+uniform float vertical[8];
+// Right and bottom of each band's place in a column with its padding, and its first px without it.
+uniform float4 places[9];
+// The picture px per sheet px of each band.
+uniform float sizes[9];
+// The row the sheet starts at. The picture starts there too, and what is above it stays.
+uniform float top;
+
+half4 main(float2 coord) {
+    if (coord.y < top) return content.eval(coord);
+    coord.y -= top;
+    float column = floor(coord.x / columnWidth);
+    float2 host = hosts[0];
+    float4 bounds = seen[0];
+    float3 firstA = startsA[0];
+    float3 firstB = startsB[0];
+    float3 firstC = startsC[0];
+    float down = 1.0;
+    for (int i = 0; i < 8; i++) {
+        if (float(i) == column) {
+            host = hosts[i];
+            bounds = seen[i];
+            firstA = startsA[i];
+            firstB = startsB[i];
+            firstC = startsC[i];
+            down = vertical[i];
+        }
+    }
+    float2 at = float2(coord.x - column * columnWidth, coord.y);
+    float4 place = places[0];
+    float size = 0.0;
+    float band = 0.0;
+    for (int j = 0; j < 9; j++) {
+        if (size == 0.0 && at.x < places[j].x && at.y < places[j].y) {
+            place = places[j];
+            size = sizes[j];
+            band = float(j);
+        }
+    }
+    if (size == 0.0) return half4(0.0);
+    // Some GPU drivers read the wrong value from a matrix or a vector by a computed index.
+    float3 first = band < 3.0 ? firstA : (band < 6.0 ? firstB : firstC);
+    float slot = band - (band < 3.0 ? 0.0 : (band < 6.0 ? 3.0 : 6.0));
+    float start = slot < 0.5 ? first.x : (slot < 1.5 ? first.y : first.z);
+    float2 block = floor(at - place.zw) + start * float2(1.0 - down, down);
+    // A sample at a corner between px averages 2x2 of them, so 16 samples average a px of up to 8.
+    float gap = size > 8.0 ? size / 4.0 : max(size - 2.0, 0.0) / 3.0;
+    float2 from = block * size + size * 0.5 - gap * 1.5;
+    float2 low = bounds.xy + 1.0;
+    float2 high = max(low, bounds.zw - 1.0);
+    half4 sum = half4(0.0);
+    for (int y = 0; y < 4; y++) {
+        for (int x = 0; x < 4; x++) {
+            // Past the edge of what is seen the last px repeats, as the platform repeats it.
+            sum += content.eval(float2(host.x, host.y + top) + clamp(from + gap * float2(float(x), float(y)), low, high));
+        }
+    }
+    return sum * 0.0625;
+}

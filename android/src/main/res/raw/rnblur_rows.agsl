@@ -1,0 +1,8 @@
+// Keeps some rows of a picture.
+uniform shader content;
+// The first row, and the end of the last one.
+uniform float2 rows;
+
+half4 main(float2 coord) {
+    return coord.y >= rows.x && coord.y < rows.y ? content.eval(coord) : half4(0.0);
+}

@@ -14,6 +14,7 @@ internal object ProgressiveBands {
   /** The plateau sigma stops growing here (amount 48), and only the onset moves past it. */
   const val CAP_DP = 96f
   private const val CENTER_FADE = 0.2f
+  private const val RAMP_STOPS = 5
 
   /** Where band [k] is fully drawn: t is 0 at the clear edge and 1 where the plateau starts. */
   fun opaqueFrom(k: Int, reach: Float): Float = reach * Math.pow(2.0, -k / 3.0).toFloat()
@@ -73,6 +74,22 @@ internal object ProgressiveBands {
       }
       val mask = MaskSpec(line.x0 / scale, line.y0 / scale, line.x1 / scale, line.y1 / scale, stops.second, stops.first)
       out += Band(BlurRadius.effectRadius(nodeSigma), mask, nodeSigma)
+    }
+    return out
+  }
+
+  /** The bands by fade position on a node [scale] view px per px, strongest first. [solid] is one band over the whole view. */
+  fun ramps(amount: Float, solid: Boolean, scale: Int, density: Float, curve: FadeCurve): List<BandRamp> {
+    val sigma = plateauSigmaPx(amount, density)
+    val ramp = Ramp(amount, curve)
+    val out = ArrayList<BandRamp>(COUNT)
+    for (k in 0 until if (solid) 1 else COUNT) {
+      val nodeSigma = sigma / (1 shl k) / scale
+      val w = weight(nodeSigma)
+      if (w <= 0f) break
+      val ts = if (solid) floatArrayOf(-1f, -1f) else ramp.ts(k)
+      val stops = if (ts.size == RAMP_STOPS) ts else FloatArray(RAMP_STOPS) { ts[0] + (ts[1] - ts[0]) * it / (RAMP_STOPS - 1f) }
+      out += BandRamp(nodeSigma, w, stops)
     }
     return out
   }
