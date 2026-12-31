@@ -1,7 +1,7 @@
 package com.sbaiahmed1.reactnativeblur
 
-/** One blur of a progressive band stack: an effect radius and its mask, both in node px. */
-internal data class Band(val radius: Float, val mask: MaskSpec)
+/** One blur of a progressive band stack: an effect radius, its mask and the sigma the radius gives, all in node px. */
+internal data class Band(val radius: Float, val mask: MaskSpec, val sigma: Float)
 
 /**
  * Splits a progressive blur into bands whose sigma follows the iOS curve, DP_PER_AMOUNT x amount x t^3.
@@ -72,7 +72,7 @@ internal object ProgressiveBands {
         else -> edgeStops(k, w, ramp)
       }
       val mask = MaskSpec(line.x0 / scale, line.y0 / scale, line.x1 / scale, line.y1 / scale, stops.second, stops.first)
-      out += Band(BlurRadius.effectRadius(nodeSigma), mask)
+      out += Band(BlurRadius.effectRadius(nodeSigma), mask, nodeSigma)
     }
     return out
   }
