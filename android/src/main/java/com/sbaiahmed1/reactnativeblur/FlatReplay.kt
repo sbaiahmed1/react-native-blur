@@ -20,7 +20,7 @@ internal fun isDrawnByParent(view: View): Boolean = view.visibility == View.VISI
  * through View.draw.
  */
 @RequiresApi(Build.VERSION_CODES.S)
-internal class FlatReplay(private val holdsHosts: (View) -> Boolean) {
+internal class FlatReplay(private val animations: AnimationMatrices, private val holdsHosts: (View) -> Boolean) {
   private val flat = HashMap<View, RenderNode>()
   private val replays = HashMap<View, HashMap<Any, RenderNode>>()
   private val recordedFlat = HashSet<View>()
@@ -159,7 +159,7 @@ internal class FlatReplay(private val holdsHosts: (View) -> Boolean) {
   // Copies the properties hwui draws the view's node with, and returns its animation matrix, which only the content can apply.
   private fun copyProperties(view: View, node: RenderNode): Matrix? {
     node.setPosition(view.left, view.top, view.right, view.bottom)
-    val animation = view.animationMatrix
+    val animation = animations.of(view)
     val real = RenderNodeAccess.nodeOf(view)
     if (real != null) {
       val ownMatrix = animation == null

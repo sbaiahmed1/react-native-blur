@@ -21,7 +21,7 @@ internal class BehindSource private constructor(
   private val root: View,
   // The activity decor behind a host that lives in another window, such as a Modal.
   private val behindDecor: View?
-) : BackdropSource, ViewTreeObserver.OnPreDrawListener {
+) : BackdropSource, ViewTreeObserver.OnPreDrawListener, ViewTreeObserver.OnDrawListener {
 
   private val hosts = LinkedHashSet<BackdropHostView>()
   private val reductions = HashMap<BackdropHostView, Array<RenderNode>>()
@@ -44,7 +44,6 @@ internal class BehindSource private constructor(
   private val path = ArrayList<View>()
   private val children = ArrayList<BehindOrder.Child>()
   private val candidates = ArrayList<View>()
-  private var positions = IntArray(16)
   private val hostToRoot = Matrix()
   private val rootToHost = Matrix()
   private val step = Matrix()
@@ -52,7 +51,8 @@ internal class BehindSource private constructor(
   // The same rects grown to the whole blocks a capture covers.
   private val captureRects = ArrayList<RectF>()
   private var openedGroups = 0
-  private val paintBounds = PaintBounds()
+  private val animations = AnimationMatrices()
+  private val paintBounds = PaintBounds(animations)
   private val visibleRect = Rect()
   private val location = IntArray(2)
   private val decorLocation = IntArray(2)
@@ -62,6 +62,8 @@ internal class BehindSource private constructor(
   private val budget = BackdropBudget()
   // Every view on the way from a host up to the root, with the ids of the hosts at or below it.
   private val hostsUnder = HashMap<View, BitSet>()
+  // Each host's way up to the root when hostsUnder was filled, which stays right until one of them changes.
+  private val chains = HashMap<BackdropHostView, Array<View>>()
   private val bitSets = ArrayList<BitSet>()
   private val leafIds = HashMap<View, IntArray>()
   private val dispatchPositions = HashMap<ViewGroup, IntArray>()
@@ -81,7 +83,7 @@ internal class BehindSource private constructor(
   private val cutMatrix = Matrix()
   private val cutStep = Matrix()
   private val cutRect = RectF()
-  private val replay = FlatReplay { hostsUnder.containsKey(it) }
+  private val replay = FlatReplay(animations) { hostsUnder.containsKey(it) }
   private val classify: (View) -> BackdropReference = { referenceOf(it) }
   // The leaf of every host id the current plan reaches, for a replay that keeps some of a view's hosts.
   private val leafOfId = HashMap<Int, Int>()
@@ -103,8 +105,12 @@ internal class BehindSource private constructor(
   override fun addHost(host: BackdropHostView) {
     if (!hosts.add(host)) return
     ids[host] = nextId++
+    chains.clear()
     if (hosts.size == 1) {
-      observer = root.viewTreeObserver.also { it.addOnPreDrawListener(this) }
+      observer = root.viewTreeObserver.also {
+        it.addOnPreDrawListener(this)
+        it.addOnDrawListener(this)
+      }
       behindDecor?.let { behindInvalidator = BehindWindowInvalidator.install(it, root) }
     }
     host.postInvalidateOnAnimation()
@@ -113,6 +119,7 @@ internal class BehindSource private constructor(
   override fun removeHost(host: BackdropHostView) {
     if (!hosts.remove(host)) return
     ids.remove(host)?.let { budget.forget(it) }
+    chains.clear()
     replay.remove(host)
     dropOwnPasses(host)
     glassLenses.remove(host)?.discardDisplayList()
@@ -120,16 +127,39 @@ internal class BehindSource private constructor(
     sharedPasses.forEach { it.discard() }
     sharedPasses.clear()
     replay.clear()
-    observer?.let { if (it.isAlive) it.removeOnPreDrawListener(this) }
+    animations.clear()
+    paintBounds.clear()
+    hostsUnder.clear()
+    leafIds.clear()
+    observer?.let { removeListeners(it) }
     observer = null
     behindInvalidator?.remove()
     behindInvalidator = null
     if (sources[root] === this) sources.remove(root)
   }
 
+  private fun removeListeners(observer: ViewTreeObserver) {
+    if (!observer.isAlive) return
+    observer.removeOnPreDrawListener(this)
+    try {
+      observer.removeOnDrawListener(this)
+    } catch (e: IllegalStateException) {
+      // An observer that is calling its draw listeners keeps them until it is done.
+      root.post { if (observer.isAlive && this.observer !== observer) observer.removeOnDrawListener(this) }
+    }
+  }
+
+  // The last call before the views draw and lose their dirty flags.
+  override fun onDraw() {
+    animations.settle()
+    animations.sweep()
+  }
+
   override fun onPreDraw(): Boolean {
     frame++
-    markHostsUnder()
+    animations.beginFrame()
+    paintBounds.beginFrame()
+    if (!chainsHold()) markHostsUnder()
     recordOrder.clear()
     for (host in hosts) {
       // A host that draws no backdrop references none.
@@ -150,22 +180,37 @@ internal class BehindSource private constructor(
     sharedPlaces.clear()
     replay.endFrame()
     logVisits()
-    paintBounds.clear()
+    paintBounds.endFrame()
     paintPaths.clear()
     dispatchPositions.clear()
-    leafIds.clear()
     rootRects.clear()
     rectsUsed = 0
     return true
   }
 
+  // Whether every host still hangs from the root by the views hostsUnder was filled with.
+  private fun chainsHold(): Boolean {
+    if (chains.size != hosts.size) return false
+    for (host in hosts) {
+      val chain = chains[host] ?: return false
+      for (index in 0 until chain.size - 1) if (chain[index].parent !== chain[index + 1]) return false
+      val top = chain[chain.size - 1]
+      if (top !== root && top.parent is View) return false
+    }
+    return true
+  }
+
   private fun markHostsUnder() {
     hostsUnder.clear()
+    leafIds.clear()
+    chains.clear()
     var used = 0
     for (host in hosts) {
       val id = ids[host] ?: continue
+      path.clear()
       var view: View? = host
       while (view != null) {
+        path.add(view)
         var bits = hostsUnder[view]
         if (bits == null) {
           if (used == bitSets.size) bitSets.add(BitSet())
@@ -176,6 +221,7 @@ internal class BehindSource private constructor(
         if (view === root) break
         view = view.parent as? View
       }
+      chains[host] = path.toTypedArray()
     }
   }
 
@@ -211,15 +257,7 @@ internal class BehindSource private constructor(
 
   // getGlobalVisibleRect leaves out legacy view animations, which can draw a host laid out off screen on screen, so a host
   // under one always counts as on screen.
-  private fun isOnScreen(host: View): Boolean {
-    var view: View? = host
-    while (view != null) {
-      if (view.animation != null || view.animationMatrix != null) return true
-      if (view === root) break
-      view = view.parent as? View
-    }
-    return host.getGlobalVisibleRect(visibleRect)
-  }
+  private fun isOnScreen(host: View): Boolean = animations.isAnimated(host, root) || host.getGlobalVisibleRect(visibleRect)
 
   override val blursContent: Boolean = true
 
@@ -480,7 +518,7 @@ internal class BehindSource private constructor(
     hostToRoot.reset()
     for (i in path.size - 1 downTo 1) {
       val parent = path[i - 1]
-      hostToRoot.postConcat(ViewMatrices.node(path[i], step))
+      hostToRoot.postConcat(ViewMatrices.node(path[i], step, animations.of(path[i])))
       hostRects[i - 1].set(0f, 0f, host.width.toFloat(), host.height.toFloat())
       hostToRoot.mapRect(hostRects[i - 1])
       captureRects[i - 1].set(0f, 0f, captureWidth, captureHeight)
@@ -546,7 +584,7 @@ internal class BehindSource private constructor(
         }
         canvas.disableZ()
       }
-      canvas.concat(ViewMatrices.node(path[level + 1], step))
+      canvas.concat(ViewMatrices.node(path[level + 1], step, animations.of(path[level + 1])))
     }
   }
 
@@ -563,7 +601,7 @@ internal class BehindSource private constructor(
   }
 
   private fun liesInside(host: View, ancestor: View): Boolean {
-    if (!ViewMatrices.toAncestor(host, ancestor, cutMatrix, cutStep)) return false
+    if (!ViewMatrices.toAncestor(host, ancestor, cutMatrix, cutStep, animations::of)) return false
     cutRect.set(0f, 0f, host.width.toFloat(), host.height.toFloat())
     cutMatrix.mapRect(cutRect)
     return cutRect.left >= -EDGE_SLOP && cutRect.top >= -EDGE_SLOP &&
@@ -682,7 +720,7 @@ internal class BehindSource private constructor(
       if (rectsUsed == rectPool.size) rectPool.add(RectF())
       val rect = rectPool[rectsUsed++]
       rect.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
-      if (ViewMatrices.toAncestor(view, root, rootMatrix, rootStep)) rootMatrix.mapRect(rect) else rect.set(-Float.MAX_VALUE, -Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
+      if (ViewMatrices.toAncestor(view, root, rootMatrix, rootStep, animations::of)) rootMatrix.mapRect(rect) else rect.set(-Float.MAX_VALUE, -Float.MAX_VALUE, Float.MAX_VALUE, Float.MAX_VALUE)
       rect
     }
 
@@ -729,8 +767,7 @@ internal class BehindSource private constructor(
   // Fills children and candidates with the path child and the siblings that overlap the host, and returns the path's index there.
   private fun fillCandidates(parent: ViewGroup, pathChild: View, level: Int): Int {
     val count = parent.childCount
-    if (positions.size < count) positions = IntArray(count * 2)
-    BehindOrder.fillDispatchPositions(positions, count, ChildDrawingOrder.isEnabled(parent)) { parent.getChildDrawingOrder(it) }
+    val positions = dispatchPositionsOf(parent)
     children.clear()
     candidates.clear()
     openedGroups = 0

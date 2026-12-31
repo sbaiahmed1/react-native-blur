@@ -47,7 +47,7 @@ internal object BehindOrder {
       }
       if (paintsBefore) result.add(index)
     }
-    result.sortWith(compareBy({ children[it].z }, { children[it].dispatchPosition }))
+    sortByPaint(result, children)
     return result
   }
 
@@ -55,8 +55,17 @@ internal object BehindOrder {
   fun paintOrder(children: List<Child>): List<Int> {
     val result = ArrayList<Int>(children.size)
     for (index in children.indices) if (children[index].drawn) result.add(index)
-    result.sortWith(compareBy({ children[it].z }, { children[it].dispatchPosition }))
+    sortByPaint(result, children)
     return result
+  }
+
+  // Without the boxes a comparator over two selectors makes for each comparison.
+  private fun sortByPaint(indices: ArrayList<Int>, children: List<Child>) {
+    if (indices.size < 2) return
+    indices.sortWith { a, b ->
+      val byZ = children[a].z.compareTo(children[b].z)
+      if (byZ != 0) byZ else children[a].dispatchPosition.compareTo(children[b].dispatchPosition)
+    }
   }
 
   /** Paint order of two children of one parent: Z first, then dispatch position, with a [DISAPPEARING] child after the live ones. */
