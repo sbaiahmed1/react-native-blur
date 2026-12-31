@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import android.view.View
 import android.view.ViewGroup
@@ -101,6 +102,8 @@ internal class BehindSource private constructor(
   private val replay = FlatReplay(animations) { hostsUnder.containsKey(it) }
   private val lists = ListReplay()
   private var lateHost: BackdropHostView? = null
+  private val ownRedraw = OwnRedraw()
+  private val drawGap = DrawGap()
   private val windowLayer = WindowLayer()
   private val classify: (View) -> BackdropReference = { referenceOf(it) }
   // The leaf of every host id the current plan reaches, for a replay that keeps some of a view's hosts.
@@ -177,8 +180,18 @@ internal class BehindSource private constructor(
 
   // The last call before the views draw.
   override fun onDraw() {
+    val dirty = root.rootView.isDirty
+    val now = SystemClock.uptimeMillis()
+    // A listener that ran after onPreDraw can still have moved something.
+    if (ownRedraw.skips && !dirty) {
+      ownRedraw.onDraw(false, now)
+      return
+    }
     // The host that paints last draws again to record the lists as they drew, since a fling can move any of them in its draw.
-    lateHost = if (lists.record(root.rootView.isDirty)) recordOrder.lastOrNull()?.also { it.invalidate() } else null
+    val afterPause = drawGap.isAfterPause(now, 1000f / (root.display?.refreshRate ?: DEFAULT_RATE))
+    lateHost = if (lists.record(dirty, afterPause)) recordOrder.lastOrNull()?.also { it.invalidate() } else null
+    if (dirty) drawGap.onDrawn(now)
+    ownRedraw.onDraw(lateHost != null, now)
     animations.settle()
     animations.sweep()
   }
@@ -187,9 +200,12 @@ internal class BehindSource private constructor(
     if (host !== lateHost) return
     lateHost = null
     lists.recordDrawn(host)
+    drawGap.onDrawn(SystemClock.uptimeMillis())
   }
 
   override fun onPreDraw(): Boolean {
+    ownRedraw.beginPass(root.rootView.isDirty, SystemClock.uptimeMillis())
+    if (ownRedraw.skips) return true
     frame++
     animations.beginFrame()
     paintBounds.beginFrame()
@@ -1032,8 +1048,12 @@ internal class BehindSource private constructor(
   private class FadePlace(val pass: SharedFade, val index: Int)
 
   companion object {
+    /** Whether the window of [decor] is only passing again for a host this library invalidated. */
+    fun passesForItself(decor: View): Boolean = sources[decor]?.ownRedraw?.isOnlyCause(decor.isDirty, SystemClock.uptimeMillis()) == true
+
     private val NO_IDS = IntArray(0)
     private const val OVERFLOW_VIEW_BUDGET = 64
+    private const val DEFAULT_RATE = 60f
     private val sources = HashMap<View, BehindSource>()
 
     private const val TAG = "RNBackdrop"

@@ -1,5 +1,6 @@
 package com.sbaiahmed1.reactnativeblur
 
+import android.os.Build
 import android.util.Log
 import android.view.View
 import android.view.ViewTreeObserver
@@ -14,6 +15,7 @@ internal class BehindWindowInvalidator private constructor(
   private val observer: ViewTreeObserver = behindRoot.viewTreeObserver
 
   override fun onPreDraw(): Boolean {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && BehindSource.passesForItself(behindRoot)) return true
     target.postInvalidateOnAnimation()
     return true
   }

@@ -82,8 +82,8 @@ internal class ListReplay {
     return root.node
   }
 
-  /** Called right before the views draw. Returns whether [recordDrawn] has to follow, because a [dirty] window can move a list while it draws. */
-  fun record(dirty: Boolean): Boolean {
+  /** Called right before the views draw. Returns whether [recordDrawn] has to follow, because an animation in a [dirty] window can move a list while it draws. */
+  fun record(dirty: Boolean, afterPause: Boolean): Boolean {
     if (late) finish()
     animations.beginFrame()
     reach.beginFrame()
@@ -94,16 +94,19 @@ internal class ListReplay {
       root.discard()
       entries.remove()
     }
-    late = dirty && roots.isNotEmpty()
-    if (late) {
+    if (dirty) {
       for ((view, watch) in watches) {
         watch.wasClean = !view.isDirty
         watch.wasFlung = ScrollInput.mayFling(view)
       }
+    } else {
+      for (watch in watches.values) watch.wasClean = true
+    }
+    late = dirty && roots.isNotEmpty() && !(afterPause && watches.values.none { it.wasFlung })
+    if (late) {
       // Its own node is right in any case, so it stays when no host draws after the list.
       for (root in roots.values) if (root.count > 0) record(root, null)
     } else {
-      for (watch in watches.values) watch.wasClean = true
       for (root in roots.values) recordByValue(root)
     }
     animations.settle()
