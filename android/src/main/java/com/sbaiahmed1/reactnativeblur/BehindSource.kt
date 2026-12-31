@@ -5,6 +5,7 @@ import android.graphics.PixelFormat
 import android.graphics.RecordingCanvas
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.os.Build
 import android.util.Log
@@ -12,8 +13,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import androidx.annotation.RequiresApi
-import com.facebook.react.uimanager.ReactOverflowView
-import com.facebook.react.views.view.ReactViewGroup
 import java.util.BitSet
 
 /** Records each host's backdrop from the RenderNodes of the views painted behind it, without running any view's draw code. */
@@ -25,8 +24,19 @@ internal class BehindSource private constructor(
 ) : BackdropSource, ViewTreeObserver.OnPreDrawListener {
 
   private val hosts = LinkedHashSet<BackdropHostView>()
-  private val glassLayers = HashMap<BackdropHostView, RenderNode>()
   private val reductions = HashMap<BackdropHostView, Array<RenderNode>>()
+  // The glass hosts drawn by shared passes in this frame, with their pass and their place in it.
+  private val sharedPasses = ArrayList<SharedGlass>()
+  private val sharedPlaces = HashMap<BackdropHostView, SharedPlace>()
+  // The capture and blur of a glass host that cannot share a pass.
+  private val ownPasses = HashMap<BackdropHostView, SharedGlass>()
+  private val glassLenses = HashMap<BackdropHostView, RenderNode>()
+  private val glassMembers = ArrayList<GlassMember>()
+  private val glassGroups = ArrayList<GlassGroup>()
+  private var gatherShader: GatherShader? = null
+  private val offsetValues = FloatArray(9)
+  private val offset = IntArray(2)
+  private val levelMatrix = Matrix()
   private var observer: ViewTreeObserver? = null
   private var behindInvalidator: BehindWindowInvalidator? = null
   private var frame = 0L
@@ -39,13 +49,13 @@ internal class BehindSource private constructor(
   private val rootToHost = Matrix()
   private val step = Matrix()
   private val hostRects = ArrayList<RectF>()
-  private val childRect = RectF()
-  private val paintBounds = FloatArray(4)
+  // The same rects grown to the whole blocks a capture covers.
+  private val captureRects = ArrayList<RectF>()
+  private var openedGroups = 0
+  private val paintBounds = PaintBounds()
   private val visibleRect = Rect()
   private val location = IntArray(2)
   private val decorLocation = IntArray(2)
-  private val overflowMatrices = ArrayList<Matrix>()
-  private var overflowBudget = 0
 
   private val ids = HashMap<BackdropHostView, Int>()
   private var nextId = 0
@@ -104,9 +114,11 @@ internal class BehindSource private constructor(
     if (!hosts.remove(host)) return
     ids.remove(host)?.let { budget.forget(it) }
     replay.remove(host)
-    glassLayers.remove(host)?.discardDisplayList()
-    reductions.remove(host)?.forEach { it.discardDisplayList() }
+    dropOwnPasses(host)
+    glassLenses.remove(host)?.discardDisplayList()
     if (hosts.isNotEmpty()) return
+    sharedPasses.forEach { it.discard() }
+    sharedPasses.clear()
     replay.clear()
     observer?.let { if (it.isAlive) it.removeOnPreDrawListener(this) }
     observer = null
@@ -133,9 +145,12 @@ internal class BehindSource private constructor(
     frameVisits = 0
     frameRecordings = 0
     replay.beginFrame()
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) recordSharedGlass()
     for (host in recordOrder) host.onBackdropFrame()
+    sharedPlaces.clear()
     replay.endFrame()
     logVisits()
+    paintBounds.clear()
     paintPaths.clear()
     dispatchPositions.clear()
     leafIds.clear()
@@ -206,29 +221,188 @@ internal class BehindSource private constructor(
     return host.getGlobalVisibleRect(visibleRect)
   }
 
+  override val blursContent: Boolean = true
+
   // A new key on every pre-draw, so a visible host re-records once per frame.
   override fun contentKey(host: BackdropHostView): Any = frame
 
+  override fun applyEffect(node: RenderNode, effect: RenderEffect, host: BackdropHostView): Boolean {
+    (glassLenses[host] ?: node).setRenderEffect(effect)
+    return true
+  }
+
   override fun recordInto(node: RenderNode, host: BackdropHostView): Boolean {
-    if (!buildPath(host) || !hostToRoot.invert(rootToHost)) return false
-    val downsample = host.downsample
-    if (host.nodeAtCaptureScale) {
-      recordScaled(node, host, downsample)
+    val contentScale = host.contentScale
+    val place = sharedPlaces[host]
+    if (place != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      recordLens(node, host, contentScale) { place.pass.draw(it, place.index) }
       return true
     }
-    // Glass reads view px, so the content renders into a layer at capture scale and is drawn back at view scale.
-    val layer = glassLayers.getOrPut(host) { RenderNode("RNBackdropContent").also { it.setUseCompositingLayer(true, null) } }
-    recordScaled(layer, host, downsample)
+    if (!buildPath(host) || !hostToRoot.invert(rootToHost)) return false
+    if (host.nodeAtCaptureScale) {
+      recordScaled(node, host, host.downsample)
+      return true
+    }
+    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && recordOwnPass(node, host, contentScale)
+  }
+
+  // The lens reads the blurred px at capture scale and draws view px past its own bounds. The view-size node around it
+  // damages the whole host when the content changes.
+  private inline fun recordLens(node: RenderNode, host: BackdropHostView, scale: Int, draw: (RecordingCanvas) -> Unit) {
+    val lens = glassLenses.getOrPut(host) {
+      host.renewEffect()
+      RenderNode("RNBackdropLens").also {
+        it.setUseCompositingLayer(true, null)
+        it.setClipToBounds(false)
+      }
+    }
+    val width = BackdropReduction.nodeSize(host.width, scale) + SharedGlass.MARGIN * 2
+    val height = BackdropReduction.nodeSize(host.height, scale) + SharedGlass.MARGIN * 2
+    lens.setPosition(0, 0, width, height)
+    record(lens, width, height, draw)
     node.setPosition(0, 0, host.width, host.height)
     node.setScaleX(1f)
     node.setScaleY(1f)
-    val canvas = node.beginRecording(host.width, host.height)
-    try {
-      canvas.drawRenderNode(layer)
-    } finally {
-      node.endRecording()
+    record(node, host.width, host.height) { it.drawRenderNode(lens) }
+  }
+
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun recordOwnPass(node: RenderNode, host: BackdropHostView, scale: Int): Boolean {
+    val radius = host.sharedBlurRadius ?: return false
+    val shader = gatherShader() ?: return false
+    val pass = ownPasses[host]?.takeIf { it.scale == scale } ?: SharedGlass(scale).also { ownPasses.put(host, it)?.discard() }
+    pass.clear()
+    val index = pass.add(host, 0, 0, radius)
+    if (index < 0) return false
+    pass.record(shader) {
+      it.concat(rootToHost)
+      drawBehind(it, host)
     }
+    recordLens(node, host, scale) { pass.draw(it, index) }
     return true
+  }
+
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun gatherShader(): GatherShader? = gatherShader ?: GatherShader.create(root)?.also { gatherShader = it }
+
+  private fun dropOwnPasses(host: BackdropHostView) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ownPasses.remove(host)?.discard()
+    reductions.remove(host)?.forEach { it.discardDisplayList() }
+  }
+
+  // Glass hosts with no other host behind them, moved by whole px only, are drawn together.
+  @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+  private fun recordSharedGlass() {
+    glassMembers.clear()
+    glassGroups.clear()
+    for (host in recordOrder) glassMemberOf(host)?.let { glassMembers.add(it) }
+    val shader = if (glassMembers.isEmpty()) null else gatherShader()
+    var used = 0
+    if (shader != null) {
+      GlassGroups.split(glassMembers, glassGroups)
+      for (group in glassGroups) {
+        var rest = group.members
+        while (rest.isNotEmpty()) {
+          val scale = rest[0].host.contentScale
+          if (used == sharedPasses.size) sharedPasses.add(SharedGlass(scale))
+          if (sharedPasses[used].scale != scale) {
+            sharedPasses[used].discard()
+            sharedPasses[used] = SharedGlass(scale)
+          }
+          val pass = sharedPasses[used].also { it.clear() }
+          val taken = ArrayList<GlassMember>()
+          val left = ArrayList<GlassMember>()
+          for (member in rest) {
+            val index = pass.add(member.host, member.left, member.top, member.blurRadius)
+            if (index < 0) {
+              left.add(member)
+              continue
+            }
+            taken.add(member)
+            sharedPlaces[member.host] = SharedPlace(pass, index)
+            ids[member.host]?.let { budget.plan(it, NO_IDS, emptyList()) }
+            dropOwnPasses(member.host)
+          }
+          // A host too large for a sheet keeps its own passes.
+          if (taken.isEmpty()) break
+          pass.record(shader) { drawBehindAll(it, taken, group.shared, scale) }
+          used++
+          rest = left
+        }
+      }
+    }
+    while (sharedPasses.size > used) sharedPasses.removeAt(sharedPasses.size - 1).discard()
+    glassMembers.clear()
+    glassGroups.clear()
+  }
+
+  private fun glassMemberOf(host: BackdropHostView): GlassMember? {
+    val blurRadius = host.sharedBlurRadius ?: return null
+    if (!buildPath(host) || !GlassGroups.wholeOffset(hostToRoot, offsetValues, offset)) return null
+    for (level in 1 until path.size - 1) if (path[level] is BackdropHostView) return null
+    val levels = collectLevels(0)
+    val behind = ArrayList<List<View>>(levels)
+    for (level in 0 until levels) {
+      val views = levelBehind[level].map { levelCandidates[level][it] }
+      if (views.any { it in hostsUnder }) return null
+      behind.add(views)
+    }
+    return GlassMember(host, blurRadius, offset[0], offset[1], ArrayList(path), behind)
+  }
+
+  // Draws in root px what is behind every member: the views they share once, then each member's own ones inside its rect.
+  private fun drawBehindAll(canvas: RecordingCanvas, members: List<GlassMember>, shared: Int, scale: Int) {
+    behindDecor?.let { drawDecor(canvas, it) }
+    val first = members[0].path
+    levelMatrix.reset()
+    val top = canvas.save()
+    for (level in 0 until shared) {
+      val parent = first[level] as ViewGroup
+      parent.background?.draw(canvas)
+      canvas.translate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
+      levelMatrix.preTranslate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
+      if (level == shared - 1) break
+      drawViews(canvas, sharedViews(parent, members, level))
+      val child = ViewMatrices.node(first[level + 1], step)
+      canvas.concat(child)
+      levelMatrix.preConcat(child)
+    }
+    canvas.restoreToCount(top)
+    for (member in members) {
+      val save = canvas.save()
+      canvas.clipRect(
+        member.left, member.top,
+        member.left + BackdropReduction.nodeSize(member.host.width, scale) * scale,
+        member.top + BackdropReduction.nodeSize(member.host.height, scale) * scale
+      )
+      canvas.concat(levelMatrix)
+      drawViews(canvas, member.behind[shared - 1])
+      for (level in shared until member.behind.size) {
+        val parent = member.path[level] as ViewGroup
+        canvas.concat(ViewMatrices.node(parent, step))
+        parent.background?.draw(canvas)
+        canvas.translate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
+        drawViews(canvas, member.behind[level])
+      }
+      canvas.restoreToCount(save)
+    }
+  }
+
+  // The views behind any member at a level where all of them have the same parent and path child, in paint order.
+  private fun sharedViews(parent: ViewGroup, members: List<GlassMember>, level: Int): List<View> {
+    val first = members[0].behind[level]
+    if (members.all { it.behind[level] == first }) return first
+    val union = HashSet<View>()
+    for (member in members) union.addAll(member.behind[level])
+    val order = dispatchPositionsOf(parent)
+    return union.sortedWith(compareBy({ it.z }, { order[parent.indexOfChild(it)] }))
+  }
+
+  private fun drawViews(canvas: RecordingCanvas, views: List<View>) {
+    if (views.isEmpty()) return
+    canvas.enableZ()
+    for (view in views) RenderNodeAccess.nodeOf(view)?.let { canvas.drawRenderNode(it) }
+    canvas.disableZ()
   }
 
   // A power-of-two scale records at full size and halves down to the node 2x2 px at a time, which averages layers, stretches and bitmaps behind the host.
@@ -245,7 +419,12 @@ internal class BehindSource private constructor(
       record(node, width, height) { recordBehind(it, downsample, host) }
       return
     }
-    val levels = reductions.getOrPut(host) { Array(hops) { RenderNode("RNBackdropReduction").also { it.setUseCompositingLayer(true, null) } } }
+    var levels = reductions[host]
+    if (levels == null || levels.size != hops) {
+      levels?.forEach { it.discardDisplayList() }
+      levels = Array(hops) { RenderNode("RNBackdropReduction").also { it.setUseCompositingLayer(true, null) } }
+      reductions[host] = levels
+    }
     val first = levels[0]
     val firstWidth = BackdropReduction.levelSize(width, hops, 0)
     val firstHeight = BackdropReduction.levelSize(height, hops, 0)
@@ -291,65 +470,32 @@ internal class BehindSource private constructor(
     }
     if (path.last() !== root) return false
     path.reverse()
-    while (hostRects.size < path.size) hostRects.add(RectF())
+    while (hostRects.size < path.size) {
+      hostRects.add(RectF())
+      captureRects.add(RectF())
+    }
+    val block = (host as? BackdropHostView)?.downsample ?: 1
+    val captureWidth = BackdropReduction.nodeSize(host.width, block) * block.toFloat()
+    val captureHeight = BackdropReduction.nodeSize(host.height, block) * block.toFloat()
     hostToRoot.reset()
     for (i in path.size - 1 downTo 1) {
       val parent = path[i - 1]
       hostToRoot.postConcat(ViewMatrices.node(path[i], step))
       hostRects[i - 1].set(0f, 0f, host.width.toFloat(), host.height.toFloat())
       hostToRoot.mapRect(hostRects[i - 1])
+      captureRects[i - 1].set(0f, 0f, captureWidth, captureHeight)
+      hostToRoot.mapRect(captureRects[i - 1])
       hostToRoot.postTranslate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
     }
     return true
   }
 
   // Only a sibling that paints over part of the host can reach its pixels, and skipping the rest keeps hwui's walk linear while hosts do not overlap each other.
+  // A sibling that only touches the last captured block shows once a long list has been searched, as it always has.
   private fun overlapsHost(child: View, level: Int): Boolean {
-    overflowMatrix(0).set(ViewMatrices.node(child, step))
-    return paintsInto(child, 0, hostRects[level])
-  }
-
-  // Whether [view], mapped into the culling space by overflowMatrix(depth), can paint into [target]. A view that does not
-  // clip its children, the React Native default of overflow: visible, can paint descendants outside its own bounds.
-  private fun paintsInto(view: View, depth: Int, target: RectF): Boolean {
-    val toTarget = overflowMatrix(depth)
-    // React Native views draw overflowing children, which Fabric reports as the view's overflow inset. That settles most
-    // siblings at once, and the walk below still finds what it misses, such as natively animated transforms.
-    val inset = (view as? ReactViewGroup)?.overflowInset
-    if (inset == null) {
-      childRect.set(0f, 0f, view.width.toFloat(), view.height.toFloat())
-    } else {
-      OverflowBounds.write(view.width, view.height, inset.left, inset.top, inset.right, inset.bottom, paintBounds)
-      childRect.set(paintBounds[0], paintBounds[1], paintBounds[2], paintBounds[3])
-    }
-    toTarget.mapRect(childRect)
-    if (RectF.intersects(childRect, target)) return true
-    val group = view as? ViewGroup ?: return false
-    if (clipsChildren(group)) return false
-    // Too many descendants to check every frame: keeping the sibling is always correct, it only costs drawing it.
-    if (--overflowBudget < 0) return true
-    for (index in 0 until group.childCount) {
-      val descendant = group.getChildAt(index)
-      if (descendant.visibility != View.VISIBLE && descendant.animation == null) continue
-      val toDescendant = overflowMatrix(depth + 1)
-      toDescendant.set(ViewMatrices.node(descendant, step))
-      toDescendant.postTranslate(-group.scrollX.toFloat(), -group.scrollY.toFloat())
-      toDescendant.postConcat(toTarget)
-      if (paintsInto(descendant, depth + 1, target)) return true
-    }
-    return false
-  }
-
-  private fun clipsChildren(group: ViewGroup): Boolean {
-    if (group.clipChildren || group.clipToOutline || group.clipBounds != null) return true
-    // React Native views keep clipChildren off and clip overflow: hidden and scroll in their own dispatchDraw.
-    val overflow = (group as? ReactOverflowView)?.overflow
-    return overflow == "hidden" || overflow == "scroll"
-  }
-
-  private fun overflowMatrix(depth: Int): Matrix {
-    while (overflowMatrices.size <= depth) overflowMatrices.add(Matrix())
-    return overflowMatrices[depth]
+    if (paintBounds.reaches(child, hostRects[level])) return true
+    openedGroups += paintBounds.groupsIn(child)
+    return openedGroups > OVERFLOW_VIEW_BUDGET && paintBounds.reaches(child, captureRects[level])
   }
 
   private fun drawBehind(canvas: RecordingCanvas, host: BackdropHostView) {
@@ -587,8 +733,7 @@ internal class BehindSource private constructor(
     BehindOrder.fillDispatchPositions(positions, count, ChildDrawingOrder.isEnabled(parent)) { parent.getChildDrawingOrder(it) }
     children.clear()
     candidates.clear()
-    // One budget for the whole level, so many siblings with overflow cannot each walk their own subtrees.
-    overflowBudget = OVERFLOW_VIEW_BUDGET
+    openedGroups = 0
     var pathIndex = BehindOrder.DISAPPEARING
     for (index in 0 until count) {
       val child = parent.getChildAt(index)
@@ -601,11 +746,12 @@ internal class BehindSource private constructor(
     return pathIndex
   }
 
-  companion object {
-    private val sources = HashMap<View, BehindSource>()
+  private class SharedPlace(val pass: SharedGlass, val index: Int)
 
-    // View groups opened per level to look for siblings' overflow before keeping the rest without looking further.
+  companion object {
+    private val NO_IDS = IntArray(0)
     private const val OVERFLOW_VIEW_BUDGET = 64
+    private val sources = HashMap<View, BehindSource>()
 
     private const val TAG = "RNBackdrop"
 

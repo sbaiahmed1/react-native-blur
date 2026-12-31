@@ -44,8 +44,8 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
     // Shader parameters, softened from the library widget's own defaults
     // (refractionHeight 20dp, refractionOffset -70dp, dispersion 0.5): the
     // full-strength edge bend reads too aggressive over typical RN content.
-    // DEPTH_EFFECT matches Config.DEPTH_EFFECT. contrast/whitePoint/chroma
-    // keep the widget's noFilter() preset (0, 0, 1).
+    // DEPTH_EFFECT matches Config.DEPTH_EFFECT. The widget's contrast, white
+    // point and chroma steps are left out, since its noFilter() preset is an identity.
     private const val REFRACTION_HEIGHT_DP = 16f
     private const val REFRACTION_OFFSET_DP = 40f
     private const val DISPERSION = 0.35f
@@ -53,6 +53,8 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
 
     // The library leaves blur to the caller (widget default is ~0). Map the
     // two iOS materials to a light and a frosty backdrop blur respectively.
+    // Past any position the lens reads, so content at view size is never clamped.
+    private const val UNBOUNDED = 1e6f
     private const val CLEAR_BLUR_RADIUS = 4f
     private const val REGULAR_BLUR_RADIUS = 18f
 
@@ -79,6 +81,13 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
     canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), flatPaint)
   }
 
+  // The platform shrinks a texture itself before a blur wider than a sigma of 4, on a grid that depends on its size.
+  override val contentScale: Int
+    get() = if (blurRadius == REGULAR_BLUR_RADIUS) 4 else 2
+
+  override val sharedBlurRadius: Float?
+    get() = if (isSupported && !shaderFailed) blurRadius else null
+
   private fun createGlassEffect(): RenderEffect {
     if (!isSupported) return RenderEffect.createOffsetEffect(0f, 0f)
     return createGlassEffect33()
@@ -95,15 +104,27 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
     val radius = lensRadius.coerceIn(0f, minOf(w, h) / 2f)
 
     shader.setFloatUniform("size", floatArrayOf(w, h))
+    if (isContentBlurred) {
+      shader.setFloatUniform("contentScale", 1f / contentScale)
+      shader.setFloatUniform("contentOffset", SharedGlass.MARGIN.toFloat())
+      shader.setFloatUniform("contentStart", 0.5f, 0.5f)
+      shader.setFloatUniform(
+        "contentEnd",
+        BackdropReduction.nodeSize(width, contentScale) + SharedGlass.MARGIN * 2 - 0.5f,
+        BackdropReduction.nodeSize(height, contentScale) + SharedGlass.MARGIN * 2 - 0.5f
+      )
+    } else {
+      shader.setFloatUniform("contentScale", 1f)
+      shader.setFloatUniform("contentOffset", 0f)
+      shader.setFloatUniform("contentStart", -UNBOUNDED, -UNBOUNDED)
+      shader.setFloatUniform("contentEnd", UNBOUNDED, UNBOUNDED)
+    }
     shader.setFloatUniform("offset", floatArrayOf(0f, 0f))
     shader.setFloatUniform("cornerRadii", floatArrayOf(radius, radius, radius, radius))
     shader.setFloatUniform("refractionHeight", convertDpToPx(REFRACTION_HEIGHT_DP))
     shader.setFloatUniform("refractionAmount", -convertDpToPx(REFRACTION_OFFSET_DP))
     shader.setFloatUniform("depthEffect", DEPTH_EFFECT)
     shader.setFloatUniform("chromaticAberration", DISPERSION)
-    shader.setFloatUniform("contrast", 0f)
-    shader.setFloatUniform("whitePoint", 0f)
-    shader.setFloatUniform("chromaMultiplier", 1f)
     // Shader-modulated tint, so the iOS formula (tint's own alpha scaled by glassOpacity) maps directly.
     shader.setFloatUniform(
       "tintColor",
@@ -116,14 +137,15 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
     shader.setFloatUniform("tintAlpha", (Color.alpha(glassTintColor) / 255f) * glassOpacity)
 
     val shaderEffect = RenderEffect.createRuntimeShaderEffect(shader, "content")
-    val blurRadius =
-      if (glassType.equals("regular", ignoreCase = true)) REGULAR_BLUR_RADIUS
-      else CLEAR_BLUR_RADIUS
+    if (isContentBlurred) return shaderEffect
     return RenderEffect.createChainEffect(
       shaderEffect,
       RenderEffect.createBlurEffect(blurRadius, blurRadius, Shader.TileMode.CLAMP)
     )
   }
+
+  private val blurRadius: Float
+    get() = if (glassType.equals("regular", ignoreCase = true)) REGULAR_BLUR_RADIUS else CLEAR_BLUR_RADIUS
 
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun ensureShader(): RuntimeShader? {

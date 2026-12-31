@@ -18,12 +18,16 @@ internal interface BackdropSource {
   @RequiresApi(Build.VERSION_CODES.Q)
   fun recordInto(node: RenderNode, host: BackdropHostView): Boolean
 
-  /** Puts [effect] on a host's node. False when it could not. */
+  /** Puts [effect] on [host]'s [node]. False when it could not. */
   @RequiresApi(Build.VERSION_CODES.S)
-  fun applyEffect(node: RenderNode, effect: RenderEffect): Boolean {
+  fun applyEffect(node: RenderNode, effect: RenderEffect, host: BackdropHostView): Boolean {
     node.setRenderEffect(effect)
     return true
   }
+
+  /** True when the glass effect gets content already blurred and [BackdropHostView.contentScale] times smaller than the view. */
+  val blursContent: Boolean
+    get() = false
 
   /** View px per px of [host]'s node. */
   fun scale(host: BackdropHostView): Int = host.downsample

@@ -56,7 +56,7 @@ internal class PlatformSource private constructor(private val root: View) : Back
     return true
   }
 
-  override fun applyEffect(node: RenderNode, effect: RenderEffect): Boolean {
+  override fun applyEffect(node: RenderNode, effect: RenderEffect, host: BackdropHostView): Boolean {
     if (PlatformBackdropApi.set(node, effect)) return true
     failAll()
     return false

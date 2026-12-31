@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RenderEffect
 import android.graphics.RenderNode
 import android.os.Build
 import android.view.View
@@ -79,6 +80,23 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   /** View px per px of the backdrop node, which the effect radius divides by. */
   internal val backdropScale: Int
     get() = source?.scale(this) ?: downsample
+
+  /** True while the source has already blurred the content this host's effect gets. */
+  protected val isContentBlurred: Boolean
+    get() = source?.blursContent == true
+
+  /** View px per px of the content a blurring source hands to this host's effect. */
+  internal open val contentScale: Int
+    get() = downsample
+
+  /** The view px blur radius of a glass host that can share its capture and blur with others, or null. */
+  internal open val sharedBlurRadius: Float?
+    get() = null
+
+  /** The source draws this host with a new node, which gets the effect on this frame. */
+  internal fun renewEffect() {
+    effectDirty = true
+  }
 
   /** True once the backdrop node holds a recording. */
   protected val hasRecordedBackdrop: Boolean
@@ -192,7 +210,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     }
     // Some API 31 builds key the filtered layer on the effect object only, so new content needs a new effect.
     if (effectDirty || (rerecord && Build.VERSION.SDK_INT == Build.VERSION_CODES.S)) {
-      if (!currentSource.applyEffect(backdropNode, effect.create(this))) return
+      if (!currentSource.applyEffect(backdropNode, effect.create(this), this)) return
       effectDirty = false
     }
     // A view that only ever draws on a software canvas never draws the node, so asking for one more frame would loop on every vsync.
