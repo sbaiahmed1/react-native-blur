@@ -203,6 +203,27 @@ it('mounts its mirror on the layer and takes it away when the layer goes', () =>
   mounted = mounted.filter((other) => other !== renderer);
 });
 
+it('sets the fade before it shows the copy again', () => {
+  const renderer = render('lens-1', false);
+  const writes: string[] = [];
+  report('live');
+  report('paused');
+  // The refs hold the instances of the views, which have no style here.
+  for (const view of renderer.root.findAllByType(View)) {
+    Object.assign(view.instance as object, {
+      style: {
+        setProperty: (name: string, value: string) =>
+          writes.push(`${name}: ${value}`),
+      },
+    });
+  }
+  report('live');
+  expect(writes).toEqual([
+    expect.stringMatching(/^transition: opacity/),
+    'opacity: 1',
+  ]);
+});
+
 it('blurs the page while a scroll lasts and fades the copy back over it', () => {
   const renderer = render('lens-1');
   const styles = () =>

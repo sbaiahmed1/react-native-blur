@@ -166,9 +166,13 @@ function showPage(anchor: unknown, copy: unknown, blur: string): void {
   over?.setProperty('opacity', '0');
 }
 
-/** Shows the copy again, for a pause that ended before it was rendered. */
+const FADE_IN = `opacity ${RETURN_MS}ms ease-out`;
+
+/** Fades the copy back in, with the styles the next render gives it. */
 function showCopy(copy: unknown): void {
-  styleOfNode(copy)?.setProperty('opacity', '1');
+  const over = styleOfNode(copy);
+  over?.setProperty('transition', FADE_IN);
+  over?.setProperty('opacity', '1');
 }
 
 /**
@@ -378,7 +382,7 @@ const MirrorBackdrop = memo(function MirrorBackdrop({
       ? {
           opacity: live ? 1 : 0,
           // It leaves at once: a copy that fades out would trail the scroll.
-          transition: live ? `opacity ${RETURN_MS}ms ease-out` : 'none',
+          transition: live ? FADE_IN : 'none',
         }
       : null;
     // Without a layer of its own WebKit can leave the filter out.
