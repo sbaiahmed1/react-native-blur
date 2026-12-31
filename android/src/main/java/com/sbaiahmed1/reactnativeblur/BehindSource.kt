@@ -188,7 +188,7 @@ internal class BehindSource private constructor(
       return
     }
     // The host that paints last draws again to record the lists as they drew, since a fling can move any of them in its draw.
-    val afterPause = drawGap.isAfterPause(now, 1000f / (root.display?.refreshRate ?: DEFAULT_RATE))
+    val afterPause = drawGap.isAfterPause(now, DrawGap.frameMs(root.display?.refreshRate))
     lateHost = if (lists.record(dirty, afterPause)) recordOrder.lastOrNull()?.also { it.invalidate() } else null
     if (dirty) drawGap.onDrawn(now)
     ownRedraw.onDraw(lateHost != null, now)
@@ -357,12 +357,13 @@ internal class BehindSource private constructor(
   // Without a layer to cut them in, the corners stay with the outline.
   private fun updateTurned(node: RenderNode, host: BackdropHostView) {
     hostToRoot.getValues(offsetValues)
-    host.setTurned(TurnedFace.turns(offsetValues) && maxOf(host.width, host.height) + maxOf(host.downsample, TurnedFace.BORDER * 2) <= textureLimit(node))
+    host.setTurned(TurnedFace.turns(offsetValues) && maxOf(host.width, host.height) + maxOf(host.downsample, TurnedFace.BORDER * 2) <= textureLimit())
   }
 
   // The same steps as a shared pass, so a host that starts or stops sharing looks the same.
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun recordOwnFade(node: RenderNode, host: BackdropHostView): FadePlace? {
+    if (textureLimit() < SheetLayout.MAX_SIZE) return null
     val fade = host.fadeParts ?: return null
     val blurRadius = host.sharedBlurRadius ?: return null
     val shader = FadeShaders.gather(root) ?: return null
@@ -420,7 +421,7 @@ internal class BehindSource private constructor(
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun recordOwnPass(node: RenderNode, host: BackdropHostView, scale: Int): Boolean {
     val radius = host.sharedBlurRadius ?: return false
-    val shader = if (maxOf(host.width, host.height) + scale > textureLimit(node)) null else gatherShader()
+    val shader = if (maxOf(host.width, host.height) + scale > textureLimit()) null else gatherShader()
     if (shader == null) {
       recordPlain(node, host)
       return true
@@ -450,8 +451,8 @@ internal class BehindSource private constructor(
     }
   }
 
-  private fun textureLimit(node: RenderNode): Int {
-    if (maxTexture == 0) record(node, 1, 1) { maxTexture = it.maximumBitmapWidth }
+  private fun textureLimit(): Int {
+    if (maxTexture == 0) record(RenderNode("RNBackdropLimit"), 1, 1) { maxTexture = it.maximumBitmapWidth }
     return maxTexture
   }
 
@@ -471,8 +472,10 @@ internal class BehindSource private constructor(
   private fun recordSharedGlass() {
     glassMembers.clear()
     glassGroups.clear()
+    // A shared texture takes up to that size, so a device with a smaller limit blurs each host on its own.
+    val canShare = textureLimit() >= SheetLayout.MAX_SIZE
     for (host in recordOrder) {
-      if (maxOf(host.width, host.height) < SheetLayout.MAX_SIZE) glassMemberOf(host)?.let { (if (host.fadeParts == null) glassMembers else fadeMembers).add(it) }
+      if (canShare && maxOf(host.width, host.height) < SheetLayout.MAX_SIZE) glassMemberOf(host)?.let { (if (host.fadeParts == null) glassMembers else fadeMembers).add(it) }
     }
     recordSharedFades()
     val shader = if (glassMembers.isEmpty()) null else gatherShader()
@@ -492,7 +495,8 @@ internal class BehindSource private constructor(
           val taken = ArrayList<GlassMember>()
           val left = ArrayList<GlassMember>()
           for (member in rest) {
-            val index = pass.add(member.host, member.left, member.top, member.blurRadius)
+            val joins = GlassGroups.canJoin(member, taken, group.shared, scale)
+            val index = if (joins) pass.add(member.host, member.left, member.top, member.blurRadius) else -1
             if (index < 0) {
               left.add(member)
               continue
@@ -534,7 +538,8 @@ internal class BehindSource private constructor(
           for (member in rest) {
             val fade = member.host.fadeParts ?: continue
             rootToHost.setTranslate(-member.left.toFloat(), -member.top.toFloat())
-            val index = pass.add(fade, member.left, member.top, seenPart(member.host, fade), member.blurRadius)
+            val joins = GlassGroups.canJoin(member, taken, group.shared, SharedFade.SCALE)
+            val index = if (joins) pass.add(fade, member.left, member.top, seenPart(member.host, fade), member.blurRadius) else -1
             if (index < 0) {
               left.add(member)
               continue
@@ -1053,7 +1058,6 @@ internal class BehindSource private constructor(
 
     private val NO_IDS = IntArray(0)
     private const val OVERFLOW_VIEW_BUDGET = 64
-    private const val DEFAULT_RATE = 60f
     private val sources = HashMap<View, BehindSource>()
 
     private const val TAG = "RNBackdrop"

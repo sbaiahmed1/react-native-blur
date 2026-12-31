@@ -45,17 +45,20 @@ internal class ScrollWatch {
   fun bars(fadeDelay: Int, fades: Boolean): Bars = when {
     !fades -> Bars.SHOWN
     awakeSince != NEVER && updatedAt - awakeSince < fadeDelay -> Bars.SHOWN
-    cleanSince != NEVER && updatedAt - cleanSince >= BARS_MS -> Bars.HIDDEN
+    cleanSince != NEVER && updatedAt - cleanSince >= maxOf(BARS_MS, fadeDelay * FIRST_DELAYS) -> Bars.HIDDEN
     else -> Bars.UNKNOWN
   }
 
   companion object {
     private const val NEVER = -1L
 
+    // Android waits this many fade delays before it hides the scrollbars of a view that just appeared.
+    private const val FIRST_DELAYS = 4L
+
     /** Longer than the spring that ends a stretch takes. */
     const val STRETCH_MS = 1500L
 
-    /** Longer than scrollbars stay on screen without asking to be drawn again. */
+    /** Longer than scrollbars with the default fade delay stay on screen without asking to be drawn again. */
     const val BARS_MS = 2000L
   }
 }

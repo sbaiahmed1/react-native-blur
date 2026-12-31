@@ -2,7 +2,6 @@ package com.sbaiahmed1.reactnativeblur
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackdropWalksTest {
@@ -20,11 +19,14 @@ class BackdropWalksTest {
   fun aChainStopsMultiplyingAtTheLimit() {
     val places = 4
     var walks = 1
+    val seen = ArrayList<Int>()
     repeat(20) {
       val below = 1 + walks
       walks = if (BackdropWalks.fits(below, places)) below * places else below
-      assertTrue(walks <= BackdropWalks.MAX_WALKS + it + 1)
+      seen.add(walks)
     }
+    assertEquals(listOf(8, 36, 37, 38), seen.take(4))
+    assertEquals(54, seen.last())
   }
 
   @Test
@@ -32,6 +34,7 @@ class BackdropWalksTest {
     val walks = BackdropWalks()
     walks[1] = 1_000_000
     walks[2] = 3
+    assertEquals(BackdropWalks.MAX_WALKS + 1, walks[1])
     assertFalse(BackdropWalks.fits(1 + walks[1], 1))
     assertEquals(walks[1] + 3 + 1, walks.sum(listOf(1, 2, 3)))
   }

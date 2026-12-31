@@ -45,6 +45,8 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
   private var stripScale = 0
   private var stripWidth = 0
   private var stripHeight = 0
+  // The backdrop node the strips draw.
+  private var stripBackdrop: RenderNode? = null
 
   private var fadeCache: FadeParts? = null
   private var fadeFits = false
@@ -61,7 +63,7 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
       if (maxOf(width, height) >= SheetLayout.MAX_SIZE || !FadeShaders.compiled(this)) return null
       val fade = fadeCache ?: createFadeParts().also { created ->
         fadeCache = created
-        fadeFits = FadeSheet().also { it.place(listOf(created)) }.fits(1)
+        fadeFits = created.parts.isNotEmpty() && FadeSheet().also { it.place(listOf(created)) }.fits(1)
       }
       return if (fadeFits) fade else null
     }
@@ -92,7 +94,7 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
     if (origins != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       val fade = fadeParts
       val shader = FadeShaders.fade(this)
-      if ( fade != null && shader != null && origins.size == fade.parts.size * 2) {
+      if (fade != null && shader != null && origins.size == fade.parts.size * 2) {
         dropStrips()
         return shader.effect(fade, origins)
       }
@@ -154,11 +156,14 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
     if (stripNodes.isNotEmpty()) invalidate()
     stripNodes.forEach { it.node.discardDisplayList() }
     stripNodes.clear()
+    stripBackdrop = null
   }
 
   private fun drawStrips(canvas: Canvas, backdrop: RenderNode) {
+    val moved = backdrop !== stripBackdrop
+    stripBackdrop = backdrop
     for (item in stripNodes) {
-      if (!item.node.hasDisplayList()) {
+      if (moved || !item.node.hasDisplayList()) {
         val recording = item.node.beginRecording()
         try {
           recording.scale(1f / stripScale, 1f / stripScale)
