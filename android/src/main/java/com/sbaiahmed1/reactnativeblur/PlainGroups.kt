@@ -32,23 +32,44 @@ internal object PlainGroups {
   private val kinds = HashMap<Class<*>, Kind>()
 
   // The children a transition still draws after they were removed.
-  private val removed = FieldReader(ViewGroup::class.java, "mDisappearingChildren", ArrayList::class.java) { e ->
-    Log.w("RNBackdrop", "ViewGroup.mDisappearingChildren is not readable (${e.javaClass.simpleName}: ${e.message}), lists behind a Modal draw in full")
-  }
+  private val removed = FieldReader(ViewGroup::class.java, "mDisappearingChildren", ArrayList::class.java, warn("ViewGroup.mDisappearingChildren"))
+
+  // The views a transition draws in the group without adding them as children.
+  private val transientCount = MethodReader(warn("ViewGroup.getTransientViewCount")) { ViewGroup::class.java.getMethod("getTransientViewCount") }
+
+  // Read by name too, and kept by consumer-rules.pro.
+  private val behaviorOf = MethodReader(warn("CoordinatorLayout.LayoutParams.getBehavior")) { it.javaClass.getMethod("getBehavior") }
+  private val scrimOpacity = HashMap<Class<*>, MethodReader>()
 
   fun isPlain(group: ViewGroup): Boolean {
     if (group is LinearLayout && group.showDividers != LinearLayout.SHOW_DIVIDER_NONE) return false
     val kind = kindOf(group.javaClass)
     if (kind == Kind.OTHER || !removed.read(group).isNullOrEmpty() || !removed.available) return false
+    if (transientCount.call(group) != 0) return false
     return when (kind) {
       Kind.PLAIN -> true
       // Without a background it fills what its content leaves open with a color of its own.
       Kind.WINDOW -> group.background != null
       Kind.ONE_CHILD -> (0 until group.childCount).count { isDrawnByParent(group.getChildAt(it)) } <= 1
       // It paints the status bar only when it fits the system windows.
-      Kind.COORDINATOR -> !group.fitsSystemWindows
+      Kind.COORDINATOR -> !group.fitsSystemWindows && (0 until group.childCount).none { mayHaveScrim(group, group.getChildAt(it)) }
       Kind.OTHER -> false
     }
+  }
+
+  private fun warn(name: String): (Throwable) -> Unit = { e ->
+    Log.w("RNBackdrop", "$name is not readable (${e.javaClass.simpleName}: ${e.message}), lists behind a Modal draw in full")
+  }
+
+  // A behavior can make the layout draw a color under its child.
+  private fun mayHaveScrim(group: ViewGroup, child: View): Boolean {
+    val behavior = behaviorOf.call(child.layoutParams) ?: return behaviorOf.failed
+    val reader = scrimOpacity.getOrPut(behavior.javaClass) {
+      MethodReader(warn("CoordinatorLayout.Behavior.getScrimOpacity")) {
+        behavior.javaClass.methods.first { m -> m.name == "getScrimOpacity" && m.parameterTypes.size == 2 && m.parameterTypes[1].isAssignableFrom(View::class.java) }
+      }
+    }
+    return reader.call(behavior, group, child) != 0f
   }
 
   /** What [type] draws, from the first class up that is known, as long as none below it draws anything itself. */

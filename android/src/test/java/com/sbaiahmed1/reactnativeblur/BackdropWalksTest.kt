@@ -53,7 +53,7 @@ class BackdropWalksTest {
   }
 
   @Test
-  fun blursInTheWindowBehindDoNotMakeItWorthACopy() {
+  fun walksOfBlursInTheWindowItselfDoNotCountAsDrawsOfIt() {
     assertEquals(1, BackdropWalks.windowDraws(8, 8))
     assertEquals(10, BackdropWalks.windowDraws(10, 1))
     assertFalse(BackdropWalks.payForCopy(BackdropWalks.windowDraws(8, 8)))

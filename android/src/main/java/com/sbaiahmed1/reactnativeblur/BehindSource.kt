@@ -238,6 +238,7 @@ internal class BehindSource private constructor(
     behindDecor?.let { recordWindow(it) }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) recordSharedGlass()
     for (host in recordOrder) host.onBackdropFrame()
+    // For the next frame, since the walks are known only once every host has recorded.
     if (behindDecor != null) behindWalks = countBehindWalks()
     sharedPlaces.clear()
     fadePlaces.clear()
@@ -578,7 +579,7 @@ internal class BehindSource private constructor(
     return 1 + behind.walks.sum(behind.ids.values)
   }
 
-  // About how often the renderer walks the window behind this one to draw the hosts of this frame. A shared pass walks it once for all of its hosts.
+  // How often the hosts of this frame draw the window behind this one. Hosts that share a pass count once, since a copy costs more than it saves them.
   private fun countBehindWalks(): Int {
     val once = windowWalks()
     var total = sharedPasses.size * once
