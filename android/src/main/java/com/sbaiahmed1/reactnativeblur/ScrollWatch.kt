@@ -12,6 +12,10 @@ internal class ScrollWatch {
   var wasClean = false
   var wasFlung = true
 
+  // Whether the window behind already drew since the last update.
+  private var drew = false
+  private var movedAt = NEVER
+
   private var started = false
   private var scroll = 0
   private var held = false
@@ -19,6 +23,29 @@ internal class ScrollWatch {
   private var updatedAt = 0L
   private var cleanSince = NEVER
   private var awakeSince = NEVER
+
+  /** Called before each draw of the window behind, which can draw more than once between two updates. */
+  fun beforeDraw(clean: Boolean, flung: Boolean) {
+    wasClean = clean && (!drew || wasClean)
+    wasFlung = flung || (drew && wasFlung)
+    drew = true
+  }
+
+  /** Called once the window behind is read. One that did not draw since the last time asked for nothing. */
+  fun beginRead() {
+    if (!drew) wasClean = true
+    drew = false
+  }
+
+  /** Whether the list already has a new [scroll] that it has not drawn, since a scroll asks for a draw one frame late. */
+  fun isAhead(now: Long, scroll: Int): Boolean {
+    if (!started || !wasClean || scroll == this.scroll) {
+      movedAt = NEVER
+      return false
+    }
+    if (movedAt == NEVER) movedAt = now
+    return now - movedAt < AHEAD_MS
+  }
 
   /** Called on every frame with the scroll it draws. A [clean] list asked for no draw, and [touched] means a finger may be on it. */
   fun update(now: Long, clean: Boolean, scroll: Int, atEdge: Boolean, touched: Boolean, flung: Boolean) {
@@ -54,6 +81,9 @@ internal class ScrollWatch {
 
     // Android waits this many fade delays before it hides the scrollbars of a view that just appeared.
     private const val FIRST_DELAYS = 4L
+
+    // Longer than a scroll takes to ask for its draw.
+    private const val AHEAD_MS = 100L
 
     /** Longer than the spring that ends a stretch takes. */
     const val STRETCH_MS = 1500L

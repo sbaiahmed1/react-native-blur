@@ -1,7 +1,9 @@
 package com.sbaiahmed1.reactnativeblur
 
 import android.graphics.Canvas
+import android.graphics.Outline
 import android.graphics.RecordingCanvas
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.RenderNode
 import android.os.Build
@@ -22,7 +24,10 @@ import java.lang.reflect.Method
 
 /** Stands in for a view that holds a long list, without the rows that reach no backdrop, since hwui walks every node it is given. */
 @RequiresApi(Build.VERSION_CODES.S)
-internal class ListReplay {
+internal class ListReplay(
+  // Whether the lists are in the window behind a Modal, which draws on its own.
+  private val behindWindow: Boolean = false
+) {
   private class Root(val view: View) {
     val node = RenderNode("RNBackdropList").also { it.setClipToBounds(false) }
     val targets = ArrayList<RectF>()
@@ -31,6 +36,7 @@ internal class ListReplay {
     var frame = -1L
     // The frame until which it goes by its own node, after its rows took too long to look at.
     var restsUntil = 0L
+    val still = StillViews()
 
     fun discard() {
       node.discardDisplayList()
@@ -60,6 +66,8 @@ internal class ListReplay {
   private var opened = 0
   // True from right before the views draw until recordDrawn, or until the next frame when no host drew.
   private var late = false
+  private val outline = Outline()
+  private val outlineRect = Rect()
 
   fun beginFrame() {
     frame++
@@ -82,6 +90,18 @@ internal class ListReplay {
     return root.node
   }
 
+  /** Called right before the window behind draws. */
+  fun beforeBehindDraws() {
+    animations.settle()
+    for ((view, watch) in watches) watch.beforeDraw(!view.isDirty, ScrollInput.mayFling(view))
+  }
+
+  /** Records the lists of the window behind as it last drew them. */
+  fun recordBehind() {
+    for (watch in watches.values) watch.beginRead()
+    record(false, false)
+  }
+
   /** Called right before the views draw. Returns whether [recordDrawn] has to follow, because an animation in a [dirty] window can move a list while it draws. */
   fun record(dirty: Boolean, afterPause: Boolean): Boolean {
     if (late) finish()
@@ -99,7 +119,7 @@ internal class ListReplay {
         watch.wasClean = !view.isDirty
         watch.wasFlung = ScrollInput.mayFling(view)
       }
-    } else {
+    } else if (!behindWindow) {
       for (watch in watches.values) watch.wasClean = true
     }
     late = dirty && roots.isNotEmpty() && !(afterPause && watches.values.none { it.wasFlung })
@@ -123,7 +143,10 @@ internal class ListReplay {
 
   private fun recordByValue(root: Root) {
     if (root.count == 0) return
-    record(root, replay(root.view, root, 0f, 0f, false))
+    val isStill = !behindWindow || root.still.areStill(viewsAround(root.view, 1), SystemClock.uptimeMillis())
+    // The lists are watched during the wait too, so the copy starts right after it.
+    if (!isStill) watchLists(root.view)
+    record(root, if (isStill) replay(root.view, root, 0f, 0f, false) else null)
     if (reach.exhausted) root.restsUntil = frame + REST_FRAMES
     dropUnusedParts(root)
   }
@@ -187,6 +210,26 @@ internal class ListReplay {
     }
   }
 
+  // A hash of the views on the way down to the lists and of the children next to them, without the rows.
+  private fun viewsAround(group: View, hash: Int): Int {
+    if (group !is ViewGroup || group is ReactScrollView || !holdsList(group)) return hash
+    var result = hash
+    for (index in 0 until group.childCount) {
+      val child = group.getChildAt(index)
+      result = viewsAround(child, (result * 31 + System.identityHashCode(child)) * 31 + child.visibility)
+    }
+    return result
+  }
+
+  private fun watchLists(group: View) {
+    if (group !is ViewGroup || group.isDirty || !holdsList(group)) return
+    if (group is ReactScrollView) {
+      watch(group)
+      return
+    }
+    for (index in 0 until group.childCount) watchLists(group.getChildAt(index))
+  }
+
   private fun listOf(scroller: ReactScrollView): ViewGroup? {
     if (scroller.childCount != 1) return null
     val content = scroller.getChildAt(0)
@@ -194,6 +237,7 @@ internal class ListReplay {
   }
 
   private fun isKnown(view: View): Boolean {
+    if (behindWindow) return PlainGroups.isPlain(view as ViewGroup)
     val type = view.javaClass
     return type === ReactViewGroup::class.java || type === ReactScrollView::class.java || type === ReactSwipeRefreshLayout::class.java
   }
@@ -202,10 +246,10 @@ internal class ListReplay {
   private fun replay(group: View, root: Root, x: Float, y: Float, isList: Boolean): RenderNode? {
     if (group !is ViewGroup || (!isList && !holdsList(group))) return null
     // What changed after its own draw shows on the next frame only.
-    if (late && group.isDirty) return null
+    if ((late || behindWindow) && group.isDirty) return null
     var bars = ScrollWatch.Bars.HIDDEN
     if (group is ReactScrollView) {
-      val watch = watch(group)
+      val watch = watch(group) ?: return null
       if (watch.mayStretch || !drawsOnlyContent(group)) return null
       if (group.isVerticalScrollBarEnabled) bars = watch.bars(group.scrollBarDefaultDelayBeforeFade, group.isScrollbarFadingEnabled)
     }
@@ -231,16 +275,21 @@ internal class ListReplay {
     try {
       drawBackground(canvas, group, part)
       canvas.translate(-scrollX, -scrollY)
+      if (clipsToPadding(group)) {
+        canvas.clipRect(scrollX + group.paddingLeft, scrollY + group.paddingTop, scrollX + group.width - group.paddingRight, scrollY + group.height - group.paddingBottom)
+      }
       val overflow = (group as? ReactOverflowView)?.overflow
       if (overflow == "hidden" || overflow == "scroll") BackgroundStyleApplicator.clipToPaddingBox(group, canvas)
       val content = (group as? ReactScrollView)?.let { listOf(it) }
       val customOrder = ChildDrawingOrder.isEnabled(group)
       val count = group.childCount
+      val ordersByZ = behindWindow && group !is ReactViewGroup
+      if (ordersByZ) canvas.enableZ()
       for (position in 0 until count) {
         val child = group.getChildAt(if (customOrder) group.getChildDrawingOrder(position) else position)
         if (!isDrawnByParent(child)) continue
         // React Native draws an elevated child and a blended one in its own way.
-        if (child.z != 0f || child.getTag(R.id.mix_blend_mode) != null) {
+        if ((child.z != 0f && !ordersByZ) || child.getTag(R.id.mix_blend_mode) != null) {
           exact = false
           break
         }
@@ -256,6 +305,7 @@ internal class ListReplay {
         }
         canvas.drawRenderNode(childNode)
       }
+      if (ordersByZ) canvas.disableZ()
       if (exact && bars == ScrollWatch.Bars.SHOWN) exact = ScrollBars.draw(group, canvas)
     } finally {
       node.endRecording()
@@ -263,8 +313,13 @@ internal class ListReplay {
     return if (exact) node else null
   }
 
-  private fun watch(scroller: ReactScrollView): ScrollWatch {
+  // Null while the list behind has scrolled and not drawn it yet.
+  private fun watch(scroller: ReactScrollView): ScrollWatch? {
     val watch = watches.getOrPut(scroller) { ScrollWatch() }
+    if (behindWindow && watch.isAhead(SystemClock.uptimeMillis(), scroller.scrollY)) {
+      watched.add(scroller)
+      return null
+    }
     if (watched.add(scroller)) {
       val atEdge = !scroller.canScrollVertically(-1) || !scroller.canScrollVertically(1)
       watch.update(SystemClock.uptimeMillis(), watch.wasClean, scroller.scrollY, atEdge, ScrollInput.mayTouch(scroller), watch.wasFlung)
@@ -283,9 +338,10 @@ internal class ListReplay {
   // Whether [group] draws its background, its clip and its children, with no property but its place.
   private fun isPlain(group: ViewGroup): Boolean {
     if (group.animation != null || animations.of(group) != null || group.layerType != View.LAYER_TYPE_NONE) return false
-    if (group.clipToOutline || group.clipBounds != null || group.foreground != null || group.z != 0f) return false
+    if (group.clipToOutline && !(behindWindow && group.parent !is View && isOutlineWhole(group))) return false
+    if (group.clipBounds != null || group.foreground != null || group.z != 0f) return false
     if (group.getTag(R.id.filter) != null || (group.isFocused && !group.isInTouchMode)) return false
-    if (group.paddingLeft != 0 || group.paddingTop != 0 || group.paddingRight != 0 || group.paddingBottom != 0) return false
+    if (hasPadding(group) && !(behindWindow && group !is ReactViewGroup && group !is ReactScrollView)) return false
     if (!group.matrix.isIdentity &&
       (group.scaleX != 1f || group.scaleY != 1f || group.rotation != 0f || group.rotationX != 0f || group.rotationY != 0f)
     ) return false
@@ -293,6 +349,18 @@ internal class ListReplay {
     // A view that changed size gives its background the new bounds only when it draws, and a ripple animates on its own.
     val bounds = background.bounds
     return !background.isStateful && bounds.left == 0 && bounds.top == 0 && bounds.right == group.width && bounds.bottom == group.height
+  }
+
+  private fun hasPadding(group: ViewGroup): Boolean =
+    group.paddingLeft != 0 || group.paddingTop != 0 || group.paddingRight != 0 || group.paddingBottom != 0
+
+  private fun clipsToPadding(group: ViewGroup): Boolean = group.clipToPadding && hasPadding(group)
+
+  // The top view of a window clips to an outline that is the window itself unless its corners are round.
+  private fun isOutlineWhole(view: View): Boolean {
+    outline.setEmpty()
+    view.outlineProvider?.getOutline(view, outline)
+    return outline.getRect(outlineRect) && outline.radius == 0f && outlineRect.contains(0, 0, view.width, view.height)
   }
 
   // In a node that receives projected ripples, as the background node of a view does.

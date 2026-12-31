@@ -2,6 +2,7 @@ package com.sbaiahmed1.reactnativeblur
 
 import android.graphics.RecordingCanvas
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.RenderNode
 import android.os.Build
 import androidx.annotation.RequiresApi
@@ -13,6 +14,10 @@ internal class WindowLayer {
   private val readers = HashSet<BackdropHostView>()
   private val bounds = Rect()
   private var readPixels = 0L
+
+  /** What the hosts read, in px of the root. */
+  val area: RectF
+    get() = RectF(bounds)
 
   fun beginFrame() {
     readers.clear()

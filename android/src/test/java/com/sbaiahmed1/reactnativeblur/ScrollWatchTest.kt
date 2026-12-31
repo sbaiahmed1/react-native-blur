@@ -112,4 +112,53 @@ class ScrollWatchTest {
     frame(clean = true, after = ScrollWatch.BARS_MS)
     assertEquals(Bars.SHOWN, watch.bars(300, fades = false))
   }
+
+  private fun read(scroll: Int, after: Long = 11): Boolean {
+    now += after
+    watch.beginRead()
+    val ahead = watch.isAhead(now, scroll)
+    if (!ahead) watch.update(now, watch.wasClean, scroll, false, false, watch.wasFlung)
+    return ahead
+  }
+
+  @Test fun aWindowBehindThatDrewTwiceKeepsWhatEitherDrawAskedFor() {
+    watch.beforeDraw(clean = false, flung = true)
+    watch.beforeDraw(clean = true, flung = false)
+    watch.beginRead()
+    assertFalse(watch.wasClean)
+    assertTrue(watch.wasFlung)
+  }
+
+  @Test fun aWindowBehindForgetsWhatWasReadAlready() {
+    watch.beforeDraw(clean = false, flung = true)
+    watch.beginRead()
+    watch.beforeDraw(clean = true, flung = false)
+    watch.beginRead()
+    assertTrue(watch.wasClean)
+    assertFalse(watch.wasFlung)
+  }
+
+  @Test fun aWindowBehindThatDidNotDrawIsClean() {
+    watch.beforeDraw(clean = false, flung = false)
+    watch.beginRead()
+    watch.beginRead()
+    assertTrue(watch.wasClean)
+  }
+
+  @Test fun aScrollThatIsNotDrawnYetIsAhead() {
+    assertFalse(read(500))
+    assertTrue(read(700))
+    // The window draws for something else.
+    watch.beforeDraw(clean = true, flung = false)
+    assertTrue(read(700))
+    watch.beforeDraw(clean = false, flung = false)
+    assertFalse(read(700))
+    assertFalse(read(700))
+  }
+
+  @Test fun aScrollIsNotAheadForLong() {
+    read(500)
+    assertTrue(read(700))
+    assertFalse(read(700, after = 200))
+  }
 }

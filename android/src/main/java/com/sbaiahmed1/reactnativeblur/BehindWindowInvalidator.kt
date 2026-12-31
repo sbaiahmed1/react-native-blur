@@ -8,7 +8,8 @@ import android.view.ViewTreeObserver
 /** Redraws a blur view in a dialog window when the window behind the dialog draws. */
 internal class BehindWindowInvalidator private constructor(
   private val behindRoot: View,
-  private val target: View
+  private val target: View,
+  private val beforeDraw: () -> Unit
 ) : ViewTreeObserver.OnPreDrawListener {
 
   // Held from install, since a detached view hands out a different, floating observer.
@@ -16,6 +17,7 @@ internal class BehindWindowInvalidator private constructor(
 
   override fun onPreDraw(): Boolean {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && BehindSource.passesForItself(behindRoot)) return true
+    beforeDraw()
     target.postInvalidateOnAnimation()
     return true
   }
@@ -31,8 +33,9 @@ internal class BehindWindowInvalidator private constructor(
   companion object {
     private const val TAG = "BehindWindowInvalidator"
 
-    fun install(behindRoot: View, target: View): BehindWindowInvalidator {
-      val invalidator = BehindWindowInvalidator(behindRoot, target)
+    /** Calls [beforeDraw] before every draw of [behindRoot] that shows something new. */
+    fun install(behindRoot: View, target: View, beforeDraw: () -> Unit = {}): BehindWindowInvalidator {
+      val invalidator = BehindWindowInvalidator(behindRoot, target, beforeDraw)
       invalidator.observer.addOnPreDrawListener(invalidator)
       return invalidator
     }

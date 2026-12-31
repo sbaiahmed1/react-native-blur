@@ -2,6 +2,7 @@ package com.sbaiahmed1.reactnativeblur
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BackdropWalksTest {
@@ -42,5 +43,19 @@ class BackdropWalksTest {
   @Test
   fun aLongStackDoesNotOverflow() {
     assertFalse(BackdropWalks.fits(Int.MAX_VALUE, 4))
+  }
+
+  @Test
+  fun aWindowIsCopiedOnlyWhenItIsWalkedOften() {
+    assertFalse(BackdropWalks.payForCopy(0))
+    assertFalse(BackdropWalks.payForCopy(7))
+    assertTrue(BackdropWalks.payForCopy(8))
+  }
+
+  @Test
+  fun blursInTheWindowBehindDoNotMakeItWorthACopy() {
+    assertEquals(1, BackdropWalks.windowDraws(8, 8))
+    assertEquals(10, BackdropWalks.windowDraws(10, 1))
+    assertFalse(BackdropWalks.payForCopy(BackdropWalks.windowDraws(8, 8)))
   }
 }
