@@ -15,3 +15,9 @@
 -keepnames class com.swmansion.rnscreens.Screen
 -keepnames class com.swmansion.rnscreens.gamma.tabs.screen.TabsScreen
 -keepnames class com.swmansion.rnscreens.gamma.tabs.TabScreen
+
+# The window behind a Modal is copied without the list rows that no blur shows (PlainGroups.kt), and these containers on
+# the way down to a list are matched by class name too.
+-keepnames class com.swmansion.rnscreens.ScreenStack
+-keepnames class androidx.fragment.app.FragmentContainerView
+-keepnames class androidx.coordinatorlayout.widget.CoordinatorLayout

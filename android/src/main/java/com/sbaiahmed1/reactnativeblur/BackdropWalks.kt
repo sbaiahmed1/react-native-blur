@@ -22,6 +22,15 @@ internal class BackdropWalks {
     /** The most walks a host that draws its capture in several places may take. */
     const val MAX_WALKS = 40
 
+    // With fewer walks the copy costs the main thread more than it saves the renderer.
+    private const val MIN_COPY_WALKS = 8
+
+    /** How often a window is drawn for [walks] in all, when one drawing of it takes [perDraw] with the blurs in it. */
+    fun windowDraws(walks: Int, perDraw: Int): Int = walks / perDraw
+
+    /** Whether a window walked [walks] times a frame is worth a copy without its far list rows. */
+    fun payForCopy(walks: Int): Boolean = walks >= MIN_COPY_WALKS
+
     /** Whether a capture that takes [walks] can be drawn in [places] places. */
     fun fits(walks: Int, places: Int): Boolean = walks.toLong() * places <= MAX_WALKS
   }

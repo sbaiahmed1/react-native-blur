@@ -101,6 +101,9 @@ internal class BehindSource private constructor(
   private val cutRect = RectF()
   private val replay = FlatReplay(animations) { hostsUnder.containsKey(it) }
   private val lists = ListReplay()
+  private val behindLists = ListReplay(behindWindow = true)
+  private val behindRect = RectF()
+  private var behindWalks = 0
   private var lateHost: BackdropHostView? = null
   private val ownRedraw = OwnRedraw()
   private val drawGap = DrawGap()
@@ -132,7 +135,7 @@ internal class BehindSource private constructor(
         it.addOnPreDrawListener(this)
         it.addOnDrawListener(this)
       }
-      behindDecor?.let { behindInvalidator = BehindWindowInvalidator.install(it, root) }
+      behindDecor?.let { behindInvalidator = BehindWindowInvalidator.install(it, root, behindLists::beforeBehindDraws) }
     }
     host.postInvalidateOnAnimation()
   }
@@ -154,6 +157,7 @@ internal class BehindSource private constructor(
     sharedFades.clear()
     replay.clear()
     lists.clear()
+    behindLists.clear()
     lateHost = null
     windowLayer.discard()
     animations.clear()
@@ -190,6 +194,7 @@ internal class BehindSource private constructor(
     // The host that paints last draws again to record the lists as they drew, since a fling can move any of them in its draw.
     val afterPause = drawGap.isAfterPause(now, DrawGap.frameMs(root.display?.refreshRate))
     lateHost = if (lists.record(dirty, afterPause)) recordOrder.lastOrNull()?.also { it.invalidate() } else null
+    if (behindDecor != null) behindLists.recordBehind()
     if (dirty) drawGap.onDrawn(now)
     ownRedraw.onDraw(lateHost != null, now)
     animations.settle()
@@ -229,9 +234,11 @@ internal class BehindSource private constructor(
     frameRecordings = 0
     replay.beginFrame()
     lists.beginFrame()
+    behindLists.beginFrame()
     behindDecor?.let { recordWindow(it) }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) recordSharedGlass()
     for (host in recordOrder) host.onBackdropFrame()
+    if (behindDecor != null) behindWalks = countBehindWalks()
     sharedPlaces.clear()
     fadePlaces.clear()
     replay.endFrame()
@@ -571,6 +578,16 @@ internal class BehindSource private constructor(
     return 1 + behind.walks.sum(behind.ids.values)
   }
 
+  // About how often the renderer walks the window behind this one to draw the hosts of this frame. A shared pass walks it once for all of its hosts.
+  private fun countBehindWalks(): Int {
+    val once = windowWalks()
+    var total = sharedPasses.size * once
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) for (pass in sharedFades) total += pass.walks
+    for (host in recordOrder) if (host !in sharedPlaces && host !in fadePlaces) ids[host]?.let { total += walks[it] }
+    // A blur in that window adds walks of its own, which the copy does not save.
+    return BackdropWalks.windowDraws(total, once)
+  }
+
   // Needs the plan of the host.
   private fun walksBehind(cut: Int): Int {
     var total = if (cut == 0) windowWalks() else 1
@@ -613,7 +630,15 @@ internal class BehindSource private constructor(
 
   // Draws in root px what is behind every member: the views they share once, then each member's own ones inside its rect.
   private fun drawBehindAll(canvas: RecordingCanvas, members: List<GlassMember>, shared: Int, scale: Int) {
-    behindDecor?.let { drawDecor(canvas, it) }
+    behindDecor?.let { decor ->
+      memberRect.setEmpty()
+      for (member in members) {
+        val right = member.left + BackdropReduction.nodeSize(member.host.width, scale) * scale
+        val bottom = member.top + BackdropReduction.nodeSize(member.host.height, scale) * scale
+        memberRect.union(member.left.toFloat(), member.top.toFloat(), right.toFloat(), bottom.toFloat())
+      }
+      drawDecor(canvas, decor, memberRect)
+    }
     val first = members[0].path
     levelMatrix.reset()
     val top = canvas.save()
@@ -800,7 +825,7 @@ internal class BehindSource private constructor(
       frameRecordings++
     }
     // An opaque host ancestor covers the decor and every level above it, which then only place the canvas.
-    if (cut == 0) behindDecor?.let { if (!windowLayer.draw(canvas, host)) drawDecor(canvas, it) }
+    if (cut == 0) behindDecor?.let { if (!windowLayer.draw(canvas, host)) drawDecor(canvas, it, captureRects[0]) }
     // Forced references past the plan are the farthest ones, so every host ancestor at or above this level draws flat.
     val flatAncestorsFrom = if (plan.forcedKept < forcedCount) forcedLevels[plan.forcedKept] else -1
     for (level in 0 until levels) {
@@ -1017,16 +1042,21 @@ internal class BehindSource private constructor(
       val height = BackdropReduction.nodeSize(host.height, block) * block
       windowLayer.add(host, offset[0], offset[1], width, height)
     }
-    windowLayer.record { drawDecor(it, decor) }
+    windowLayer.record { drawDecor(it, decor, windowLayer.area) }
   }
 
-  private fun drawDecor(canvas: RecordingCanvas, decor: View) {
+  // Draws the window behind for a backdrop that shows [target] of the root.
+  private fun drawDecor(canvas: RecordingCanvas, decor: View, target: RectF) {
     val decorNode = RenderNodeAccess.nodeOf(decor) ?: return
     decor.getLocationOnScreen(decorLocation)
     root.getLocationOnScreen(location)
+    val x = (decorLocation[0] - location[0]).toFloat()
+    val y = (decorLocation[1] - location[1]).toFloat()
+    behindRect.set(target)
+    behindRect.offset(-x, -y)
     val save = canvas.save()
-    canvas.translate((decorLocation[0] - location[0]).toFloat(), (decorLocation[1] - location[1]).toFloat())
-    canvas.drawRenderNode(decorNode)
+    canvas.translate(x, y)
+    canvas.drawRenderNode((if (BackdropWalks.payForCopy(behindWalks)) behindLists.nodeFor(decor, behindRect) else null) ?: decorNode)
     canvas.restoreToCount(save)
   }
 
