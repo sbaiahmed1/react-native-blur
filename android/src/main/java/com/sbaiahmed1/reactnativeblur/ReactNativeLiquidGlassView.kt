@@ -53,10 +53,11 @@ class ReactNativeLiquidGlassView(context: Context) : BackdropHostView(context) {
 
     // The library leaves blur to the caller (widget default is ~0). Map the
     // two iOS materials to a light and a frosty backdrop blur respectively.
-    // Past any position the lens reads, so content at view size is never clamped.
-    private const val UNBOUNDED = 1e6f
     private const val CLEAR_BLUR_RADIUS = 4f
     private const val REGULAR_BLUR_RADIUS = 18f
+
+    // Past any position the lens reads, so content at view size is never clamped.
+    private const val UNBOUNDED = 1e6f
 
     // iOS-style press feedback for isInteractive (the library widget uses the
     // same scale in its touch effect).

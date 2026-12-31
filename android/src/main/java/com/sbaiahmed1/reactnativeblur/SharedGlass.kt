@@ -10,10 +10,7 @@ import android.util.Log
 import android.view.View
 import androidx.annotation.RequiresApi
 
-/**
- * Captures and blurs what is behind many glass hosts at once: one capture that covers them all, and one sheet of scaled px
- * that collects each host's part and is blurred as a whole. Each host then runs its own lens over its part of the sheet.
- */
+/** One capture behind several glass hosts, and one sheet of scaled px that collects each host's part and is blurred once. */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)
 internal class SharedGlass(val scale: Int) {
   private val capture = RenderNode("RNGlassCapture").also {
@@ -27,6 +24,7 @@ internal class SharedGlass(val scale: Int) {
   private val lefts = IntArray(SheetLayout.MAX_HOSTS)
   private val tops = IntArray(SheetLayout.MAX_HOSTS)
   private val bounds = Rect()
+  private var hostArea = 0L
   private var radius = 0f
   private var blur: RenderEffect? = null
   private var blurRadius = -1f
@@ -34,6 +32,7 @@ internal class SharedGlass(val scale: Int) {
   fun clear() {
     layout.clear()
     bounds.setEmpty()
+    hostArea = 0L
   }
 
   /** Adds a host at [left], [top] in root px and returns its index, or -1 when it does not fit this pass. */
@@ -44,12 +43,15 @@ internal class SharedGlass(val scale: Int) {
     val width = maxOf(bounds.right, right) - minOf(bounds.left, left)
     val height = maxOf(bounds.bottom, bottom) - minOf(bounds.top, top)
     if (!isFirst && (hostRadius != radius || width > SheetLayout.MAX_SIZE || height > SheetLayout.MAX_SIZE)) return -1
+    val area = hostArea + (right - left).toLong() * (bottom - top)
+    if (!isFirst && !GlassGroups.isDense(width, height, area)) return -1
     val index = layout.add(host.width, host.height)
     if (index < 0) return -1
     radius = hostRadius
+    hostArea = area
     if (isFirst) bounds.set(left, top, right, bottom) else bounds.union(left, top, right, bottom)
-    sizes[index * 2] = BackdropReduction.nodeSize(host.width, 2) * 2f
-    sizes[index * 2 + 1] = BackdropReduction.nodeSize(host.height, 2) * 2f
+    sizes[index * 2] = host.width.toFloat()
+    sizes[index * 2 + 1] = host.height.toFloat()
     lefts[index] = left
     tops[index] = top
     return index
@@ -124,14 +126,14 @@ internal class GatherShader private constructor(private val shader: RuntimeShade
   companion object {
     private var failed = false
 
-    /** The shader, or null for good once it did not compile, so every host uses its own passes. */
+    /** The shader, or null for good once it did not compile, so glass draws only its tint. */
     fun create(view: View): GatherShader? {
       if (failed) return null
       return try {
         val source = view.resources.openRawResource(R.raw.rnblur_gather).bufferedReader().use { it.readText() }
         GatherShader(RuntimeShader(source))
       } catch (e: Exception) {
-        Log.w("RNBackdrop", "The gather shader did not compile, each glass view captures its own backdrop", e)
+        Log.w("RNBackdrop", "The gather shader did not compile, glass views draw only their tint", e)
         failed = true
         null
       }

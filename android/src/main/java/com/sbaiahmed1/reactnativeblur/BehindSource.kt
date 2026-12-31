@@ -51,6 +51,7 @@ internal class BehindSource private constructor(
   // The same rects grown to the whole blocks a capture covers.
   private val captureRects = ArrayList<RectF>()
   private var openedGroups = 0
+  private var maxTexture = 0
   private val animations = AnimationMatrices()
   private val paintBounds = PaintBounds(animations)
   private val visibleRect = Rect()
@@ -84,6 +85,8 @@ internal class BehindSource private constructor(
   private val cutStep = Matrix()
   private val cutRect = RectF()
   private val replay = FlatReplay(animations) { hostsUnder.containsKey(it) }
+  private val lists = ListReplay()
+  private var lateHost: BackdropHostView? = null
   private val classify: (View) -> BackdropReference = { referenceOf(it) }
   // The leaf of every host id the current plan reaches, for a replay that keeps some of a view's hosts.
   private val leafOfId = HashMap<Int, Int>()
@@ -127,6 +130,8 @@ internal class BehindSource private constructor(
     sharedPasses.forEach { it.discard() }
     sharedPasses.clear()
     replay.clear()
+    lists.clear()
+    lateHost = null
     animations.clear()
     paintBounds.clear()
     hostsUnder.clear()
@@ -149,10 +154,18 @@ internal class BehindSource private constructor(
     }
   }
 
-  // The last call before the views draw and lose their dirty flags.
+  // The last call before the views draw.
   override fun onDraw() {
+    // The host that paints last draws again to record the lists as they drew, since a fling can move any of them in its draw.
+    lateHost = if (lists.record(root.rootView.isDirty)) recordOrder.lastOrNull()?.also { it.invalidate() } else null
     animations.settle()
     animations.sweep()
+  }
+
+  override fun onHostDraw(host: BackdropHostView) {
+    if (host !== lateHost) return
+    lateHost = null
+    lists.recordDrawn(host)
   }
 
   override fun onPreDraw(): Boolean {
@@ -175,6 +188,7 @@ internal class BehindSource private constructor(
     frameVisits = 0
     frameRecordings = 0
     replay.beginFrame()
+    lists.beginFrame()
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) recordSharedGlass()
     for (host in recordOrder) host.onBackdropFrame()
     sharedPlaces.clear()
@@ -284,8 +298,7 @@ internal class BehindSource private constructor(
     return Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && recordOwnPass(node, host, contentScale)
   }
 
-  // The lens reads the blurred px at capture scale and draws view px past its own bounds. The view-size node around it
-  // damages the whole host when the content changes.
+  // The lens draws view px past its own small bounds, so the view-size node around it damages the whole host.
   private inline fun recordLens(node: RenderNode, host: BackdropHostView, scale: Int, draw: (RecordingCanvas) -> Unit) {
     val lens = glassLenses.getOrPut(host) {
       host.renewEffect()
@@ -307,17 +320,39 @@ internal class BehindSource private constructor(
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
   private fun recordOwnPass(node: RenderNode, host: BackdropHostView, scale: Int): Boolean {
     val radius = host.sharedBlurRadius ?: return false
+    if (maxOf(host.width, host.height) + scale > textureLimit(node)) {
+      recordPlain(node, host)
+      return true
+    }
     val shader = gatherShader() ?: return false
     val pass = ownPasses[host]?.takeIf { it.scale == scale } ?: SharedGlass(scale).also { ownPasses.put(host, it)?.discard() }
     pass.clear()
     val index = pass.add(host, 0, 0, radius)
-    if (index < 0) return false
     pass.record(shader) {
       it.concat(rootToHost)
       drawBehind(it, host)
     }
     recordLens(node, host, scale) { pass.draw(it, index) }
     return true
+  }
+
+  // A host too large for a texture gets no effect from the renderer, so it shows what is behind it at view size.
+  private fun recordPlain(node: RenderNode, host: BackdropHostView) {
+    dropOwnPasses(host)
+    glassLenses.remove(host)?.let {
+      it.discardDisplayList()
+      host.renewEffect()
+    }
+    node.setPosition(0, 0, host.width, host.height)
+    record(node, host.width, host.height) {
+      it.concat(rootToHost)
+      drawBehind(it, host)
+    }
+  }
+
+  private fun textureLimit(node: RenderNode): Int {
+    if (maxTexture == 0) record(node, 1, 1) { maxTexture = it.maximumBitmapWidth }
+    return maxTexture
   }
 
   @RequiresApi(Build.VERSION_CODES.TIRAMISU)
@@ -333,7 +368,7 @@ internal class BehindSource private constructor(
   private fun recordSharedGlass() {
     glassMembers.clear()
     glassGroups.clear()
-    for (host in recordOrder) glassMemberOf(host)?.let { glassMembers.add(it) }
+    for (host in recordOrder) if (maxOf(host.width, host.height) < SheetLayout.MAX_SIZE) glassMemberOf(host)?.let { glassMembers.add(it) }
     val shader = if (glassMembers.isEmpty()) null else gatherShader()
     var used = 0
     if (shader != null) {
@@ -361,8 +396,6 @@ internal class BehindSource private constructor(
             ids[member.host]?.let { budget.plan(it, NO_IDS, emptyList()) }
             dropOwnPasses(member.host)
           }
-          // A host too large for a sheet keeps its own passes.
-          if (taken.isEmpty()) break
           pass.record(shader) { drawBehindAll(it, taken, group.shared, scale) }
           used++
           rest = left
@@ -401,7 +434,7 @@ internal class BehindSource private constructor(
       levelMatrix.preTranslate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
       if (level == shared - 1) break
       drawViews(canvas, sharedViews(parent, members, level))
-      val child = ViewMatrices.node(first[level + 1], step)
+      val child = ViewMatrices.node(first[level + 1], step, animations.of(first[level + 1]))
       canvas.concat(child)
       levelMatrix.preConcat(child)
     }
@@ -417,7 +450,7 @@ internal class BehindSource private constructor(
       drawViews(canvas, member.behind[shared - 1])
       for (level in shared until member.behind.size) {
         val parent = member.path[level] as ViewGroup
-        canvas.concat(ViewMatrices.node(parent, step))
+        canvas.concat(ViewMatrices.node(parent, step, animations.of(parent)))
         parent.background?.draw(canvas)
         canvas.translate(-parent.scrollX.toFloat(), -parent.scrollY.toFloat())
         drawViews(canvas, member.behind[level])
@@ -529,7 +562,7 @@ internal class BehindSource private constructor(
   }
 
   // Only a sibling that paints over part of the host can reach its pixels, and skipping the rest keeps hwui's walk linear while hosts do not overlap each other.
-  // A sibling that only touches the last captured block shows once a long list has been searched, as it always has.
+  // Among many siblings, one that only touches the last captured block is kept too.
   private fun overlapsHost(child: View, level: Int): Boolean {
     if (paintBounds.reaches(child, hostRects[level])) return true
     openedGroups += paintBounds.groupsIn(child)
@@ -576,7 +609,7 @@ internal class BehindSource private constructor(
           var full = 0
           for (leaf in start until start + count) if (leafFull[leaf]) full++
           val node = when (BackdropReference.of(full, count)) {
-            BackdropReference.NODE -> RenderNodeAccess.nodeOf(view)
+            BackdropReference.NODE -> lists.nodeFor(view, captureRects[level]) ?: RenderNodeAccess.nodeOf(view)
             BackdropReference.FLAT -> replay.flatProxy(view)
             BackdropReference.REPLAY -> replay.replayProxy(view, host, classify)
           }

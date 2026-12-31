@@ -30,4 +30,9 @@ class GlassGroupsTest {
     assertFalse(GlassGroups.wholeOffset(matrix(scale = 0.5f), out))
     assertFalse(GlassGroups.wholeOffset(matrix(y = 3.5f), out))
   }
+
+  @Test fun rowsShareACaptureAndButtonsInOppositeCornersDoNot() {
+    assertTrue(GlassGroups.isDense(1000, 1200, 8L * 1000 * 120))
+    assertFalse(GlassGroups.isDense(1080, 2200, 2L * 116 * 116))
+  }
 }

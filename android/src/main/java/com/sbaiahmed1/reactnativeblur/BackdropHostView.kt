@@ -265,6 +265,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
   override fun dispatchDraw(canvas: Canvas) {
     // A ViewGroup that paints nothing itself skips draw() and comes here directly, so the check is repeated.
     if (SoftwareSource.isCapturing(this)) return
+    if (canvas.isHardwareAccelerated) source?.onHostDraw(this)
     val save = clipCorners(canvas)
     drawContent(canvas)
     if (save >= 0) canvas.restoreToCount(save)

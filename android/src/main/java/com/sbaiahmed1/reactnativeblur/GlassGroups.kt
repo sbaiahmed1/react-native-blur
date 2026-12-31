@@ -15,6 +15,12 @@ internal object GlassGroups {
   // Views behind one host only, below the views the group shares. Every host of the group walks all of them.
   private const val MAX_OWN_VIEWS = 16
 
+  // How many times larger than its hosts together a shared capture may be.
+  private const val MAX_SPREAD = 4L
+
+  /** Whether hosts of [hostArea] px together may share a capture of [width] by [height] px. */
+  fun isDense(width: Int, height: Int, hostArea: Long): Boolean = width.toLong() * height <= hostArea * MAX_SPREAD
+
   fun split(members: List<GlassMember>, out: ArrayList<GlassGroup>) {
     if (members.isEmpty()) return
     val shared = sharedLength(members.map { it.path })
