@@ -19,12 +19,12 @@ internal class SheetLayout(private val scale: Int, private val padding: Int) {
     cells.fill(0f)
   }
 
-  /** Adds a host of [hostWidth] by [hostHeight] view px and returns its index, or -1 when the sheet is full. */
+  /** Adds a host of [hostWidth] by [hostHeight] view px and returns its index, or -1 when the sheet is full. The first one always fits. */
   fun add(hostWidth: Int, hostHeight: Int): Int {
     val cellWidth = BackdropReduction.nodeSize(hostWidth, scale)
     val cellHeight = BackdropReduction.nodeSize(hostHeight, scale)
     val nextHeight = height + cellHeight + padding * 2
-    if (count == MAX_HOSTS || nextHeight > MAX_SIZE) return -1
+    if (count == MAX_HOSTS || (count > 0 && nextHeight > MAX_SIZE)) return -1
     val offset = count * 4
     cells[offset] = padding.toFloat()
     cells[offset + 1] = (height + padding).toFloat()

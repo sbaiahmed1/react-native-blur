@@ -40,18 +40,19 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
   // Weakest band first, as they are drawn.
   private val stripNodes = ArrayList<StripNode>()
   private var stripScale = 0
+  private var stripWidth = 0
+  private var stripHeight = 0
 
   // Each band is a blur masked to its part of the fade, drawn over the weaker ones.
   private fun createBlurEffect(): RenderEffect {
     val bands = ProgressiveBands.bands(
       blurAmount, direction, startOffset, width.toFloat(), height.toFloat(), backdropScale, density, fadeCurve
     )
-    dropStrips()
     if (!isPlatformBackdrop && bands.size > 1 && ProgressiveStrips.pays(bands[0], backdropScale, width, height)) {
-      createStrips(bands)
-      invalidate()
+      updateStrips(bands)
       return RenderEffect.createOffsetEffect(0f, 0f)
     }
+    dropStrips()
     var stack: RenderEffect? = null
     for (band in bands.asReversed()) {
       val masked = maskedBlur(band)
@@ -66,23 +67,35 @@ internal class EngineProgressiveBlurView(context: Context) : BackdropHostView(co
   }
 
   // The renderer filters only what the clip shows, so a band drawn in its own strips skips the px a stronger one hides.
-  private fun createStrips(bands: List<Band>) {
-    stripScale = backdropScale
-    val nodeWidth = BackdropReduction.nodeSize(width, stripScale)
-    val nodeHeight = BackdropReduction.nodeSize(height, stripScale)
+  private fun updateStrips(bands: List<Band>) {
+    val scale = backdropScale
+    val strips = ArrayList<Strip>()
+    val effects = ArrayList<RenderEffect>()
     for (k in bands.indices.reversed()) {
       val effect = maskedBlur(bands[k])
-      for (strip in ProgressiveStrips.of(bands[k], bands.getOrNull(k - 1)?.mask, stripScale, width, height)) {
-        val stripNode = RenderNode("RNBackdropStrip")
-        stripNode.setPosition(0, 0, nodeWidth, nodeHeight)
-        stripNode.setPivotX(0f)
-        stripNode.setPivotY(0f)
-        stripNode.setScaleX(stripScale.toFloat())
-        stripNode.setScaleY(stripScale.toFloat())
-        stripNode.setRenderEffect(effect)
-        stripNodes.add(StripNode(strip, stripNode))
+      for (strip in ProgressiveStrips.of(bands[k], bands.getOrNull(k - 1)?.mask, scale, width, height)) {
+        strips.add(strip)
+        effects.add(effect)
       }
     }
+    // API 31 asks for a new effect on every frame, so the view only draws again when the strips themselves changed.
+    if (scale != stripScale || width != stripWidth || height != stripHeight || strips != stripNodes.map { it.strip }) {
+      dropStrips()
+      stripScale = scale
+      stripWidth = width
+      stripHeight = height
+      strips.mapTo(stripNodes) { StripNode(it, createStripNode(scale)) }
+      invalidate()
+    }
+    stripNodes.forEachIndexed { index, item -> item.node.setRenderEffect(effects[index]) }
+  }
+
+  private fun createStripNode(scale: Int) = RenderNode("RNBackdropStrip").also {
+    it.setPosition(0, 0, BackdropReduction.nodeSize(width, scale), BackdropReduction.nodeSize(height, scale))
+    it.setPivotX(0f)
+    it.setPivotY(0f)
+    it.setScaleX(scale.toFloat())
+    it.setScaleY(scale.toFloat())
   }
 
   private fun dropStrips() {

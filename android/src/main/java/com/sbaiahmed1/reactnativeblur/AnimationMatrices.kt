@@ -5,10 +5,7 @@ import android.os.Build
 import android.view.View
 import androidx.annotation.RequiresApi
 
-/**
- * The matrices legacy animations left on views, read once a frame. View.getAnimationMatrix creates a native matrix on every
- * call, which a frame that asks for hundreds of views pays for again in garbage collection.
- */
+/** The matrices legacy animations left on views, read once a frame because each read creates a native matrix. */
 @RequiresApi(Build.VERSION_CODES.Q)
 internal class AnimationMatrices {
   private class Entry {

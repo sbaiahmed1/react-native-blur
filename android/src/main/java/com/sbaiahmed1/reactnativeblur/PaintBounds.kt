@@ -6,7 +6,6 @@ import android.os.Build
 import android.view.View
 import android.view.ViewGroup
 import androidx.annotation.RequiresApi
-import com.facebook.react.uimanager.ReactOverflowView
 import com.facebook.react.views.view.ReactViewGroup
 
 /** Where views can paint, in their parent's content space, worked out once a frame and shared by every host. */
@@ -112,12 +111,7 @@ internal class PaintBounds(private val animations: AnimationMatrices) {
     else ViewMatrices.node(view, step, animation).mapRect(rect)
   }
 
-  private fun clipsChildren(group: ViewGroup): Boolean {
-    if (group.clipChildren || group.clipToOutline || group.clipBounds != null) return true
-    // React Native views keep clipChildren off and clip overflow: hidden and scroll in their own dispatchDraw.
-    val overflow = (group as? ReactOverflowView)?.overflow
-    return overflow == "hidden" || overflow == "scroll"
-  }
+  private fun clipsChildren(group: ViewGroup): Boolean = group.clipChildren || clipsItself(group)
 
   private companion object {
     // View groups opened per frame to look for overflow before the rest are kept without looking further.

@@ -4,7 +4,7 @@ uniform shader content;
 uniform float4 cells[16];
 // Each host's top left corner in the capture.
 uniform float2 origins[16];
-// Each host's size in capture pixels, rounded up to whole 2x2 blocks. Past it the host's edge repeats.
+// Each host's size in capture pixels.
 uniform float2 sizes[16];
 uniform float padding;
 uniform float scale;
@@ -21,10 +21,18 @@ half4 main(float2 coord) {
             break;
         }
     }
-    // The middle of a sheet pixel is a corner between capture pixels, so each sample averages 2x2 of them.
-    float2 middle = origin + (clamp(coord, cell.xy + 0.5, cell.zw - 0.5) - cell.xy) * scale;
-    if (scale == 2.0) return content.eval(middle);
-    float2 low = min(middle - 1.0, origin + size - 1.0);
-    float2 high = min(middle + 1.0, origin + size - 1.0);
-    return (content.eval(low) + content.eval(float2(high.x, low.y)) + content.eval(float2(low.x, high.y)) + content.eval(high)) * 0.25;
+    // The middle of a sheet pixel is a corner between capture pixels, where one sample averages 2x2 of them.
+    float2 middle = (coord - cell.xy) * scale;
+    float reach = scale * 0.5 - 1.0;
+    float2 low = max(middle - reach, 1.0);
+    float2 high = max(middle + reach, 1.0);
+    // Past the far edges the host's last pixel repeats, as a half-size copy stretched to the host shows it.
+    float2 odd = mod(size, 2.0);
+    float2 past = step(size - 0.5, middle);
+    low = origin + mix(low, size - 1.0 - odd, past);
+    high = origin + mix(high, size - 1.0 + odd, past);
+    half2 part = half2(mix(float2(0.5), 0.5 + odd * 0.25, past));
+    half4 top = mix(content.eval(low), content.eval(float2(high.x, low.y)), part.x);
+    half4 bottom = mix(content.eval(float2(low.x, high.y)), content.eval(high), part.x);
+    return mix(top, bottom, part.y);
 }

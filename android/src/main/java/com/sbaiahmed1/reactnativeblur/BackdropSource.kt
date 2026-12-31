@@ -18,6 +18,9 @@ internal interface BackdropSource {
   @RequiresApi(Build.VERSION_CODES.Q)
   fun recordInto(node: RenderNode, host: BackdropHostView): Boolean
 
+  /** Called when [host] draws, after the views it covers. */
+  fun onHostDraw(host: BackdropHostView) = Unit
+
   /** Puts [effect] on [host]'s [node]. False when it could not. */
   @RequiresApi(Build.VERSION_CODES.S)
   fun applyEffect(node: RenderNode, effect: RenderEffect, host: BackdropHostView): Boolean {

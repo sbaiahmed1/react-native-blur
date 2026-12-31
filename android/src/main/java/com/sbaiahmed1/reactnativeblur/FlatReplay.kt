@@ -14,6 +14,15 @@ import com.facebook.react.uimanager.ReactOverflowView
 /** Whether [view]'s parent draws it this frame. */
 internal fun isDrawnByParent(view: View): Boolean = view.visibility == View.VISIBLE || view.animation != null
 
+/** Whether [view] is a React Native view that clips its children in its own dispatchDraw, for overflow hidden or scroll. */
+internal fun clipsOverflow(view: View): Boolean {
+  val overflow = (view as? ReactOverflowView)?.overflow
+  return overflow == "hidden" || overflow == "scroll"
+}
+
+/** Whether [group] clips its own children, whatever clipChildren says. */
+internal fun clipsItself(group: ViewGroup): Boolean = group.clipToOutline || group.clipBounds != null || clipsOverflow(group)
+
 /**
  * Proxy nodes for the views a backdrop references, with some or all of the hosts in them drawn flat: their look with no
  * backdrop. Views are drawn by value from their background, their node's properties and their children's nodes, never
@@ -198,12 +207,6 @@ internal class FlatReplay(private val animations: AnimationMatrices, private val
     }
     node.setClipRect(view.clipBounds)
     return animation
-  }
-
-  // React Native views clip overflow hidden and scroll in their own dispatchDraw.
-  private fun clipsOverflow(view: View): Boolean {
-    val overflow = (view as? ReactOverflowView)?.overflow
-    return overflow == "hidden" || overflow == "scroll"
   }
 
   private fun logOmit() {

@@ -31,4 +31,10 @@ class SheetLayoutTest {
     assertEquals(0, layout.count)
     assertEquals(0f, layout.cells[3], 0f)
   }
+
+  @Test fun aHostTallerThanASheetGetsOneOfItsOwn() {
+    val layout = SheetLayout(2, 18)
+    org.junit.Assert.assertEquals(0, layout.add(400, 10000))
+    org.junit.Assert.assertEquals(-1, layout.add(400, 100))
+  }
 }
