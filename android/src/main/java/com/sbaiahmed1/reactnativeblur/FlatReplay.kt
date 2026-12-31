@@ -21,7 +21,8 @@ internal fun clipsOverflow(view: View): Boolean {
 }
 
 /** Whether [group] clips its own children, whatever clipChildren says. */
-internal fun clipsItself(group: ViewGroup): Boolean = group.clipToOutline || group.clipBounds != null || clipsOverflow(group)
+internal fun clipsItself(group: ViewGroup): Boolean =
+  group.clipToOutline || group is BackdropHostView || group.clipBounds != null || clipsOverflow(group)
 
 /**
  * Proxy nodes for the views a backdrop references, with some or all of the hosts in them drawn flat: their look with no

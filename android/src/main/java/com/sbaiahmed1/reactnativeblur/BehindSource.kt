@@ -87,6 +87,7 @@ internal class BehindSource private constructor(
   private val replay = FlatReplay(animations) { hostsUnder.containsKey(it) }
   private val lists = ListReplay()
   private var lateHost: BackdropHostView? = null
+  private val windowLayer = WindowLayer()
   private val classify: (View) -> BackdropReference = { referenceOf(it) }
   // The leaf of every host id the current plan reaches, for a replay that keeps some of a view's hosts.
   private val leafOfId = HashMap<Int, Int>()
@@ -132,6 +133,7 @@ internal class BehindSource private constructor(
     replay.clear()
     lists.clear()
     lateHost = null
+    windowLayer.discard()
     animations.clear()
     paintBounds.clear()
     hostsUnder.clear()
@@ -189,6 +191,7 @@ internal class BehindSource private constructor(
     frameRecordings = 0
     replay.beginFrame()
     lists.beginFrame()
+    behindDecor?.let { recordWindow(it) }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) recordSharedGlass()
     for (host in recordOrder) host.onBackdropFrame()
     sharedPlaces.clear()
@@ -287,10 +290,13 @@ internal class BehindSource private constructor(
     val contentScale = host.contentScale
     val place = sharedPlaces[host]
     if (place != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+      host.setTurned(false)
       recordLens(node, host, contentScale) { place.pass.draw(it, place.index) }
       return true
     }
     if (!buildPath(host) || !hostToRoot.invert(rootToHost)) return false
+    hostToRoot.getValues(offsetValues)
+    host.setTurned(TurnedFace.turns(offsetValues))
     if (host.nodeAtCaptureScale) {
       recordScaled(node, host, host.downsample)
       return true
@@ -584,7 +590,7 @@ internal class BehindSource private constructor(
       frameRecordings++
     }
     // An opaque host ancestor covers the decor and every level above it, which then only place the canvas.
-    if (cut == 0) behindDecor?.let { drawDecor(canvas, it) }
+    if (cut == 0) behindDecor?.let { if (!windowLayer.draw(canvas, host)) drawDecor(canvas, it) }
     // Forced references past the plan are the farthest ones, so every host ancestor at or above this level draws flat.
     val flatAncestorsFrom = if (plan.forcedKept < forcedCount) forcedLevels[plan.forcedKept] else -1
     for (level in 0 until levels) {
@@ -785,6 +791,20 @@ internal class BehindSource private constructor(
     val positions = dispatchPositionsOf(group)
     val order = BehindOrder.paintOrder(List(group.childCount) { BehindOrder.Child(positions[it], group.getChildAt(it).z, isDrawnByParent(group.getChildAt(it))) })
     for (k in order.indices.reversed()) collectLeaves(group.getChildAt(order[k]), out)
+  }
+
+  // Only a capture at full size and a whole px offset reads the same px from a layer as from the window itself.
+  private fun recordWindow(decor: View) {
+    windowLayer.beginFrame()
+    if (recordOrder.size > 1) for (host in recordOrder) {
+      if (!host.nodeAtCaptureScale || BackdropReduction.recordScale(host.downsample) != 1) continue
+      if (!buildPath(host) || !GlassGroups.wholeOffset(hostToRoot, offsetValues, offset)) continue
+      val block = host.downsample
+      val width = BackdropReduction.nodeSize(host.width, block) * block
+      val height = BackdropReduction.nodeSize(host.height, block) * block
+      windowLayer.add(host, offset[0], offset[1], width, height)
+    }
+    windowLayer.record { drawDecor(it, decor) }
   }
 
   private fun drawDecor(canvas: RecordingCanvas, decor: View) {

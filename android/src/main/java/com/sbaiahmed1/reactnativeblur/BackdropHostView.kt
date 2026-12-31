@@ -70,6 +70,8 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     private set
   protected var baseRadiusPx = 0f
     private set
+  private var turnedFace: TurnedFace? = null
+  private var turned = false
   private val cornerPath = Path()
   private var cornerPathWidth = -1
   private var cornerPathHeight = -1
@@ -159,6 +161,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     if (engineEnabled) node?.discardDisplayList()
     // A host attached again may land on another source, which must not inherit this node's effect.
     node = null
+    setTurned(false)
     effectDirty = true
   }
 
@@ -172,8 +175,26 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     nodeDrawn = false
     node?.discardDisplayList()
     node = null
+    setTurned(false)
     pickSource()
     markEffectDirty()
+  }
+
+  /** Called before the draw with whether the matrix of this host turns it on screen. */
+  internal fun setTurned(turns: Boolean) {
+    turned = turns
+    updateCornerClip()
+  }
+
+  private fun updateCornerClip() {
+    val apart = turned && cornerRadii.isUniform && cornerRadii.topLeft > 0f && background == null && foreground == null
+    if (apart != clipToOutline) return
+    clipToOutline = !apart
+    if (!apart && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      turnedFace?.discard()
+      turnedFace = null
+    }
+    invalidate()
   }
 
   /** The effect is rebuilt at the next frame, for a prop or a size change. */
@@ -266,23 +287,44 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     // A ViewGroup that paints nothing itself skips draw() and comes here directly, so the check is repeated.
     if (SoftwareSource.isCapturing(this)) return
     if (canvas.isHardwareAccelerated) source?.onHostDraw(this)
+    if (drawTurned(canvas)) return
     val save = clipCorners(canvas)
     drawContent(canvas)
+    super.dispatchDraw(canvas)
     if (save >= 0) canvas.restoreToCount(save)
+  }
+
+  private fun drawTurned(canvas: Canvas): Boolean {
+    if (clipToOutline || !canvas.isHardwareAccelerated || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+    val face = turnedFace ?: TurnedFace().also { turnedFace = it }
+    // A backdrop at capture scale covers whole blocks, and its px past the right and bottom edges fill the px those edges cut.
+    val block = if (nodeAtCaptureScale) downsample else 1
+    val right = BackdropReduction.nodeSize(width, block) * block
+    val bottom = BackdropReduction.nodeSize(height, block) * block
+    face.draw(canvas, width, height, right, bottom, cornerRadii.topLeft) { drawContent(it) }
+    // Skia needs no mask for a child that lies inside the corners.
+    val save = clipCorners(canvas)
+    super.dispatchDraw(canvas)
+    if (save >= 0) canvas.restoreToCount(save)
+    return true
   }
 
   // A path outline clips only from API 33, and no outline clips a software canvas, so those cases clip on the canvas.
   private fun clipCorners(canvas: Canvas): Int {
-    if (cornerRadii.isUniform && canvas.isHardwareAccelerated) return -1
+    if (clipToOutline && cornerRadii.isUniform && canvas.isHardwareAccelerated) return -1
+    updateCornerPath()
+    val save = canvas.save()
+    canvas.clipPath(cornerPath)
+    return save
+  }
+
+  private fun updateCornerPath() {
     if (cornerPathWidth != width || cornerPathHeight != height) {
       cornerPath.rewind()
       addCornerPath(cornerPath, width, height)
       cornerPathWidth = width
       cornerPathHeight = height
     }
-    val save = canvas.save()
-    canvas.clipPath(cornerPath)
-    return save
   }
 
   private fun addCornerPath(path: Path, w: Int, h: Int) {
@@ -308,7 +350,6 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
     } else {
       drawWithoutBackdrop(canvas)
     }
-    super.dispatchDraw(canvas)
   }
 
   /** The color to draw where Android does not blur this view itself, or null to keep the library's own blur there. */
@@ -378,7 +419,7 @@ abstract class BackdropHostView(context: Context) : FrameLayout(context), Pointe
         }
       }
     }
-    clipToOutline = true
+    updateCornerClip()
     invalidateOutline()
     markEffectDirty()
   }
