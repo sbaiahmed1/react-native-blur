@@ -579,7 +579,7 @@ internal class BehindSource private constructor(
     return 1 + behind.walks.sum(behind.ids.values)
   }
 
-  // How often the hosts of this frame draw the window behind this one. Hosts that share a pass count once, since a copy costs more than it saves them.
+  // How often the hosts of this frame draw the window behind this one. Glass that shares a pass counts once, since a copy costs more than it saves there.
   private fun countBehindWalks(): Int {
     val once = windowWalks()
     var total = sharedPasses.size * once

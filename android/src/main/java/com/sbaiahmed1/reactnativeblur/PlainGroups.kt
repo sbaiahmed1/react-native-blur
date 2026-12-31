@@ -66,7 +66,7 @@ internal object PlainGroups {
     val behavior = behaviorOf.call(child.layoutParams) ?: return behaviorOf.failed
     val reader = scrimOpacity.getOrPut(behavior.javaClass) {
       MethodReader(warn("CoordinatorLayout.Behavior.getScrimOpacity")) {
-        behavior.javaClass.methods.first { m -> m.name == "getScrimOpacity" && m.parameterTypes.size == 2 && m.parameterTypes[1].isAssignableFrom(View::class.java) }
+        it.javaClass.methods.first { m -> m.name == "getScrimOpacity" && m.parameterTypes.size == 2 && m.parameterTypes[1].isAssignableFrom(View::class.java) }
       }
     }
     return reader.call(behavior, group, child) != 0f
