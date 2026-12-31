@@ -98,6 +98,15 @@ class ScrollWatchTest {
     assertEquals(Bars.UNKNOWN, watch.bars(300, fades = true))
   }
 
+  @Test fun barsWithALongFadeDelayAreNotGoneBeforeIt() {
+    frame(clean = true)
+    frame(clean = true, after = ScrollWatch.BARS_MS)
+    frame(clean = true, after = 19_999 - ScrollWatch.BARS_MS)
+    assertEquals(Bars.UNKNOWN, watch.bars(5_000, fades = true))
+    frame(clean = true, after = 1)
+    assertEquals(Bars.HIDDEN, watch.bars(5_000, fades = true))
+  }
+
   @Test fun barsThatNeverFadeStayAfterAListRests() {
     frame(clean = true)
     frame(clean = true, after = ScrollWatch.BARS_MS)

@@ -39,7 +39,7 @@ internal class SheetLayout(private val scale: Int, private val padding: Int) {
     /** The array length in the sheet shader. */
     const val MAX_HOSTS = 16
 
-    /** The largest texture every OpenGL ES 3 device draws. */
+    /** The largest side of a shared texture. */
     const val MAX_SIZE = 4096
   }
 }

@@ -1,5 +1,6 @@
 package com.sbaiahmed1.reactnativeblur
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -8,6 +9,11 @@ class DrawGapTest {
   private val gap = DrawGap()
 
   @Test fun theFirstDrawIsNotAfterAPause() = assertFalse(gap.isAfterPause(5000, 16f))
+
+  @Test fun aDisplayWithoutARateCountsAsSixtyFrames() {
+    for (rate in listOf(null, 0f, Float.NaN)) assertEquals(1000f / 60f, DrawGap.frameMs(rate), 0f)
+    assertEquals(1000f / 90f, DrawGap.frameMs(90f), 0f)
+  }
 
   @Test fun theFramesOfAnAnimationFollowEachOther() {
     gap.onDrawn(1000)

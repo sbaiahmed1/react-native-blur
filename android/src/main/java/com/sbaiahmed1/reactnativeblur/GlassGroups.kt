@@ -32,6 +32,29 @@ internal object GlassGroups {
     for (part in members.groupBy { it.path[shared] }.values) split(part, out)
   }
 
+  /** Whether [member] can share a capture with [others], whose last node px may reach over the edge of a neighbour that shows something else. */
+  fun canJoin(member: GlassMember, others: List<GlassMember>, shared: Int, scale: Int): Boolean =
+    others.none { reachesInto(member, it, scale) && (showsOwn(member, shared) || showsOwn(it, shared)) }
+
+  private fun reachesInto(a: GlassMember, b: GlassMember, scale: Int): Boolean =
+    overlaps(a.left, a.host.width, b.left, b.host.width, scale) && overlaps(a.top, a.host.height, b.top, b.host.height, scale)
+
+  /** Whether two hosts overlap along one axis when each is captured in whole px of [scale] view px. */
+  fun overlaps(start: Int, size: Int, otherStart: Int, otherSize: Int, scale: Int): Boolean =
+    start < otherStart + BackdropReduction.nodeSize(otherSize, scale) * scale && otherStart < start + BackdropReduction.nodeSize(size, scale) * scale
+
+  // Whether anything is behind the host that the group does not draw for all of its members.
+  private fun showsOwn(member: GlassMember, shared: Int): Boolean =
+    showsOwn(member.behind, shared) { member.path[it].background != null }
+
+  /** The same for the views [behind] per level, where [hasBackground] tells whether the parent at a level has one. */
+  inline fun showsOwn(behind: List<List<Any>>, shared: Int, hasBackground: (Int) -> Boolean): Boolean {
+    for (level in shared - 1 until behind.size) {
+      if (behind[level].isNotEmpty() || (level >= shared && hasBackground(level))) return true
+    }
+    return false
+  }
+
   /** How many entries from the start every path has in common, leaving each path at least its own last entry. */
   fun sharedLength(paths: List<List<Any>>): Int {
     val first = paths[0]
@@ -77,7 +100,8 @@ internal object GlassGroups {
     if (values[6] != 0f || values[7] != 0f || values[8] != 1f) return false
     val x = Math.round(values[2])
     val y = Math.round(values[5])
-    if (Math.abs(values[2] - x) > OFFSET_SLOP || Math.abs(values[5] - y) > OFFSET_SLOP) return false
+    // Written so that NaN is not an offset either.
+    if (!(Math.abs(values[2] - x) <= OFFSET_SLOP && Math.abs(values[5] - y) <= OFFSET_SLOP)) return false
     out[0] = x
     out[1] = y
     return true

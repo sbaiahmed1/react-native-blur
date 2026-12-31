@@ -29,6 +29,22 @@ class GlassGroupsTest {
   @Test fun aScaleOrAPartOfAPxIsNotAWholeOffset() {
     assertFalse(GlassGroups.wholeOffset(matrix(scale = 0.5f), out))
     assertFalse(GlassGroups.wholeOffset(matrix(y = 3.5f), out))
+    assertFalse(GlassGroups.wholeOffset(matrix(x = Float.NaN), out))
+  }
+
+  @Test fun aHostOfAnOddSizeReachesOverTheEdgeOfTheNextOne() {
+    assertTrue(GlassGroups.overlaps(0, 101, 101, 101, 4))
+    assertTrue(GlassGroups.overlaps(101, 101, 0, 101, 4))
+    assertFalse(GlassGroups.overlaps(0, 101, 104, 101, 4))
+    assertFalse(GlassGroups.overlaps(0, 100, 100, 100, 4))
+  }
+
+  @Test fun aHostShowsItsOwnViewsAndTheBackgroundsBelowTheSharedParent() {
+    val none = emptyList<Any>()
+    assertFalse(GlassGroups.showsOwn(listOf(listOf(Any()), none, none), 2) { it < 2 })
+    assertTrue(GlassGroups.showsOwn(listOf(none, listOf(Any()), none), 2) { false })
+    assertTrue(GlassGroups.showsOwn(listOf(none, none, listOf(Any())), 2) { false })
+    assertTrue(GlassGroups.showsOwn(listOf(none, none, none), 2) { it == 2 })
   }
 
   @Test fun rowsShareACaptureAndButtonsInOppositeCornersDoNot() {

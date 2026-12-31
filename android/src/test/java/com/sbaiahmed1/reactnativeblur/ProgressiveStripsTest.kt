@@ -32,10 +32,11 @@ class ProgressiveStripsTest {
         for (k in bands.indices) {
           val stronger = bands.getOrNull(k - 1)?.mask
           val strips = ProgressiveStrips.of(bands[k], stronger, 2, width, height)
-          for (step in 0 until 200) {
-            val x = (step + 0.5f) * width / 200f
-            val y = (step + 0.5f) * height / 200f
-            val shows = alpha(bands[k].mask, x, y) > 0.001f && (stronger == null || alpha(stronger, x, y) < 0.999f)
+          val vertical = bands[k].mask.x0 == bands[k].mask.x1
+          for (px in 0 until if (vertical) height else width) for (across in listOf(0.5f, (if (vertical) width else height) - 0.5f)) {
+            val x = if (vertical) across else px + 0.5f
+            val y = if (vertical) px + 0.5f else across
+            val shows = alpha(bands[k].mask, x, y) > 0f && (stronger == null || alpha(stronger, x, y) < 0.9999f)
             val inside = strips.any { x >= it.left && x < it.right && y >= it.top && y < it.bottom }
             assertTrue("$direction $offset $amount band $k at $x,$y", !shows || inside)
           }
