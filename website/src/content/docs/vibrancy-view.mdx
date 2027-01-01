@@ -8,7 +8,9 @@ film: vibrancy
 ---
 
 import CompatTable from '../../components/CompatTable.astro';
+import EnumTable from '../../components/EnumTable.astro';
 import PropsTable from '../../components/PropsTable.astro';
+import { vibrancyEffectStyleValues } from '../props-data/enums';
 import { vibrancyViewProps } from '../props-data/vibrancy-view';
 
 `VibrancyView` draws its children with iOS's `UIVibrancyEffect`, so text and symbols pick up the colors of the blur behind them, as in Control Center and notifications.
@@ -32,6 +34,24 @@ export function VibrantCard() {
 }
 ```
 
+## Effect styles (iOS only)
+
+`effectStyle` picks how strongly the content stands out, with the values of Apple's [`UIVibrancyEffectStyle`](https://developer.apple.com/documentation/uikit/uivibrancyeffectstyle). It only works on iOS: Android and the web accept the prop and ignore it.
+
+```tsx
+<VibrancyView blurType="systemMaterial" blurAmount={100} effectStyle="secondaryLabel">
+  <Text>Secondary text</Text>
+</VibrancyView>
+```
+
+<EnumTable rows={vibrancyEffectStyleValues} />
+
+`effectStyle` needs a `blurType` that is a system material: any `system*` type, or `extraDark`. UIKit ignores it with `light`, `dark`, `xlight`, `regular` and `prominent`, and `xlight` is the default, so set `blurType` too.
+
+One style applies to everything inside the view. Every style but `label` ignores the color of the content and uses only its opacity. Some styles can look the same: on iOS 27.3 with `systemMaterial`, `tertiaryLabel` matches `separator`, and `quaternaryLabel` matches `secondaryFill`.
+
+With `none`, the default, the content gets the default vibrancy of the blur type. For the system materials that is `secondaryLabel`.
+
 ## Props
 
 <PropsTable rows={vibrancyViewProps} />
@@ -45,6 +65,12 @@ export function VibrantCard() {
       ios: 'Draws UIVibrancyEffect over a UIVisualEffectView on iOS 15.1 and later.',
       android: 'Draws a BlurView of the same type, without vibrancy.',
       web: 'Draws a BlurView of the same type, without vibrancy.',
+    },
+    {
+      feature: 'effectStyle',
+      ios: 'Draws the content with that UIVibrancyEffectStyle, over a system material.',
+      android: 'Ignored.',
+      web: 'Ignored.',
     },
   ]}
 />

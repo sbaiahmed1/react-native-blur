@@ -16,6 +16,10 @@ import UIKit
     view.blurAmount = blurAmount
   }
 
+  @objc public static func updateVibrancyView(_ view: VibrancyEffectView, withEffectStyle effectStyle: String) {
+    view.effectStyle = effectStyle
+  }
+
   @objc public static func getContentView(_ view: VibrancyEffectView) -> UIView {
     return view.contentView
   }

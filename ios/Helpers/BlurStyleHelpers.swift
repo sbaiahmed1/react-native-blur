@@ -71,6 +71,33 @@ func interfaceStyleForBlurType(_ styleString: String) -> UIUserInterfaceStyle? {
   }
 }
 
+// MARK: - Vibrancy Style Mapping
+
+/// Maps string vibrancy style names to UIVibrancyEffectStyle values.
+/// Returns nil for "none", which keeps the default vibrancy of the blur effect.
+func vibrancyStyleFromString(_ styleString: String) -> UIVibrancyEffectStyle? {
+  switch styleString {
+  case "label":
+    return .label
+  case "secondaryLabel":
+    return .secondaryLabel
+  case "tertiaryLabel":
+    return .tertiaryLabel
+  case "quaternaryLabel":
+    return .quaternaryLabel
+  case "fill":
+    return .fill
+  case "secondaryFill":
+    return .secondaryFill
+  case "tertiaryFill":
+    return .tertiaryFill
+  case "separator":
+    return .separator
+  default:
+    return nil
+  }
+}
+
 // MARK: - Blur Amount Mapping
 
 /// Maps blur amount (0-100) to proper blur intensity using UIViewPropertyAnimator approach

@@ -13,6 +13,9 @@ import { LiquidGlassView } from '../LiquidGlassView';
 import { getFallbackOverlayColor } from '../colorUtils';
 import { LiquidGlassContainer } from '../LiquidGlassContainer';
 import { VibrancyView } from '../VibrancyView';
+import ReactNativeVibrancyView, {
+  type VibrancyEffectStyle,
+} from '../ReactNativeVibrancyViewNativeComponent';
 import { BlurSwitch } from '../BlurSwitch';
 import { materialFor } from '../materials';
 
@@ -599,6 +602,54 @@ describe('one native host', () => {
         ).toMatchObject({ overflow: 'visible' });
         act(() => tree.unmount());
       }));
+  });
+});
+
+describe('VibrancyView effectStyle', () => {
+  const EFFECT_STYLES: VibrancyEffectStyle[] = [
+    'label',
+    'secondaryLabel',
+    'tertiaryLabel',
+    'quaternaryLabel',
+    'fill',
+    'secondaryFill',
+    'tertiaryFill',
+    'separator',
+  ];
+
+  it('reaches the native view on iOS, and goes back to none when removed', () => {
+    const replaced = jest.replaceProperty(Platform, 'OS', 'ios');
+    try {
+      const tree = render(<VibrancyView />);
+      const nativeStyle = () =>
+        tree.root.findByType(ReactNativeVibrancyView).props.effectStyle;
+      expect(nativeStyle()).toBe('none');
+      for (const effectStyle of EFFECT_STYLES) {
+        act(() => tree.update(<VibrancyView effectStyle={effectStyle} />));
+        expect(nativeStyle()).toBe(effectStyle);
+      }
+      act(() => tree.update(<VibrancyView />));
+      expect(nativeStyle()).toBe('none');
+      act(() => tree.unmount());
+    } finally {
+      replaced.restore();
+    }
+  });
+
+  it('is not passed on to the BlurView on Android', () => {
+    const replaced = jest.replaceProperty(Platform, 'OS', 'android');
+    try {
+      const tree = render(<VibrancyView effectStyle="fill" />);
+      expect(tree.root.findAllByType(ReactNativeVibrancyView)).toHaveLength(0);
+      for (const type of [BlurView, ReactNativeBlurView]) {
+        expect(tree.root.findByType(type as never).props).not.toHaveProperty(
+          'effectStyle'
+        );
+      }
+      act(() => tree.unmount());
+    } finally {
+      replaced.restore();
+    }
   });
 });
 

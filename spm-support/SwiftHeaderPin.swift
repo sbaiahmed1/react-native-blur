@@ -26,21 +26,26 @@ private let _helperTypes: [NSObject.Type] = [
 
 @MainActor private func _pinContainer(_ frame: CGRect, _ view: LiquidGlassContainer) {
   let spacing: Double = 1
-  let created: LiquidGlassContainer = ReactNativeLiquidGlassContainerHelper.createLiquidGlassContainerWithFrame(frame)
+  let created: LiquidGlassContainer =
+    ReactNativeLiquidGlassContainerHelper.createLiquidGlassContainerWithFrame(frame)
   _ = created
   ReactNativeLiquidGlassContainerHelper.updateLiquidGlassContainer(view, withSpacing: spacing)
 }
 
-@MainActor private func _pinGlass(_ frame: CGRect, _ view: LiquidGlassContainerView, _ color: UIColor) {
+@MainActor private func _pinGlass(
+  _ frame: CGRect, _ view: LiquidGlassContainerView, _ color: UIColor
+) {
   let value: Double = 1
-  let created: LiquidGlassContainerView = ReactNativeLiquidGlassViewHelper.createLiquidGlassViewWithFrame(frame)
+  let created: LiquidGlassContainerView =
+    ReactNativeLiquidGlassViewHelper.createLiquidGlassViewWithFrame(frame)
   _ = created
   ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(view, withGlassTintColor: color)
   ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(view, withGlassOpacity: value)
   ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(view, withGlassType: "clear")
   ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(view, withIsInteractive: true)
   ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(view, withIgnoringSafeArea: false)
-  ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(view, withReducedTransparencyFallbackColor: color)
+  ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(
+    view, withReducedTransparencyFallbackColor: color)
   _ = ReactNativeLiquidGlassViewHelper.isLiquidGlassAvailable()
   view.beginBatchUpdate()
   view.endBatchUpdate()
@@ -50,16 +55,21 @@ private let _helperTypes: [NSObject.Type] = [
   _ = contentView
 }
 
-@MainActor private func _pinProgressive(_ frame: CGRect, _ view: ProgressiveBlurView, _ color: UIColor) {
+@MainActor private func _pinProgressive(
+  _ frame: CGRect, _ view: ProgressiveBlurView, _ color: UIColor
+) {
   let value: Double = 1
-  let created: ProgressiveBlurView = ReactNativeProgressiveBlurViewHelper.createProgressiveBlurViewWithFrame(frame)
+  let created: ProgressiveBlurView =
+    ReactNativeProgressiveBlurViewHelper.createProgressiveBlurViewWithFrame(frame)
   _ = created
   ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withBlurAmount: value)
-  ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withDirection: "blurredTopClearBottom")
+  ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(
+    view, withDirection: "blurredTopClearBottom")
   ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withStartOffset: value)
   ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withFadeCurve: "easeIn")
   ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withBlurType: "regular")
-  ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withReducedTransparencyFallbackColor: color)
+  ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(
+    view, withReducedTransparencyFallbackColor: color)
   let tint: UIColor? = color
   ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(view, withMaterialTint: tint)
 }
@@ -70,6 +80,7 @@ private let _helperTypes: [NSObject.Type] = [
   _ = created
   ReactNativeVibrancyViewHelper.updateVibrancyView(view, withBlurType: "regular")
   ReactNativeVibrancyViewHelper.updateVibrancyView(view, withBlurAmount: amount)
+  ReactNativeVibrancyViewHelper.updateVibrancyView(view, withEffectStyle: "label")
   let contentView: UIView = ReactNativeVibrancyViewHelper.getContentView(view)
   return contentView
 }
@@ -98,7 +109,8 @@ private let _swiftHeaderSelectors: [Selector] = [
   #selector(ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(_:withGlassType:)),
   #selector(ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(_:withIsInteractive:)),
   #selector(ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(_:withIgnoringSafeArea:)),
-  #selector(ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(_:withReducedTransparencyFallbackColor:)),
+  #selector(
+    ReactNativeLiquidGlassViewHelper.updateLiquidGlassView(_:withReducedTransparencyFallbackColor:)),
   #selector(ReactNativeLiquidGlassViewHelper.isLiquidGlassAvailable),
   #selector(ReactNativeProgressiveBlurViewHelper.createProgressiveBlurViewWithFrame(_:)),
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withBlurAmount:)),
@@ -106,10 +118,13 @@ private let _swiftHeaderSelectors: [Selector] = [
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withStartOffset:)),
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withFadeCurve:)),
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withBlurType:)),
-  #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withReducedTransparencyFallbackColor:)),
+  #selector(
+    ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(
+      _:withReducedTransparencyFallbackColor:)),
   #selector(ReactNativeProgressiveBlurViewHelper.updateProgressiveBlurView(_:withMaterialTint:)),
   #selector(ReactNativeVibrancyViewHelper.createVibrancyViewWithFrame(_:)),
   #selector(ReactNativeVibrancyViewHelper.updateVibrancyView(_:withBlurType:)),
   #selector(ReactNativeVibrancyViewHelper.updateVibrancyView(_:withBlurAmount:)),
+  #selector(ReactNativeVibrancyViewHelper.updateVibrancyView(_:withEffectStyle:)),
   #selector(ReactNativeVibrancyViewHelper.getContentView(_:)),
 ]

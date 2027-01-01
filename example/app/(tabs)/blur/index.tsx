@@ -18,6 +18,11 @@ export default function BlurShowcase() {
         onPress={() => router.push('/blur/playground')}
       />
       <VibrancySection />
+      <PlaygroundLink
+        label="Open the vibrancy playground"
+        text="Every effect style, blur type and amount"
+        onPress={() => router.push('/blur/vibrancy')}
+      />
       <RevealSection />
       <ModalSection />
     </Screen>

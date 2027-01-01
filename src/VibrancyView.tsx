@@ -3,6 +3,7 @@ import { Platform, StyleSheet } from 'react-native';
 import type { ViewStyle, StyleProp, ViewProps } from 'react-native';
 import ReactNativeVibrancyView, {
   type BlurType,
+  type VibrancyEffectStyle,
 } from './ReactNativeVibrancyViewNativeComponent';
 import BlurView from './BlurView';
 
@@ -20,6 +21,25 @@ export interface VibrancyViewProps extends ViewProps {
    * @default 10
    */
   blurAmount?: number;
+
+  /**
+   * @description The `UIVibrancyEffectStyle` to draw the content with
+   * - 'none': the default vibrancy of the blur type, which is 'secondaryLabel' for the system materials
+   * - 'label', 'secondaryLabel', 'tertiaryLabel', 'quaternaryLabel': for text and symbols, from most to least prominent
+   * - 'fill', 'secondaryFill', 'tertiaryFill': for large filled shapes, from most to least prominent
+   * - 'separator': for thin separator lines
+   *
+   * Needs a `system*` or 'extraDark' `blurType`. UIKit ignores it with 'light', 'dark',
+   * 'xlight' (the default), 'regular' and 'prominent'.
+   * Every style but 'label' ignores the color of the content and uses only its alpha.
+   *
+   * Android and the web ignore it.
+   *
+   * @default 'none'
+   *
+   * @platform ios
+   */
+  effectStyle?: VibrancyEffectStyle;
 
   /**
    * @description style object for the vibrancy view
@@ -51,7 +71,14 @@ export type VibrancyViewRef = React.ComponentRef<
  */
 const VibrancyViewComponent = forwardRef<VibrancyViewRef, VibrancyViewProps>(
   (
-    { blurType = 'xlight', blurAmount = 10, style, children, ...props },
+    {
+      blurType = 'xlight',
+      blurAmount = 10,
+      effectStyle = 'none',
+      style,
+      children,
+      ...props
+    },
     ref
   ) => {
     if (Platform.OS === 'android') {
@@ -72,6 +99,7 @@ const VibrancyViewComponent = forwardRef<VibrancyViewRef, VibrancyViewProps>(
         ref={ref}
         blurType={blurType}
         blurAmount={blurAmount}
+        effectStyle={effectStyle}
         style={[styles.container, style]}
         {...props}
       >

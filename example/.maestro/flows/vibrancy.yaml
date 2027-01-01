@@ -1,0 +1,30 @@
+appId: com.sbaiahmed1.reactnativeblurexampleapp
+name: The vibrancy playground switches effect styles
+tags:
+  - regression
+---
+- launchApp:
+    clearState: true
+# A link sent while the app is still starting is lost, so wait for the first screen.
+- extendedWaitUntil:
+    visible: BlurView and VibrancyView
+    timeout: 30000
+- runFlow:
+    file: ../subflows/open-link.yaml
+    env:
+      LINK: exampleapp://blur/vibrancy
+- extendedWaitUntil:
+    visible: effectStyle
+    timeout: 30000
+- tapOn: label
+- assertVisible:
+    text: label
+    selected: true
+- tapOn: secondaryLabel
+- assertVisible:
+    text: secondaryLabel
+    selected: true
+- tapOn: none
+- assertVisible:
+    text: none
+    selected: true

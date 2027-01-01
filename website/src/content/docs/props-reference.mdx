@@ -17,6 +17,7 @@ import {
   glassTypeValues,
   progressiveBlurDirectionValues,
   progressiveBlurFadeCurveValues,
+  vibrancyEffectStyleValues,
 } from '../props-data/enums';
 import EnumTable from '../../components/EnumTable.astro';
 
@@ -57,6 +58,12 @@ Every component also takes React Native's `ViewProps`, such as `testID`, `onLayo
 `BlurView`, `VibrancyView` and `ProgressiveBlurView` take these values.
 
 <EnumTable rows={blurTypeValues} />
+
+## `VibrancyEffectStyle` values
+
+`VibrancyView` takes these values for `effectStyle`, on iOS only. Android and the web ignore it.
+
+<EnumTable rows={vibrancyEffectStyleValues} />
 
 ## `GlassType` values
 

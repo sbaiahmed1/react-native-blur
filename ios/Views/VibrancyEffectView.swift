@@ -11,6 +11,7 @@ import UIKit
   private var isBatchingUpdates = false
   private var hasPendingBatchUpdate = false
   private var appliedBlurType: String?
+  private var appliedEffectStyle: String?
 
   @objc public var blurType: String = "xlight" {
     didSet {
@@ -19,6 +20,12 @@ import UIKit
   }
 
   @objc public var blurAmount: Double = 10.0 {
+    didSet {
+      updateEffect()
+    }
+  }
+
+  @objc public var effectStyle: String = "none" {
     didSet {
       updateEffect()
     }
@@ -99,13 +106,15 @@ import UIKit
     updateEffect()
   }
 
-  // Prop changes: an unchanged blurType on a live animator only scrubs the intensity.
+  // Prop changes: an unchanged blurType and effectStyle on a live animator only scrub the intensity.
   private func updateEffect() {
     if isBatchingUpdates {
       hasPendingBatchUpdate = true
       return
     }
-    if blurType == appliedBlurType, let blurAnimator, blurAnimator.state == .active {
+    if blurType == appliedBlurType, effectStyle == appliedEffectStyle,
+      let blurAnimator, blurAnimator.state == .active
+    {
       blurAnimator.fractionComplete = min(max(blurAmount / 100.0, 0.0), 1.0)
       BlurDebugCounters.fastPath("VibrancyEffectView")
       return
@@ -117,6 +126,7 @@ import UIKit
   private func rebuildEffect() {
     BlurDebugCounters.rebuild("VibrancyEffectView")
     appliedBlurType = blurType
+    appliedEffectStyle = effectStyle
     let interfaceStyle = interfaceStyleForBlurType(blurType) ?? .unspecified
     overrideUserInterfaceStyle = interfaceStyle
 
@@ -127,7 +137,12 @@ import UIKit
 
     let style = blurStyleFromString(blurType)
     let blurEffect = UIBlurEffect(style: style)
-    let vibrancyEffect = UIVibrancyEffect(blurEffect: blurEffect)
+    let vibrancyEffect: UIVibrancyEffect
+    if let vibrancyStyle = vibrancyStyleFromString(effectStyle) {
+      vibrancyEffect = UIVibrancyEffect(blurEffect: blurEffect, style: vibrancyStyle)
+    } else {
+      vibrancyEffect = UIVibrancyEffect(blurEffect: blurEffect)
+    }
 
     let animator = UIViewPropertyAnimator(duration: 1, curve: .linear) { [weak self] in
       self?.blurEffectView.effect = blurEffect

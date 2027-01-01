@@ -24,9 +24,21 @@ export type BlurType =
   | 'systemThickMaterialDark'
   | 'systemChromeMaterialDark';
 
+export type VibrancyEffectStyle =
+  | 'none'
+  | 'label'
+  | 'secondaryLabel'
+  | 'tertiaryLabel'
+  | 'quaternaryLabel'
+  | 'fill'
+  | 'secondaryFill'
+  | 'tertiaryFill'
+  | 'separator';
+
 export interface NativeProps extends ViewProps {
   blurAmount?: CodegenTypes.WithDefault<CodegenTypes.Double, 10.0>;
   blurType?: CodegenTypes.WithDefault<BlurType, 'xlight'>;
+  effectStyle?: CodegenTypes.WithDefault<VibrancyEffectStyle, 'none'>;
 }
 
 export default codegenNativeComponent<NativeProps>('ReactNativeVibrancyView', {

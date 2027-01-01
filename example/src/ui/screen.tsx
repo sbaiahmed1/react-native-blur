@@ -148,16 +148,18 @@ export function MaterialCard({ children }: { children: ReactNode }) {
 /** The card that opens a tab's playground. */
 export function PlaygroundLink({
   text,
+  label = 'Open the playground',
   onPress,
 }: {
   text: string;
+  label?: string;
   onPress: () => void;
 }) {
   const t = useTheme();
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel="Open the playground"
+      accessibilityLabel={label}
       onPress={onPress}
     >
       <MaterialCard>
