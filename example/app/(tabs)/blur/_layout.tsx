@@ -15,6 +15,10 @@ export default function BlurLayout() {
         name="playground"
         options={playgroundHeader(t, 'BlurView', 'Blur')}
       />
+      <Stack.Screen
+        name="vibrancy"
+        options={playgroundHeader(t, 'VibrancyView', 'Blur')}
+      />
     </Stack>
   );
 }

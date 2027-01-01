@@ -109,6 +109,17 @@ describe('androidFallback (web)', () => {
   });
 });
 
+describe('effectStyle (web)', () => {
+  it('changes nothing and is not passed on to the DOM', () => {
+    const plain = render(<VibrancyView />);
+    const styled = render(<VibrancyView effectStyle="secondaryLabel" />);
+    expect(styled.toJSON()).toEqual(plain.toJSON());
+    for (const view of styled.root.findAllByType(View)) {
+      expect(view.props).not.toHaveProperty('effectStyle');
+    }
+  });
+});
+
 describe('ProgressiveBlurView (web)', () => {
   it('renders only the directional tint gradient in a CSS-less env', () => {
     const renderer = render(

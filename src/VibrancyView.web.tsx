@@ -12,11 +12,19 @@ export type VibrancyViewRef = React.ComponentRef<typeof View>;
  * Web implementation of VibrancyView.
  *
  * iOS uses UIVibrancyEffect, which has no web equivalent, so this delegates to
- * BlurView — the same strategy as the native Android fallback.
+ * BlurView — the same strategy as the native Android fallback. `effectStyle`
+ * is accepted for API compatibility but has no effect here.
  */
 const VibrancyViewComponent = forwardRef<VibrancyViewRef, VibrancyViewProps>(
   (
-    { blurType = 'xlight', blurAmount = 10, style, children, ...props },
+    {
+      blurType = 'xlight',
+      blurAmount = 10,
+      effectStyle: _effectStyle,
+      style,
+      children,
+      ...props
+    },
     ref
   ) => {
     return (

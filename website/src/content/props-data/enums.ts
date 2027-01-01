@@ -22,6 +22,18 @@ export const blurTypeValues: { value: string; description: string }[] = [
   { value: 'systemChromeMaterialDark', description: 'Draws a chrome dark material.' },
 ];
 
+export const vibrancyEffectStyleValues: { value: string; description: string }[] = [
+  { value: 'none', description: 'Draws the default vibrancy of the blur type. This is the default.' },
+  { value: 'label', description: 'For labels with primary content. Keeps the color of the content.' },
+  { value: 'secondaryLabel', description: 'For labels with secondary content.' },
+  { value: 'tertiaryLabel', description: 'For labels with tertiary content.' },
+  { value: 'quaternaryLabel', description: 'For labels with quaternary content.' },
+  { value: 'fill', description: 'For large filled areas with primary content.' },
+  { value: 'secondaryFill', description: 'For large filled areas with secondary content.' },
+  { value: 'tertiaryFill', description: 'For large filled areas with tertiary content.' },
+  { value: 'separator', description: 'For separator lines.' },
+];
+
 export const glassTypeValues: { value: string; description: string }[] = [
   { value: 'clear', description: 'Draws clear glass. This is the default.' },
   { value: 'regular', description: 'Draws glass that stands out more than `clear`.' },

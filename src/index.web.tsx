@@ -41,6 +41,8 @@ export type { ValueChangeEvent } from './ReactNativeBlurSwitchNativeComponent';
 export { BlurSwitch } from './BlurSwitch.web';
 export type { BlurSwitchProps } from './BlurSwitch.web';
 
+export type { VibrancyEffectStyle } from './ReactNativeVibrancyViewNativeComponent';
+
 export { VibrancyView } from './VibrancyView.web';
 export type { VibrancyViewProps, VibrancyViewRef } from './VibrancyView.web';
 

@@ -40,6 +40,9 @@ using namespace facebook::react;
     [ReactNativeVibrancyViewHelper updateVibrancyView:_vibrancyView withBlurType:blurType];
       
     [ReactNativeVibrancyViewHelper updateVibrancyView:_vibrancyView withBlurAmount:props.blurAmount];
+
+    NSString *effectStyle = [[NSString alloc] initWithUTF8String:toString(props.effectStyle).c_str()];
+    [ReactNativeVibrancyViewHelper updateVibrancyView:_vibrancyView withEffectStyle:effectStyle];
     
     [_vibrancyView endBatchUpdate];
     _vibrancyView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -61,6 +64,11 @@ using namespace facebook::react;
 
   if (oldViewProps.blurAmount != newViewProps.blurAmount) {
       [ReactNativeVibrancyViewHelper updateVibrancyView:_vibrancyView withBlurAmount:newViewProps.blurAmount];
+  }
+
+  if (oldViewProps.effectStyle != newViewProps.effectStyle) {
+    NSString *effectStyle = [[NSString alloc] initWithUTF8String:toString(newViewProps.effectStyle).c_str()];
+    [ReactNativeVibrancyViewHelper updateVibrancyView:_vibrancyView withEffectStyle:effectStyle];
   }
 
   [_vibrancyView endBatchUpdate];

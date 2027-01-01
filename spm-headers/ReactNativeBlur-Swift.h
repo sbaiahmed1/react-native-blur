@@ -83,6 +83,7 @@ __attribute__((objc_runtime_name("_TtC15ReactNativeBlur29ReactNativeVibrancyView
 + (VibrancyEffectView *)createVibrancyViewWithFrame:(CGRect)frame;
 + (void)updateVibrancyView:(VibrancyEffectView *)view withBlurType:(NSString *)type;
 + (void)updateVibrancyView:(VibrancyEffectView *)view withBlurAmount:(double)amount;
++ (void)updateVibrancyView:(VibrancyEffectView *)view withEffectStyle:(NSString *)effectStyle;
 + (UIView *)getContentView:(VibrancyEffectView *)view;
 @end
 
